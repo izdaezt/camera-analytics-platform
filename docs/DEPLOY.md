@@ -1,6 +1,8 @@
 # AI Camera Analytics: deploy và vận hành
 
-## Trên máy này
+Tra tài liệu Vercel/Neon ngày 2026-12-24. **Chưa deploy thật lần nào** (xem mục "Chưa kiểm chứng").
+
+## Trên máy này (Docker)
 Cần Docker Desktop đang chạy. Lần đầu cần mạng (build, tải font và model).
 
     docker compose up -d --build --wait   # chạy, mở http://localhost:3100
@@ -9,11 +11,104 @@ Cần Docker Desktop đang chạy. Lần đầu cần mạng (build, tải font 
 
 `docker compose down -v` xoá cả dữ liệu và model.
 
-## Lên server (chưa thực hiện)
+## Đưa lên Vercel
+
+Một repo, một dự án Vercel, hai service khai trong `vercel.json`: `web` (Next.js, công khai) và `ai` (FastAPI trong `ai/`, không mở ra internet, `web` gọi qua service binding đặt vào `AI_URL`). Database là Neon Postgres (có pgvector). Vercel Services đang ở bản **Beta**.
+
+### Trước khi làm: gói Hobby (miễn phí) KHÔNG được dùng thương mại
+Vercel chỉ cho gói Hobby dùng cá nhân, phi thương mại ([Terms](https://vercel.com/terms), [Fair use](https://vercel.com/docs/limits/fair-use-guidelines)). Dùng cho công ty, cửa hàng, toà nhà thật thì phải lên Pro, hoặc tự chạy Docker trên server của bạn. Ngoài ra model phát hiện biển số YOLOv9 cần xác nhận giấy phép trước khi dùng thương mại, và dữ liệu khuôn mặt là dữ liệu cá nhân nhạy cảm.
+
+### Bước 1: đưa mã lên git
+1. Tạo tài khoản GitHub (nếu chưa có), tạo repository **Private**, KHÔNG tích thêm README.
+2. Trong thư mục dự án:
+
+        git remote add origin https://github.com/<ten-ban>/<ten-repo>.git
+        git push -u origin main
+
+3. Kiểm tra trên GitHub: không có file `.env` (đã nằm trong `.gitignore`).
+
+### Bước 2: nối Vercel
+1. Đăng ký [vercel.com](https://vercel.com) bằng tài khoản GitHub.
+2. **Add New > Project**, chọn repo vừa đẩy.
+3. **Root Directory** giữ là gốc repo; **Framework Preset** chọn **Services** (Vercel đọc `vercel.json`). Không sửa Build Command.
+4. Chưa vội bấm Deploy nếu chưa có database và biến môi trường (bấm cũng được: build sẽ dừng và báo tên biến còn thiếu).
+
+### Bước 3: tạo Postgres (Neon)
+1. Trong dự án Vercel: **Storage > Create Database > Neon** (Marketplace), chọn region gần region của hàm (mặc định `iad1`, Washington D.C.).
+2. Nối vào dự án cho cả Production (và Preview nếu dùng). **Không đặt prefix** cho tên biến: app cần đúng `DATABASE_URL` (có pool) và `DATABASE_URL_UNPOOLED` (cho migration).
+3. Extension `vector` do migration tự tạo, không cần làm tay.
+
+Preview dùng chung database với Production thì mỗi lần build nhánh khác cũng chạy migration lên dữ liệu thật. Bật "database branch cho Preview" khi nối Neon, hoặc không cấp biến database cho Preview.
+
+### Bước 4: biến môi trường
+**Settings > Environment Variables** (biến dùng chung cho cả hai service):
+
+| Biến | Bắt buộc | Giá trị |
+|---|---|---|
+| `DATABASE_URL`, `DATABASE_URL_UNPOOLED` | có | Neon tự đặt |
+| `ADMIN_EMAIL` | có | email đăng nhập quản trị |
+| `ADMIN_PASSWORD` | có | từ 12 ký tự |
+| `AI_TOKEN` | có | `openssl rand -hex 32` |
+| `CRON_SECRET` | có | `openssl rand -hex 32` (một chuỗi khác) |
+| `APP_TIMEZONE` | không | `Asia/Ho_Chi_Minh` |
+| `SEED_DEMO` | không | chỉ đặt `true` khi muốn dữ liệu mẫu để trình diễn |
+| `FACE_MATCH_THRESHOLD`, `EVENT_RETENTION_DAYS`, `WORK_START`, `WORK_END` | không | xem `.env.example` |
+| `MODEL_FACE_DETECT`, `MODEL_FACE_EMBED`, ... | không | đổi model, xem dưới |
+
+Không đặt `AI_URL` (binding tự đặt), `COOKIE_SECURE` (tự bật trên Vercel), `AI_AUTO_DOWNLOAD`, `MODELS_DIR`. Giữ bật **Automatically expose System Environment Variables** (mặc định): app nhận biết Vercel qua biến `VERCEL`.
+
+### Bước 5: deploy và kiểm tra
+1. Bấm **Deploy** (hoặc **Redeploy**). Web build chạy: `prisma generate`, `prisma migrate deploy`, seed vai và admin (chạy lại không nhân đôi), `next build`. AI build tải 5 model (khoảng 72 MB) và kiểm sha256.
+2. Mở `https://<du-an>.vercel.app/api/health`: phải ra `{"status":"ok"}`.
+3. Đăng nhập bằng admin. Dashboard phải hiện "Dịch vụ AI: hoạt động" (lần đầu có thể mất vài giây khởi động, tải lại trang).
+4. **Giám sát > Tải ảnh** một ảnh khuôn mặt để thử nhận diện. Webcam chạy được vì Vercel có HTTPS.
+5. **Settings > Cron Jobs**: thấy `/api/cron/purge`. Thử `curl -i https://<du-an>.vercel.app/api/cron/purge` phải trả 401.
+
+Từ đó mỗi lần `git push` lên `main` là Vercel tự deploy. Đổi `ADMIN_PASSWORD` về sau KHÔNG đổi mật khẩu tài khoản đã tạo: đổi trong app (mục Người dùng).
+
+## Hạn chế khi chạy serverless
+- **Model cố định**: không tải, đổi, tải lên hay xoá model trong app (không giữ được). Đổi bằng biến `MODEL_<TÁC_VỤ>` (mã model xem trong `ai/app/catalog.py`, chỉ model dựng sẵn) rồi Redeploy. Đổi model nhúng mặt thì phải đăng ký lại ảnh. Model tự tải lên chỉ dùng được ở bản Docker.
+- **Thân request tối đa 4,5 MB** ([giới hạn](https://vercel.com/docs/functions/limitations#request-body-size)): trình duyệt tự thu nhỏ ảnh đăng ký và khung webcam; không tải model lớn qua web.
+- **Khởi động nguội**: request đầu sau lúc nghỉ chậm hơn (nạp model). CPU Hobby 1 vCPU / 2 GB.
+- **Đếm vào/ra qua vạch** giữ trạng thái trong bộ nhớ của hàm AI: nhiều bản chạy song song hoặc khởi động lại thì số đếm có thể thiếu. Cần chính xác thì chạy `ai` trên máy chủ riêng.
+- **Gói Hobby**: mỗi tháng 4 giờ Active CPU, 360 GB-giờ bộ nhớ, 1 triệu lượt gọi; vượt thì bị tạm dừng ([Hobby](https://vercel.com/docs/plans/hobby)). Nhận diện webcam liên tục tốn CPU rất nhanh (mỗi khung vài trăm ms CPU: ước lượng chỉ được vài giờ giám sát mỗi tháng). Cron Hobby tối đa 1 lần/ngày, chạy bất kỳ lúc nào trong giờ đó; log giữ 1 giờ.
+- **Neon Free**: 1 GB lưu trữ mỗi dự án, ngủ sau 5 phút không dùng ([bảng giá](https://neon.com/pricing)). Ảnh sự kiện lưu trong DB nên hãy giữ `EVENT_RETENTION_DAYS` nhỏ.
+
+## Phương án dự phòng: chạy AI ở nơi khác
+Dùng khi Services (Beta) lỗi, gói AI không build được, hoặc hết hạn mức CPU.
+
+1. Chạy `ai` ở máy có Docker (VPS, Render, hoặc Mac qua tunnel **HTTPS** như Cloudflare Tunnel):
+
+        docker build -t ai-camera-ai ./ai
+        docker run -d --restart unless-stopped -p 127.0.0.1:8000:8000 -e AI_TOKEN=<khoa-dai> -e AUTO_DOWNLOAD=true -v ai-models:/models ai-camera-ai
+
+   Chỉ đưa ra internet qua HTTPS; `AI_TOKEN` là lớp bảo vệ duy nhất.
+2. Thay toàn bộ `vercel.json` bằng:
+
+        {
+          "$schema": "https://openapi.vercel.sh/vercel.json",
+          "framework": "nextjs",
+          "buildCommand": "npm run build:vercel",
+          "crons": [{ "path": "/api/cron/purge", "schedule": "0 19 * * *" }]
+        }
+
+   Tạo thêm file `.vercelignore` có một dòng `ai` để Vercel không coi thư mục AI là một phần của web.
+3. Trong Vercel: đặt **Framework Preset** là Next.js, thêm biến `AI_URL=https://<may-ai>` và `AI_TOKEN` trùng với máy AI, rồi Redeploy.
+
+Cách này giữ được quản lý model trong app (trừ tải file lớn hơn 4 MB qua web: chép thẳng vào máy AI bằng cách tải lên từ bản Docker). AI tắt hoặc `AI_URL` sai thì app vẫn đăng nhập và xem dữ liệu được, hiện "mất kết nối".
+
+## Chưa kiểm chứng (vì chưa deploy thật)
+- Vercel nhận `vercel.json` Services (đã đối chiếu JSON schema, chưa build trên Vercel), gồm `root: "."`, khoá `functions` của service `ai` và việc hai service build song song.
+- Thư mục `ai/models` tạo lúc build có được đóng gói vào hàm hay không. Nếu không, AI tự tải vào `/tmp` ở lần dùng đầu (đã thử ở máy), khi đó khởi động nguội chậm hơn nhiều.
+- Dung lượng gói AI đo trên container linux/amd64: thư viện khoảng 333 MB + model 69 MB, dưới giới hạn 500 MB; con số thật do Vercel tính có thể khác.
+- OpenCV/ONNX Runtime chạy trên môi trường hàm của Vercel; tốc độ thật; dạng URL của binding; cron gọi thật; tích hợp Neon và tên biến.
+
+## Lên server riêng bằng Docker (chưa thực hiện)
 1. Máy Linux có Docker; bản đầu 4 vCPU, 8 GB là đủ cho vài camera trình duyệt (ước lượng, chưa đo tải).
 2. Tạo `.env` theo `.env.example` với mật khẩu và `AI_TOKEN` mới; `SEED_DEMO=false`, `COOKIE_SECURE=true`.
-3. Đặt reverse proxy HTTPS (Caddy/Nginx) trước cổng web, giới hạn cỡ request. **Trình duyệt chỉ cho dùng webcam qua HTTPS hoặc localhost.**
+3. Đặt reverse proxy HTTPS (Caddy/Nginx) trước cổng web, giới hạn cỡ request; proxy phải ghi đè `X-Forwarded-For`, `X-Real-IP` (dùng để giới hạn đăng nhập theo IP). **Trình duyệt chỉ cho dùng webcam qua HTTPS hoặc localhost.**
 4. `docker compose up -d --build --wait`.
+5. Dọn dữ liệu quá hạn tự chạy mỗi giờ trong tiến trình web (không cần cron).
 
 ### Mở rộng cho hệ thống lớn
 - `ai` tách sang máy GPU (đổi `AI_URL`, dùng onnxruntime-gpu), nhân bản nhiều bản; bộ đếm vào/ra giữ trong bộ nhớ nên phải định tuyến dính theo camera hoặc chuyển sang Redis.
@@ -22,18 +117,19 @@ Cần Docker Desktop đang chạy. Lần đầu cần mạng (build, tải font 
 - Ảnh sự kiện chuyển từ DB sang object storage.
 
 ## Trước khi mở cho người dùng
-- [ ] Mật khẩu admin mới, `COOKIE_SECURE=true`, HTTPS
-- [ ] Database không mở ra internet
+- [ ] Mật khẩu admin mới, HTTPS, `SEED_DEMO` tắt
+- [ ] Database không mở ra internet (Neon: giữ kín chuỗi kết nối)
 - [ ] Sao lưu chạy được và đã thử khôi phục
-- [ ] Xác nhận giấy phép model biển số, có thông báo và chính sách dữ liệu khuôn mặt
+- [ ] Xác nhận giấy phép model biển số, gói Vercel phù hợp, có thông báo và chính sách dữ liệu khuôn mặt
 
 ## Sao lưu và khôi phục
     docker compose exec -T db pg_dump -U app -Fc app > backup.dump
     docker compose exec -T db pg_restore -U app -d app --clean --if-exists < backup.dump
-File sao lưu chứa dữ liệu khuôn mặt: mã hoá và giới hạn người đọc.
+
+Neon: `pg_dump "$DATABASE_URL_UNPOOLED" -Fc > backup.dump`. File sao lưu chứa dữ liệu khuôn mặt: mã hoá và giới hạn người đọc.
 
 ## Quay lại bản trước
-`git checkout <commit>` rồi `docker compose up -d --build --wait`. Migration đã chạy không tự lùi: khôi phục từ bản sao lưu.
+Docker: `git checkout <commit>` rồi `docker compose up -d --build --wait`. Vercel: Deployments > chọn bản cũ > Instant Rollback (Hobby chỉ lùi được một bản). Migration đã chạy không tự lùi: khôi phục từ bản sao lưu.
 
 ## Theo dõi
-`/api/health`, trạng thái AI trên Dashboard, `docker compose logs`.
+`/api/health`, trạng thái AI trên Dashboard, log (`docker compose logs` hoặc Vercel Logs).

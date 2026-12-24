@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from . import config, pipeline
-from .errors import ApiError
+from .errors import ApiError, translate
 from .images import decode_image
 from .registry import Registry
 from .security import Guard
@@ -19,8 +19,12 @@ from .streams import Streams
 log = logging.getLogger("uvicorn.error")
 
 
-def error(status: int, detail: str) -> JSONResponse:
-    return JSONResponse({"detail": detail}, status_code=status)
+def locale_of(request: Request) -> str:
+    return "en" if request.headers.get("x-locale") == "en" else "vi"
+
+
+def error(request: Request, status: int, detail: str, **values) -> JSONResponse:
+    return JSONResponse({"detail": translate(detail, locale_of(request), **values)}, status_code=status)
 
 
 def create_app(registry: Registry | None = None, token: str | None = None, auto_download: bool | None = None) -> FastAPI:
@@ -31,10 +35,12 @@ def create_app(registry: Registry | None = None, token: str | None = None, auto_
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        app.state.registry = registry or Registry(config.MODELS_DIR)
+        app.state.registry = registry or Registry(
+            config.MODELS_DIR, serverless=config.SERVERLESS, bundled=config.BUNDLED_DIR, overrides=config.MODEL_OVERRIDES,
+        )
         if not token:
             log.error("Thiếu AI_TOKEN: mọi request trừ /health sẽ bị từ chối.")
-        if auto_download:
+        if auto_download and not app.state.registry.serverless:
             app.state.registry.download_defaults()
         yield
 
@@ -42,22 +48,22 @@ def create_app(registry: Registry | None = None, token: str | None = None, auto_
     app.add_middleware(Guard, token=token)
 
     @app.exception_handler(ApiError)
-    async def _api_error(_: Request, exc: ApiError):
-        return error(exc.status, exc.detail)
+    async def _api_error(request: Request, exc: ApiError):
+        return error(request, exc.status, exc.detail)
 
     @app.exception_handler(RequestValidationError)
-    async def _invalid(_: Request, exc: RequestValidationError):
+    async def _invalid(request: Request, exc: RequestValidationError):
         fields = ", ".join(sorted({str(e["loc"][-1]) for e in exc.errors()}))
-        return error(422, f"Dữ liệu gửi lên thiếu hoặc không hợp lệ: {fields}.")
+        return error(request, 422, "Dữ liệu gửi lên thiếu hoặc không hợp lệ: {fields}.", fields=fields)
 
     @app.exception_handler(HTTPException)
-    async def _http(_: Request, exc: HTTPException):
+    async def _http(request: Request, exc: HTTPException):
         messages = {404: "Không tìm thấy.", 405: "Phương thức không được hỗ trợ."}
-        return error(exc.status_code, messages.get(exc.status_code, "Request không hợp lệ."))
+        return error(request, exc.status_code, messages.get(exc.status_code, "Request không hợp lệ."))
 
     @app.exception_handler(Exception)
-    async def _unexpected(_: Request, exc: Exception):
-        return error(500, "Lỗi trong dịch vụ AI.")
+    async def _unexpected(request: Request, exc: Exception):
+        return error(request, 500, "Lỗi trong dịch vụ AI.")
 
     @app.get("/health")
     async def health():
@@ -66,7 +72,12 @@ def create_app(registry: Registry | None = None, token: str | None = None, auto_
     # Các handler dưới đây khai báo "def" để FastAPI chạy trong threadpool, không chặn event loop.
     @app.get("/models")
     def models(request: Request):
-        return {"models": request.app.state.registry.list()}
+        locale = locale_of(request)
+        items = request.app.state.registry.list()
+        for item in items:
+            for field in ("description", "license", "error"):
+                item[field] = translate(item[field], locale)
+        return {"models": items}
 
     @app.post("/models/upload")
     def upload(request: Request, file: UploadFile = File(...), task: str = Form(...), name: str = Form(...)):

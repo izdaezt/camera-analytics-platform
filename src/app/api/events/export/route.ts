@@ -2,14 +2,15 @@ import { audit } from "@/lib/audit";
 import { apiUser } from "@/lib/auth";
 import type { EventFilter } from "@/lib/contracts";
 import { toCsv } from "@/lib/csv";
+import { common, eventLabel } from "@/i18n/messages/common";
+import { views } from "@/i18n/messages/views";
+import { getT } from "@/i18n/server";
 import { eventWhere, findEvents } from "@/lib/queries";
 import { localDate, localParts } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 
 const MAX_ROWS = 10_000;
-const TYPES = { FACE: "Khuôn mặt", PLATE: "Biển số", CROWD: "Đông người", LINE: "Qua vạch", DOOR: "Vào cửa" };
-const DECISIONS = { GRANTED: "Cho phép", DENIED: "Từ chối", UNKNOWN: "Không xác định", ALERT: "Cảnh báo", INFO: "Thông tin" };
 
 export async function GET(request: Request) {
   const user = await apiUser("events.view");
@@ -20,17 +21,22 @@ export async function GET(request: Request) {
     const p = localParts(date);
     return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
   };
+  const [t, v] = await Promise.all([getT(common), getT(views)]);
   const csv = toCsv([
-    ["Thời gian", "Loại", "Quyết định", "Camera", "Nội dung", "Độ khớp", "Số người", "Vào", "Ra"],
+    [
+      v("events.time"), v("events.type"), v("events.decision"), v("events.camera"), v("csv.content"), v("csv.score"),
+      v("csv.count"), v("csv.in"), v("csv.out"), v("csv.door"), v("csv.source"), v("csv.reason"), v("csv.liveness"),
+    ],
     ...events.map((e) => [
-      stamp(e.createdAt), TYPES[e.type], DECISIONS[e.decision], e.cameraName, e.label, e.score, e.count, e.inCount, e.outCount,
+      stamp(e.createdAt), t(`type.${e.type}`), t(`decision.${e.decision}`), e.cameraName, eventLabel(e, t), e.score, e.count, e.inCount, e.outCount,
+      e.doorName, t(`source.${e.source}`), e.reasonCode && t(`reason.${e.reasonCode}`), e.liveness && t(`liveness.${e.liveness}`),
     ]),
   ]);
   await audit(user.id, "events.export", `${events.length} dòng`);
   return new Response(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="su-kien-${localDate(new Date())}.csv"`,
+      "Content-Disposition": `attachment; filename="${v("csv.filename")}-${localDate(new Date())}.csv"`,
       "Cache-Control": "private, no-store",
     },
   });

@@ -1,5 +1,7 @@
 "use client";
 
+import { LanguageSwitch, useT } from "@/i18n/client";
+import { common, roleLabel } from "@/i18n/messages/common";
 import {
   Bell, Boxes, Car, Cctv, ClipboardCheck, Clock, DoorOpen, History, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, ScanEye, ScanFace, ShieldCheck, Users, Video,
 } from "lucide-react";
@@ -14,29 +16,31 @@ import { APP_NAME } from "@/lib/app";
 import type { Permission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 
-const NAV: { href: string; label: string; icon: typeof Video; any: Permission[] }[] = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard, any: ["dashboard.view"] },
-  { href: "/live", label: "Giám sát", icon: Video, any: ["live.face", "live.plate", "live.crowd"] },
-  { href: "/people", label: "Khuôn mặt", icon: ScanFace, any: ["faces.view"] },
-  { href: "/vehicles", label: "Biển số", icon: Car, any: ["plates.view"] },
-  { href: "/events", label: "Sự kiện", icon: History, any: ["events.view"] },
-  { href: "/doors", label: "Cửa", icon: DoorOpen, any: ["doors.manage"] },
-  { href: "/enrollments", label: "Đăng ký chờ duyệt", icon: ClipboardCheck, any: ["enroll.approve"] },
-  { href: "/attendance", label: "Chấm công", icon: Clock, any: ["attendance.view"] },
-  { href: "/alerts", label: "Cảnh báo", icon: Bell, any: ["events.view"] },
-  { href: "/cameras", label: "Camera", icon: Cctv, any: ["cameras.manage"] },
-  { href: "/models", label: "Model", icon: Boxes, any: ["models.manage"] },
-  { href: "/users", label: "Người dùng", icon: Users, any: ["users.manage"] },
-  { href: "/roles", label: "Vai trò", icon: ShieldCheck, any: ["users.manage"] },
-];
+const NAV = [
+  { href: "/", label: "nav.dashboard", icon: LayoutDashboard, any: ["dashboard.view"] },
+  { href: "/live", label: "nav.live", icon: Video, any: ["live.face", "live.plate", "live.crowd"] },
+  { href: "/people", label: "nav.people", icon: ScanFace, any: ["faces.view"] },
+  { href: "/vehicles", label: "nav.vehicles", icon: Car, any: ["plates.view"] },
+  { href: "/events", label: "nav.events", icon: History, any: ["events.view"] },
+  { href: "/doors", label: "nav.doors", icon: DoorOpen, any: ["doors.manage"] },
+  { href: "/enrollments", label: "nav.enrollments", icon: ClipboardCheck, any: ["enroll.approve"] },
+  { href: "/attendance", label: "nav.attendance", icon: Clock, any: ["attendance.view"] },
+  { href: "/alerts", label: "nav.alerts", icon: Bell, any: ["events.view"] },
+  { href: "/cameras", label: "nav.cameras", icon: Cctv, any: ["cameras.manage"] },
+  { href: "/models", label: "nav.models", icon: Boxes, any: ["models.manage"] },
+  { href: "/users", label: "nav.users", icon: Users, any: ["users.manage"] },
+  { href: "/roles", label: "nav.roles", icon: ShieldCheck, any: ["users.manage"] },
+] as const satisfies readonly { href: string; label: string; icon: typeof Video; any: readonly Permission[] }[];
 
 type ShellUser = { name: string; roleName: string; permissions: Permission[] };
 
 function Nav({ permissions, compact, onNavigate }: { permissions: Permission[]; compact?: boolean; onNavigate?: () => void }) {
+  const t = useT(common);
   const path = usePathname();
   return (
-    <nav aria-label="Menu chính" className="flex flex-col gap-1 p-2">
-      {NAV.filter((item) => item.any.some((p) => permissions.includes(p))).map(({ href, label, icon: Icon }) => {
+    <nav aria-label={t("shell.mainMenu")} className="flex flex-col gap-1 p-2">
+      {NAV.filter((item) => item.any.some((p) => permissions.includes(p))).map(({ href, label: key, icon: Icon }) => {
+        const label = t(key);
         const active = href === "/" ? path === "/" : path.startsWith(href);
         return (
           <Link
@@ -72,6 +76,7 @@ function Brand({ compact }: { compact?: boolean }) {
 export function AppShell({ user, children }: { user: ShellUser; children: React.ReactNode }) {
   const [compact, setCompact] = useState(false);
   const [open, setOpen] = useState(false);
+  const t = useT(common);
 
   return (
     <div className="flex min-h-screen">
@@ -83,32 +88,33 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
         <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/90 px-3 backdrop-blur sm:px-6">
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Mở menu">
+              <Button variant="ghost" size="icon" className="lg:hidden" aria-label={t("shell.openMenu")}>
                 <Menu aria-hidden />
               </Button>
             </SheetTrigger>
             <SheetContent side="left" className="w-64 gap-0 p-0">
               <SheetHeader className="sr-only">
-                <SheetTitle>Menu</SheetTitle>
-                <SheetDescription>Điều hướng</SheetDescription>
+                <SheetTitle>{t("shell.menu")}</SheetTitle>
+                <SheetDescription>{t("shell.navigation")}</SheetDescription>
               </SheetHeader>
               <Brand />
               <Nav permissions={user.permissions} onNavigate={() => setOpen(false)} />
             </SheetContent>
           </Sheet>
-          <Button variant="ghost" size="icon" className="hidden lg:inline-flex" aria-label={compact ? "Mở rộng thanh bên" : "Thu gọn thanh bên"} onClick={() => setCompact(!compact)}>
+          <Button variant="ghost" size="icon" className="hidden lg:inline-flex" aria-label={t(compact ? "shell.expand" : "shell.collapse")} onClick={() => setCompact(!compact)}>
             {compact ? <PanelLeftOpen aria-hidden /> : <PanelLeftClose aria-hidden />}
           </Button>
           <div className="ml-auto flex min-w-0 items-center gap-2">
+            <LanguageSwitch />
             <ThemeToggle />
             <div className="min-w-0 text-right leading-tight">
               <p className="truncate text-sm font-medium">{user.name}</p>
-              <p className="truncate text-xs text-muted-foreground">{user.roleName}</p>
+              <p className="truncate text-xs text-muted-foreground">{roleLabel(user.roleName, t)}</p>
             </div>
             <form action={logout}>
               <Button type="submit" variant="outline">
                 <LogOut aria-hidden />
-                <span className="sr-only sm:not-sr-only">Đăng xuất</span>
+                <span className="sr-only sm:not-sr-only">{t("shell.logout")}</span>
               </Button>
             </form>
           </div>

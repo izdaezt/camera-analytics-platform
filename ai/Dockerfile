@@ -4,8 +4,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_
     MODELS_DIR=/models OMP_NUM_THREADS=4 ORT_DISABLE_TELEMETRY=1
 
 WORKDIR /srv
-COPY requirements.txt .
-RUN pip install -r requirements.txt
+COPY requirements.txt requirements-docker.txt ./
+RUN pip install -r requirements-docker.txt
 COPY app ./app
 
 # Volume mới sẽ thừa hưởng chủ sở hữu của thư mục này, nên user thường ghi được.

@@ -1,3 +1,5 @@
+import { getT } from "@/i18n/server";
+import { views } from "@/i18n/messages/views";
 import { Ban, Car, History, ScanFace, ServerCrash, ServerCog, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { AutoRefresh, DashboardCharts } from "@/components/dashboard-charts";
@@ -10,23 +12,23 @@ import { getDashboard } from "@/lib/queries";
 
 export default async function DashboardPage() {
   const user = await requirePermission("dashboard.view");
-  const data = await getDashboard();
+  const [data, t] = await Promise.all([getDashboard(), getT(views)]);
   const { today, registered } = data;
   const stats = [
-    { label: "Nhận diện khuôn mặt", value: today.faces, note: `${registered.people} người đã đăng ký`, icon: ScanFace },
-    { label: "Nhận diện biển số", value: today.plates, note: `${registered.vehicles} xe đã đăng ký`, icon: Car },
-    { label: "Lượt bị từ chối", value: today.denied, note: "Khuôn mặt và biển số", icon: Ban },
-    { label: "Cảnh báo đông", value: today.alerts, note: `Vào ${today.peopleIn} · Ra ${today.peopleOut} · ${registered.cameras} camera`, icon: TriangleAlert },
+    { label: t("dash.faces"), value: today.faces, note: t("dash.facesNote", { n: registered.people }), icon: ScanFace },
+    { label: t("dash.plates"), value: today.plates, note: t("dash.platesNote", { n: registered.vehicles }), icon: Car },
+    { label: t("dash.denied"), value: today.denied, note: t("dash.deniedNote"), icon: Ban },
+    { label: t("dash.alerts"), value: today.alerts, note: t("dash.alertsNote", { in: today.peopleIn, out: today.peopleOut, cameras: registered.cameras }), icon: TriangleAlert },
   ];
   const Status = data.aiOnline ? ServerCog : ServerCrash;
 
   return (
     <>
       <AutoRefresh />
-      <PageHeader title="Dashboard" description="Số liệu hôm nay">
+      <PageHeader title={t("dash.title")} description={t("dash.today")}>
         <Badge variant="outline" className={data.aiOnline ? "border-success/40 text-success" : "border-danger/40 text-danger"}>
           <Status aria-hidden />
-          {data.aiOnline ? "Dịch vụ AI: hoạt động" : "Dịch vụ AI: mất kết nối"}
+          {t(data.aiOnline ? "dash.aiOnline" : "dash.aiOffline")}
         </Badge>
       </PageHeader>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -51,13 +53,13 @@ export default async function DashboardPage() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center justify-between gap-2">
-            Sự kiện mới nhất
-            <Link href="/events" className="text-sm font-normal text-primary hover:underline">Xem tất cả</Link>
+            {t("dash.recent")}
+            <Link href="/events" className="text-sm font-normal text-primary hover:underline">{t("dash.viewAll")}</Link>
           </CardTitle>
         </CardHeader>
         <CardContent>
           {data.recent.length === 0 ? (
-            <EmptyState icon={History} title="Chưa có sự kiện" description="Mở Giám sát để bắt đầu nhận diện." />
+            <EmptyState icon={History} title={t("dash.noEvents")} description={t("dash.noEventsHint")} />
           ) : (
             <EventTable items={data.recent} />
           )}

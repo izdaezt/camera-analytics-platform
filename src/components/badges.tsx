@@ -1,6 +1,9 @@
+"use client";
+
+import { useT } from "@/i18n/client";
+import { common } from "@/i18n/messages/common";
 import { Ban, CircleCheck, CircleHelp, Info, Lock, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { DECISION_LABEL } from "@/components/labels";
 import type { Decision } from "@/generated/prisma/enums";
 import { cn } from "@/lib/utils";
 
@@ -13,21 +16,23 @@ const STYLE: Record<Decision, { icon: typeof Info; className: string }> = {
 };
 
 export function DecisionBadge({ decision }: { decision: Decision }) {
+  const t = useT(common);
   const { icon: Icon, className } = STYLE[decision];
   return (
     <Badge variant="outline" className={className}>
       <Icon aria-hidden />
-      {DECISION_LABEL[decision]}
+      {t(`decision.${decision}`)}
     </Badge>
   );
 }
 
-export function ActiveBadge({ active, on = "Đang hoạt động", off = "Đã khoá" }: { active: boolean; on?: string; off?: string }) {
+export function ActiveBadge({ active, on, off }: { active: boolean; on?: string; off?: string }) {
+  const t = useT(common);
   const Icon = active ? CircleCheck : Lock;
   return (
     <Badge variant="outline" className={cn(active ? "border-success/40 bg-success/10 text-success" : "text-muted-foreground")}>
       <Icon aria-hidden />
-      {active ? on : off}
+      {active ? (on ?? t("active")) : (off ?? t("locked"))}
     </Badge>
   );
 }

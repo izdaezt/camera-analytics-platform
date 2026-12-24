@@ -1,0 +1,20 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "web": {
+      "root": ".",
+      "framework": "nextjs",
+      "buildCommand": "npm run build:vercel",
+      "bindings": [{ "type": "service", "service": "ai", "format": "url", "env": "AI_URL" }]
+    },
+    "ai": {
+      "root": "ai",
+      "framework": "fastapi",
+      "entrypoint": "app.main:app",
+      "buildCommand": "python scripts/fetch_models.py",
+      "functions": { "app/main.py": { "maxDuration": 60, "excludeFiles": "tests/**" } }
+    }
+  },
+  "rewrites": [{ "source": "/(.*)", "destination": { "service": "web" } }],
+  "crons": [{ "path": "/api/cron/purge", "schedule": "0 19 * * *" }]
+}

@@ -1,19 +1,25 @@
+import { common, eventLabel } from "@/i18n/messages/common";
+import { views } from "@/i18n/messages/views";
+import { getLocale, getT } from "@/i18n/server";
 import { DecisionBadge } from "@/components/badges";
-import { formatDateTime, TYPE_LABEL } from "@/components/labels";
+import { formatDateTime } from "@/components/labels";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { EventRow } from "@/lib/contracts";
 
-export function EventTable({ items }: { items: EventRow[] }) {
+export async function EventTable({ items }: { items: EventRow[] }) {
+  const locale = await getLocale();
+  const t = await getT(common);
+  const v = await getT(views);
   return (
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Ảnh</TableHead>
-          <TableHead>Thời gian</TableHead>
-          <TableHead>Loại</TableHead>
-          <TableHead>Đối tượng</TableHead>
-          <TableHead>Quyết định</TableHead>
-          <TableHead>Camera</TableHead>
+          <TableHead>{v("events.image")}</TableHead>
+          <TableHead>{v("events.time")}</TableHead>
+          <TableHead>{v("events.type")}</TableHead>
+          <TableHead>{v("events.subject")}</TableHead>
+          <TableHead>{v("events.decision")}</TableHead>
+          <TableHead>{v("events.place")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -22,20 +28,26 @@ export function EventTable({ items }: { items: EventRow[] }) {
             <TableCell>
               {e.hasSnapshot ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={`/api/events/${e.id}/snapshot`} alt={`Ảnh sự kiện ${e.label}`} loading="lazy" className="h-10 w-14 rounded border object-cover" />
+                <img src={`/api/events/${e.id}/snapshot`} alt={v("events.imageAlt", { label: eventLabel(e, t) })} loading="lazy" className="h-10 w-14 rounded border object-cover" />
               ) : (
                 <span className="text-muted-foreground">-</span>
               )}
             </TableCell>
-            <TableCell className="tabular-nums">{formatDateTime(e.createdAt)}</TableCell>
-            <TableCell>{TYPE_LABEL[e.type]}</TableCell>
+            <TableCell className="tabular-nums">{formatDateTime(e.createdAt, locale)}</TableCell>
+            <TableCell>{t(`type.${e.type}`)}</TableCell>
             <TableCell className="font-medium">
-              {e.label}
-              {e.type === "LINE" && <span className="ml-2 text-xs text-muted-foreground">vào {e.inCount}, ra {e.outCount}</span>}
-              {e.type === "CROWD" && e.count !== null && <span className="ml-2 text-xs text-muted-foreground">{e.count} người</span>}
+              {eventLabel(e, t)}
+              {e.type === "LINE" && <span className="ml-2 text-xs text-muted-foreground">{v("events.lineCounts", { in: e.inCount, out: e.outCount })}</span>}
+              {e.type === "CROWD" && e.count !== null && <span className="ml-2 text-xs text-muted-foreground">{v("events.people", { n: e.count })}</span>}
+              {e.type === "DOOR" && (
+                <span className="block text-xs font-normal text-muted-foreground">
+                  {[e.reasonCode && t(`reason.${e.reasonCode}`), e.liveness && t(`liveness.${e.liveness}`), t(`source.${e.source}`)].filter(Boolean).join(" · ")}
+                </span>
+              )}
+              {e.source === "UPLOAD" && e.type !== "DOOR" && <span className="ml-2 text-xs text-muted-foreground">{t("source.UPLOAD")}</span>}
             </TableCell>
             <TableCell><DecisionBadge decision={e.decision} /></TableCell>
-            <TableCell>{e.cameraName ?? "-"}</TableCell>
+            <TableCell>{e.cameraName ?? e.doorName ?? "-"}</TableCell>
           </TableRow>
         ))}
       </TableBody>

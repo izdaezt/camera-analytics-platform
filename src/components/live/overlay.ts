@@ -1,11 +1,16 @@
-import { DECISION_LABEL } from "@/components/labels";
+import type { Translate } from "@/i18n/core";
+import type { CommonT } from "@/i18n/messages/common";
+import type { views } from "@/i18n/messages/views";
 import type { AnalyzeResult, Box } from "@/lib/contracts";
 
 // Màu cố định vì vẽ đè lên video, không theo giao diện sáng/tối.
 const COLOR = { GRANTED: "#22c55e", DENIED: "#ef4444", UNKNOWN: "#facc15", ALERT: "#ef4444", INFO: "#38bdf8" };
 
 // Toạ độ server theo khung KHÔNG lật; khi video hiện kiểu gương thì chỉ lật khung vẽ, chữ giữ xuôi.
-export function drawOverlay(canvas: HTMLCanvasElement, result: AnalyzeResult | null, line: number | null, mirrored: boolean) {
+export function drawOverlay(
+  canvas: HTMLCanvasElement, result: AnalyzeResult | null, line: number | null, mirrored: boolean,
+  t: CommonT, v: Translate<keyof (typeof views)["vi"]>,
+) {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
   const ratio = window.devicePixelRatio || 1;
@@ -46,9 +51,9 @@ export function drawOverlay(canvas: HTMLCanvasElement, result: AnalyzeResult | n
     g.stroke();
     g.restore();
     // "Vào" = đi từ trái sang phải trên khung gốc.
-    label(mirrored ? "← Vào" : "Vào →", x - 25, height, "#ffffff");
+    label(v(mirrored ? "live.lineInLeft" : "live.lineInRight"), x - 25, height, "#ffffff");
   }
   result?.crowd?.boxes.forEach((p) => box(p.box, COLOR.INFO, `#${p.trackId}`));
-  result?.faces.forEach((f) => box(f.box, COLOR[f.decision], `${f.name ?? "Không xác định"}${f.name ? ` · ${DECISION_LABEL[f.decision]}` : ""}`));
-  result?.plates.forEach((p) => box(p.box, COLOR[p.decision], `${p.text} · ${DECISION_LABEL[p.decision]}`));
+  result?.faces.forEach((f) => box(f.box, COLOR[f.decision], `${f.name ?? v("live.unknown")}${f.name ? ` · ${t(`decision.${f.decision}`)}` : ""}`));
+  result?.plates.forEach((p) => box(p.box, COLOR[p.decision], `${p.text} · ${t(`decision.${p.decision}`)}`));
 }

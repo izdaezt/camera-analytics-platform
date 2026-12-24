@@ -1,7 +1,10 @@
+import { common } from "@/i18n/messages/common";
+import { views } from "@/i18n/messages/views";
+import { getT } from "@/i18n/server";
+import { Decision, EventType } from "@/generated/prisma/enums";
 import { Download, Filter, History } from "lucide-react";
 import Link from "next/link";
 import { EventTable } from "@/components/event-table";
-import { DECISION_LABEL, TYPE_LABEL } from "@/components/labels";
 import { EmptyState, PageHeader } from "@/components/page";
 import { Pagination } from "@/components/search-bar";
 import { Button } from "@/components/ui/button";
@@ -18,9 +21,11 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 export default async function EventsPage({ searchParams }: { searchParams: Promise<Params> }) {
   await requirePermission("events.view");
   const p = await searchParams;
+  const t = await getT(views);
+  const c = await getT(common);
   const filter: EventFilter = {
-    type: p.type && Object.hasOwn(TYPE_LABEL, p.type) ? (p.type as EventFilter["type"]) : undefined,
-    decision: p.decision && Object.hasOwn(DECISION_LABEL, p.decision) ? (p.decision as EventFilter["decision"]) : undefined,
+    type: p.type && Object.hasOwn(EventType, p.type) ? (p.type as EventFilter["type"]) : undefined,
+    decision: p.decision && Object.hasOwn(Decision, p.decision) ? (p.decision as EventFilter["decision"]) : undefined,
     cameraId: p.cameraId || undefined,
     from: p.from && DATE.test(p.from) ? p.from : undefined,
     to: p.to && DATE.test(p.to) ? p.to : undefined,
@@ -28,18 +33,18 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
   const query = Object.fromEntries(Object.entries(filter).filter(([, v]) => v)) as Record<string, string>;
   const [data, cameras] = await Promise.all([listEvents({ ...filter, page: Math.max(1, Number(p.page) || 1) }), listCameras()]);
   const selects = [
-    { name: "type", label: "Loại", options: Object.entries(TYPE_LABEL), value: filter.type },
-    { name: "decision", label: "Quyết định", options: Object.entries(DECISION_LABEL), value: filter.decision },
-    { name: "cameraId", label: "Camera", options: cameras.map((c) => [c.id, c.name]), value: filter.cameraId },
+    { name: "type", label: t("events.type"), options: Object.values(EventType).map((v) => [v, c(`type.${v}`)]), value: filter.type },
+    { name: "decision", label: t("events.decision"), options: Object.values(Decision).map((v) => [v, c(`decision.${v}`)]), value: filter.decision },
+    { name: "cameraId", label: t("events.camera"), options: cameras.map((c) => [c.id, c.name]), value: filter.cameraId },
   ];
 
   return (
     <>
-      <PageHeader title="Sự kiện" description="Lịch sử nhận diện">
+      <PageHeader title={t("events.title")} description={t("events.description")}>
         <Button asChild variant="outline">
           <a href={`/api/events/export?${new URLSearchParams(query)}`} download>
             <Download aria-hidden />
-            Xuất CSV
+            {t("events.export")}
           </a>
         </Button>
       </PageHeader>
@@ -48,26 +53,26 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
           <div key={s.name} className="space-y-2">
             <Label htmlFor={s.name}>{s.label}</Label>
             <NativeSelect id={s.name} name={s.name} defaultValue={s.value ?? ""} className="w-full">
-              <NativeSelectOption value="">Tất cả</NativeSelectOption>
+              <NativeSelectOption value="">{t("events.all")}</NativeSelectOption>
               {s.options.map(([value, label]) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}
             </NativeSelect>
           </div>
         ))}
         <div className="space-y-2">
-          <Label htmlFor="from">Từ ngày</Label>
+          <Label htmlFor="from">{t("events.from")}</Label>
           <Input id="from" type="date" name="from" defaultValue={filter.from} />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="to">Đến ngày</Label>
+          <Label htmlFor="to">{t("events.to")}</Label>
           <Input id="to" type="date" name="to" defaultValue={filter.to} />
         </div>
         <div className="flex items-end gap-2">
-          <Button type="submit"><Filter aria-hidden />Lọc</Button>
-          <Button asChild variant="ghost"><Link href="/events">Bỏ lọc</Link></Button>
+          <Button type="submit"><Filter aria-hidden />{t("events.filter")}</Button>
+          <Button asChild variant="ghost"><Link href="/events">{c("clearFilter")}</Link></Button>
         </div>
       </form>
       {data.items.length === 0 ? (
-        <EmptyState icon={History} title="Không có sự kiện" description="Mở Giám sát để nhận diện, hoặc nới bộ lọc." />
+        <EmptyState icon={History} title={t("events.empty")} description={t("events.emptyHint")} />
       ) : (
         <div className="rounded-xl border bg-card"><EventTable items={data.items} /></div>
       )}

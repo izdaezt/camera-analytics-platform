@@ -4,6 +4,7 @@ import hmac
 import json
 
 from .config import MAX_IMAGE_BYTES, MAX_MODEL_BYTES
+from .errors import translate
 
 _OVERHEAD = 64 * 1024
 
@@ -30,12 +31,13 @@ class Guard:
         if scope["type"] != "http" or scope["path"] == "/health":
             return await self.app(scope, receive, send)
         headers = dict(scope["headers"])
+        locale = "en" if headers.get(b"x-locale") == b"en" else "vi"
         given = headers.get(b"x-ai-token", b"")
         if not self.token or not hmac.compare_digest(given, self.token):
-            return await _reply(send, 401, "Sai hoặc thiếu mã xác thực nội bộ.")
+            return await _reply(send, 401, translate("Sai hoặc thiếu mã xác thực nội bộ.", locale))
         upload = scope["path"] == "/models/upload"
         limit = (MAX_MODEL_BYTES if upload else MAX_IMAGE_BYTES) + _OVERHEAD
-        message = "Model vượt quá 500 MB." if upload else "Ảnh vượt quá 8 MB."
+        message = translate("Model vượt quá 500 MB." if upload else "Ảnh vượt quá 8 MB.", locale)
         length = headers.get(b"content-length", b"")
         if length.isdigit() and int(length) > limit:
             return await _reply(send, 422, message)

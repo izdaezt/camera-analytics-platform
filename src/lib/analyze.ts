@@ -26,11 +26,12 @@ export type FrameInput = {
   image: Buffer;
   features: Feature[];
   streamId: string;
+  source?: "LIVE" | "UPLOAD";
   camera: { id: string; crowdThreshold: number; linePosition: number | null };
 };
 
 export async function analyzeFrame(input: FrameInput, deps: AnalyzeDeps = defaultDeps): Promise<AnalyzeResult> {
-  const { camera, features, image } = input;
+  const { camera, features, image, source = "LIVE" } = input;
   const started = Date.now();
   const ai = await deps.infer({
     image,
@@ -52,6 +53,7 @@ export async function analyzeFrame(input: FrameInput, deps: AnalyzeDeps = defaul
     const recorded = await deps.recordDetection(
       {
         type: "FACE",
+        source,
         decision: verdict.decision,
         cameraId: camera.id,
         personId: person ? personId : null,
@@ -72,7 +74,7 @@ export async function analyzeFrame(input: FrameInput, deps: AnalyzeDeps = defaul
     plates.push({ box: plate.box, text: text ?? plate.text, score: plate.score, ...verdict, ownerName: vehicle?.ownerName ?? null });
     if (!text) continue; // đọc chưa ra chữ thì chỉ vẽ khung, không ghi
     const recorded = await deps.recordDetection(
-      { type: "PLATE", decision: verdict.decision, cameraId: camera.id, vehicleId: vehicle?.id ?? null, label: text, score: plate.ocrScore },
+      { type: "PLATE", source, decision: verdict.decision, cameraId: camera.id, vehicleId: vehicle?.id ?? null, label: text, score: plate.ocrScore },
       () => deps.thumbnail(image, plate.box),
       now,
     );
@@ -89,14 +91,14 @@ export async function analyzeFrame(input: FrameInput, deps: AnalyzeDeps = defaul
     await deps.sampleCrowd(camera.id, count, now);
     if (alert) {
       const recorded = await deps.recordDetection(
-        { type: "CROWD", decision: "ALERT", cameraId: camera.id, label: `Đông người: ${count}/${camera.crowdThreshold}`, count },
+        { type: "CROWD", source, decision: "ALERT", cameraId: camera.id, label: `Đông người: ${count}/${camera.crowdThreshold}`, count },
         () => deps.thumbnail(image),
         now,
       );
       if (recorded) newEvents++;
     }
     if (inCount > 0 || outCount > 0) {
-      await deps.recordLine(camera.id, inCount, outCount, () => deps.thumbnail(image));
+      await deps.recordLine(camera.id, inCount, outCount, () => deps.thumbnail(image), source);
       newEvents++;
     }
   }

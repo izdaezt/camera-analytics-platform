@@ -1,3 +1,6 @@
+import { common, roleLabel } from "@/i18n/messages/common";
+import { views } from "@/i18n/messages/views";
+import { getLocale, getT } from "@/i18n/server";
 import { ActiveBadge } from "@/components/badges";
 import { formatDate } from "@/components/labels";
 import { PageHeader } from "@/components/page";
@@ -10,20 +13,23 @@ export default async function UsersPage() {
   const me = await requirePermission("users.manage");
   const [users, roles] = await Promise.all([listUsers(), listRoles()]);
   const options = roles.map(({ id, name }) => ({ id, name }));
+  const locale = await getLocale();
+  const t = await getT(views);
+  const c = await getT(common);
 
   return (
     <>
-      <PageHeader title="Người dùng" description="Tài khoản đăng nhập hệ thống"><UserDialog roles={options} /></PageHeader>
+      <PageHeader title={t("users.title")} description={t("users.description")}><UserDialog roles={options} /></PageHeader>
       <div className="rounded-xl border bg-card">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Email</TableHead>
-              <TableHead>Họ tên</TableHead>
-              <TableHead>Vai trò</TableHead>
-              <TableHead>Trạng thái</TableHead>
-              <TableHead>Tạo ngày</TableHead>
-              <TableHead className="text-right">Thao tác</TableHead>
+              <TableHead>{t("login.email")}</TableHead>
+              <TableHead>{t("users.fullName")}</TableHead>
+              <TableHead>{t("users.role")}</TableHead>
+              <TableHead>{c("status")}</TableHead>
+              <TableHead>{t("users.created")}</TableHead>
+              <TableHead className="text-right">{c("actions")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -31,9 +37,9 @@ export default async function UsersPage() {
               <TableRow key={u.id}>
                 <TableCell className="font-medium">{u.email}</TableCell>
                 <TableCell>{u.name}</TableCell>
-                <TableCell>{u.roleName}</TableCell>
+                <TableCell>{roleLabel(u.roleName, c)}</TableCell>
                 <TableCell><ActiveBadge active={u.active} /></TableCell>
-                <TableCell>{formatDate(createdAt)}</TableCell>
+                <TableCell>{formatDate(createdAt, locale)}</TableCell>
                 <TableCell>
                   <div className="flex justify-end gap-2">
                     <UserDialog user={u} roles={options} />

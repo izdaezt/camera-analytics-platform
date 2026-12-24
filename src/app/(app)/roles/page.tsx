@@ -1,30 +1,36 @@
+import { common, permissionNames, roleLabel } from "@/i18n/messages/common";
+import { views } from "@/i18n/messages/views";
+import { getT } from "@/i18n/server";
 import { Check, Minus } from "lucide-react";
 import { PageHeader } from "@/components/page";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DeleteRoleButton, RoleDialog } from "@/components/user-controls";
 import { requirePermission } from "@/lib/auth";
-import { ALL_PERMISSIONS, PERMISSIONS } from "@/lib/permissions";
+import { ALL_PERMISSIONS } from "@/lib/permissions";
 import { listRoles } from "@/lib/queries";
 
 export default async function RolesPage() {
   await requirePermission("users.manage");
   const roles = await listRoles();
+  const t = await getT(views);
+  const c = await getT(common);
+  const permission = await getT(permissionNames);
 
   return (
     <>
-      <PageHeader title="Vai trò" description="Ma trận quyền theo vai trò"><RoleDialog /></PageHeader>
+      <PageHeader title={t("roles.title")} description={t("roles.description")}><RoleDialog /></PageHeader>
       <div className="rounded-xl border bg-card">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Quyền</TableHead>
+              <TableHead>{t("roles.permission")}</TableHead>
               {roles.map((r) => (
                 <TableHead key={r.id} className="h-auto py-2 text-center align-top">
                   <div className="flex flex-col items-center gap-1">
-                    <span>{r.name}</span>
-                    <span className="text-xs font-normal text-muted-foreground">{r.userCount} người dùng</span>
+                    <span>{roleLabel(r.name, c)}</span>
+                    <span className="text-xs font-normal text-muted-foreground">{t("roles.userCount", { n: r.userCount })}</span>
                     {r.system ? (
-                      <span className="text-xs font-normal text-muted-foreground">Cố định</span>
+                      <span className="text-xs font-normal text-muted-foreground">{t("roles.fixed")}</span>
                     ) : (
                       <span className="flex gap-1">
                         <RoleDialog role={r} />
@@ -39,13 +45,13 @@ export default async function RolesPage() {
           <TableBody>
             {ALL_PERMISSIONS.map((p) => (
               <TableRow key={p}>
-                <TableCell>{PERMISSIONS[p]}</TableCell>
+                <TableCell>{permission(p)}</TableCell>
                 {roles.map((r) => (
                   <TableCell key={r.id} className="text-center">
                     {r.permissions.includes(p) ? (
-                      <Check className="mx-auto size-4 text-success" aria-label="Có" />
+                      <Check className="mx-auto size-4 text-success" aria-label={t("roles.yes")} />
                     ) : (
-                      <Minus className="mx-auto size-4 text-muted-foreground" aria-label="Không" />
+                      <Minus className="mx-auto size-4 text-muted-foreground" aria-label={t("roles.no")} />
                     )}
                   </TableCell>
                 ))}

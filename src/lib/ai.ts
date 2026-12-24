@@ -1,6 +1,7 @@
 // Client gọi dịch vụ AI (hợp đồng HTTP trong docs/ARCHITECTURE.md).
 import type { Box, Feature, ModelInfo, ModelTask } from "./contracts";
 import { UserError } from "./errors";
+import { requestLocale } from "./errors-server";
 
 export type AiAnalyze = {
   width: number;
@@ -14,10 +15,12 @@ export type AiAnalyze = {
 
 async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 10_000): Promise<T> {
   let response: Response;
+  const base = (process.env.AI_URL || "http://localhost:8000").replace(/\/+$/, "");
+  const locale = await requestLocale(); // lỗi của dịch vụ AI trả đúng ngôn ngữ đang chọn
   try {
-    response = await fetch(`${process.env.AI_URL || "http://localhost:8000"}${path}`, {
+    response = await fetch(`${base}${path}`, {
       ...init,
-      headers: { "X-AI-Token": process.env.AI_TOKEN ?? "" },
+      headers: { "X-AI-Token": process.env.AI_TOKEN ?? "", "X-Locale": locale },
       cache: "no-store",
       signal: AbortSignal.timeout(timeoutMs),
     });
@@ -52,7 +55,7 @@ export async function aiModels(): Promise<ModelInfo[]> {
 
 export async function aiHealth() {
   try {
-    await call("/health", {}, 1_500);
+    await call("/health", {}, process.env.VERCEL ? 5_000 : 1_500); // serverless khởi động nguội lâu hơn
     return true;
   } catch {
     return false;

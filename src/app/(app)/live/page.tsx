@@ -1,3 +1,5 @@
+import { getT } from "@/i18n/server";
+import { views } from "@/i18n/messages/views";
 import { Cctv } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -14,13 +16,14 @@ export default async function LivePage() {
   if (!permitted.length) redirect("/forbidden"); // cần ít nhất một quyền live.*
   const cameras = await listCameras({ activeOnly: true });
   const manage = can(user, "cameras.manage");
+  const t = await getT(views);
 
   return (
     <>
-      <PageHeader title="Giám sát" description="Nhận diện trực tiếp từ webcam hoặc ảnh tải lên" />
+      <PageHeader title={t("live.title")} description={t("live.description")} />
       {cameras.length === 0 ? (
-        <EmptyState icon={Cctv} title="Chưa có camera đang dùng" description={manage ? "Thêm một điểm giám sát trước." : "Nhờ quản trị viên thêm điểm giám sát."}>
-          {manage && <Button asChild><Link href="/cameras">Thêm camera</Link></Button>}
+        <EmptyState icon={Cctv} title={t("live.noCamera")} description={t(manage ? "live.noCameraAdmin" : "live.noCameraUser")}>
+          {manage && <Button asChild><Link href="/cameras">{t("cameras.add")}</Link></Button>}
         </EmptyState>
       ) : (
         <LiveMonitor cameras={cameras} permitted={permitted} canModels={can(user, "models.manage")} />

@@ -1,5 +1,7 @@
 "use client";
 
+import { useT } from "@/i18n/client";
+import { common } from "@/i18n/messages/common";
 import { LoaderCircle, Trash2 } from "lucide-react";
 import { unstable_rethrow } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -15,11 +17,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { ActionResult } from "@/lib/contracts";
 
-const NETWORK_ERROR = "Không gửi được tới máy chủ. Thử lại.";
-
 // Gửi bằng onSubmit (không dùng <form action>) để khi lỗi thì dữ liệu đã nhập còn nguyên.
 export function ActionForm({
-  action, onSuccess, success = "Đã lưu", submitLabel = "Lưu", extend, resetOnSuccess, children,
+  action, onSuccess, success, submitLabel, extend, resetOnSuccess, children,
 }: {
   action: (prev: ActionResult | null, form: FormData) => Promise<ActionResult>;
   onSuccess?: () => void;
@@ -31,6 +31,7 @@ export function ActionForm({
 }) {
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
+  const t = useT(common);
 
   return (
     <form
@@ -45,12 +46,12 @@ export function ActionForm({
           try {
             const result = await action(null, form);
             if (!result.ok) return setError(result.error);
-            toast.success(success);
+            toast.success(success ?? t("saved"));
             if (resetOnSuccess) element.reset();
             onSuccess?.();
           } catch (e) {
             unstable_rethrow(e);
-            setError(NETWORK_ERROR);
+            setError(t("networkError"));
           }
         });
       }}
@@ -63,7 +64,7 @@ export function ActionForm({
       )}
       <Button type="submit" disabled={pending} className="w-full sm:w-auto">
         {pending && <LoaderCircle className="animate-spin" aria-hidden />}
-        {pending ? "Đang gửi..." : submitLabel}
+        {pending ? t("sending") : (submitLabel ?? t("save"))}
       </Button>
     </form>
   );
@@ -78,13 +79,14 @@ export function FormDialog({
   children: (close: () => void) => React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const t = useT(common);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description ?? "Ô có dấu * là bắt buộc."}</DialogDescription>
+          <DialogDescription>{description ?? t("requiredNote")}</DialogDescription>
         </DialogHeader>
         {children(() => setOpen(false))}
       </DialogContent>
@@ -93,7 +95,7 @@ export function FormDialog({
 }
 
 export function ConfirmButton({
-  run, title, description, label, confirmLabel = "Xoá", success = "Đã xoá", icon = <Trash2 aria-hidden />, iconOnly, onDone,
+  run, title, description, label, confirmLabel, success, icon = <Trash2 aria-hidden />, iconOnly, onDone,
 }: {
   run: () => Promise<ActionResult>;
   title: string;
@@ -108,6 +110,7 @@ export function ConfirmButton({
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
+  const t = useT(common);
 
   return (
     <AlertDialog open={open} onOpenChange={(next) => { setOpen(next); setError(""); }}>
@@ -128,7 +131,7 @@ export function ConfirmButton({
           </Alert>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={pending}>Huỷ</AlertDialogCancel>
+          <AlertDialogCancel disabled={pending}>{t("cancel")}</AlertDialogCancel>
           <Button
             variant="destructive"
             disabled={pending}
@@ -137,18 +140,18 @@ export function ConfirmButton({
                 try {
                   const result = await run();
                   if (!result.ok) return setError(result.error);
-                  toast.success(success);
+                  toast.success(success ?? t("deleted"));
                   setOpen(false);
                   onDone?.();
                 } catch (e) {
                   unstable_rethrow(e);
-                  setError(NETWORK_ERROR);
+                  setError(t("networkError"));
                 }
               })
             }
           >
             {pending && <LoaderCircle className="animate-spin" aria-hidden />}
-            {confirmLabel}
+            {confirmLabel ?? t("delete")}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

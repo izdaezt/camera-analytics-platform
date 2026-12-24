@@ -49,7 +49,7 @@ test("AC16: dashboard có số liệu, biểu đồ, sự kiện mới và trạ
   for (const name of ["Sự kiện theo giờ hôm nay", "Quyết định 7 ngày qua", "Số người trong 60 phút qua"])
     await expect(page.getByRole("img", { name: `Biểu đồ: ${name}` })).toBeVisible();
   await expect(page.getByRole("main").getByText("Sự kiện mới nhất")).toBeVisible();
-  await expect(page.getByText("Dịch vụ AI: hoạt động")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Dịch vụ AI: hoạt động")).toBeVisible();
 });
 
 test("giao diện ở 375px: mở menu, không tràn ngang, đổi sáng/tối", async ({ page }) => {

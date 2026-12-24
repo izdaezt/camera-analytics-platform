@@ -1,0 +1,179 @@
+"use client";
+
+import { LoaderCircle, Trash2 } from "lucide-react";
+import { unstable_rethrow } from "next/navigation";
+import { useState, useTransition } from "react";
+import { toast } from "sonner";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import type { ActionResult } from "@/lib/contracts";
+
+const NETWORK_ERROR = "Không gửi được tới máy chủ. Thử lại.";
+
+// Gửi bằng onSubmit (không dùng <form action>) để khi lỗi thì dữ liệu đã nhập còn nguyên.
+export function ActionForm({
+  action, onSuccess, success = "Đã lưu", submitLabel = "Lưu", extend, resetOnSuccess, children,
+}: {
+  action: (prev: ActionResult | null, form: FormData) => Promise<ActionResult>;
+  onSuccess?: () => void;
+  success?: string;
+  submitLabel?: string;
+  extend?: (form: FormData) => void;
+  resetOnSuccess?: boolean;
+  children: React.ReactNode;
+}) {
+  const [error, setError] = useState("");
+  const [pending, start] = useTransition();
+
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const element = event.currentTarget;
+        const form = new FormData(element);
+        extend?.(form);
+        setError("");
+        start(async () => {
+          try {
+            const result = await action(null, form);
+            if (!result.ok) return setError(result.error);
+            toast.success(success);
+            if (resetOnSuccess) element.reset();
+            onSuccess?.();
+          } catch (e) {
+            unstable_rethrow(e);
+            setError(NETWORK_ERROR);
+          }
+        });
+      }}
+    >
+      {children}
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      <Button type="submit" disabled={pending} className="w-full sm:w-auto">
+        {pending && <LoaderCircle className="animate-spin" aria-hidden />}
+        {pending ? "Đang gửi..." : submitLabel}
+      </Button>
+    </form>
+  );
+}
+
+export function FormDialog({
+  trigger, title, description, children,
+}: {
+  trigger: React.ReactNode;
+  title: string;
+  description?: string;
+  children: (close: () => void) => React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description ?? "Ô có dấu * là bắt buộc."}</DialogDescription>
+        </DialogHeader>
+        {children(() => setOpen(false))}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function ConfirmButton({
+  run, title, description, label, confirmLabel = "Xoá", success = "Đã xoá", icon = <Trash2 aria-hidden />, iconOnly, onDone,
+}: {
+  run: () => Promise<ActionResult>;
+  title: string;
+  description: string;
+  label: string; // tên trợ năng của nút mở hộp thoại
+  confirmLabel?: string;
+  success?: string;
+  icon?: React.ReactNode;
+  iconOnly?: boolean;
+  onDone?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState("");
+  const [pending, start] = useTransition();
+
+  return (
+    <AlertDialog open={open} onOpenChange={(next) => { setOpen(next); setError(""); }}>
+      <AlertDialogTrigger asChild>
+        <Button variant="destructive" size={iconOnly ? "icon-sm" : "sm"} aria-label={label}>
+          {icon}
+          {!iconOnly && label}
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={pending}>Huỷ</AlertDialogCancel>
+          <Button
+            variant="destructive"
+            disabled={pending}
+            onClick={() =>
+              start(async () => {
+                try {
+                  const result = await run();
+                  if (!result.ok) return setError(result.error);
+                  toast.success(success);
+                  setOpen(false);
+                  onDone?.();
+                } catch (e) {
+                  unstable_rethrow(e);
+                  setError(NETWORK_ERROR);
+                }
+              })
+            }
+          >
+            {pending && <LoaderCircle className="animate-spin" aria-hidden />}
+            {confirmLabel}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+export function Field({ label, hint, id, className, ...props }: React.ComponentProps<typeof Input> & { label: string; hint?: string; id: string }) {
+  return (
+    <div className={`space-y-2 ${className ?? ""}`}>
+      <Label htmlFor={id}>
+        {label}
+        {props.required && <span aria-hidden> *</span>}
+      </Label>
+      <Input id={id} aria-describedby={hint ? `${id}-hint` : undefined} {...props} />
+      {hint && <p id={`${id}-hint`} className="text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
+export function CheckField({ id, label, ...props }: React.ComponentProps<typeof Checkbox> & { id: string; label: string }) {
+  return (
+    <div className="flex items-start gap-2">
+      <Checkbox id={id} className="mt-0.5" {...props} />
+      <Label htmlFor={id} className="leading-snug font-normal">{label}</Label>
+    </div>
+  );
+}

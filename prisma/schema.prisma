@@ -1,0 +1,160 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  permissions String[]
+  system      Boolean  @default(false) // vai Quản trị: không sửa, không xoá
+  users       User[]
+}
+
+model User {
+  id           String     @id @default(cuid())
+  email        String     @unique
+  name         String
+  passwordHash String
+  active       Boolean    @default(true)
+  roleId       String
+  role         Role       @relation(fields: [roleId], references: [id])
+  createdAt    DateTime   @default(now())
+  sessions     Session[]
+  auditLogs    AuditLog[]
+}
+
+model Session {
+  id        String   @id // sha256 của token trong cookie
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+
+  @@index([userId])
+}
+
+model Camera {
+  id             String        @id @default(cuid())
+  name           String        @unique
+  location       String        @default("")
+  crowdThreshold Int           @default(5)
+  linePosition   Float? // vạch dọc 0..1, null = không đếm vào/ra
+  active         Boolean       @default(true)
+  createdAt      DateTime      @default(now())
+  events         Event[]
+  samples        CrowdSample[]
+}
+
+model Person {
+  id          String       @id @default(cuid())
+  code        String       @unique
+  name        String
+  department  String       @default("")
+  active      Boolean      @default(true)
+  validFrom   DateTime?
+  validUntil  DateTime?
+  accessStart String? // "HH:mm"
+  accessEnd   String?
+  consentAt   DateTime
+  createdAt   DateTime     @default(now())
+  faces       FaceSample[]
+  vehicles    Vehicle[]
+  events      Event[]
+}
+
+model FaceSample {
+  id        String                @id @default(cuid())
+  personId  String
+  person    Person                @relation(fields: [personId], references: [id], onDelete: Cascade)
+  modelId   String
+  embedding Unsupported("vector")
+  photo     Bytes
+  createdAt DateTime              @default(now())
+
+  @@index([personId])
+  @@index([modelId])
+}
+
+enum AccessStatus {
+  ALLOWED
+  BLOCKED
+}
+
+model Vehicle {
+  id         String       @id @default(cuid())
+  plate      String       @unique // đã chuẩn hoá A-Z0-9
+  ownerName  String
+  personId   String?
+  person     Person?      @relation(fields: [personId], references: [id], onDelete: SetNull)
+  type       String       @default("Ô tô")
+  status     AccessStatus @default(ALLOWED)
+  validUntil DateTime?
+  createdAt  DateTime     @default(now())
+  events     Event[]
+}
+
+enum EventType {
+  FACE
+  PLATE
+  CROWD
+  LINE
+}
+
+enum Decision {
+  GRANTED
+  DENIED
+  UNKNOWN
+  ALERT
+  INFO
+}
+
+model Event {
+  id        String    @id @default(cuid())
+  type      EventType
+  decision  Decision
+  cameraId  String?
+  camera    Camera?   @relation(fields: [cameraId], references: [id], onDelete: SetNull)
+  personId  String?
+  person    Person?   @relation(fields: [personId], references: [id], onDelete: SetNull)
+  vehicleId String?
+  vehicle   Vehicle?  @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  label     String // tên, biển số hoặc mô tả tại thời điểm ghi
+  score     Float?
+  count     Int? // CROWD: số người
+  inCount   Int       @default(0)
+  outCount  Int       @default(0)
+  snapshot  Bytes?
+  createdAt DateTime  @default(now())
+
+  @@index([createdAt])
+  @@index([type, createdAt])
+  @@index([cameraId, createdAt])
+  @@index([personId])
+  @@index([vehicleId])
+}
+
+model CrowdSample {
+  id        String   @id @default(cuid())
+  cameraId  String
+  camera    Camera   @relation(fields: [cameraId], references: [id], onDelete: Cascade)
+  count     Int
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([cameraId, createdAt])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  target    String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}

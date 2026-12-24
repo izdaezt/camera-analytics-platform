@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+node_modules/
+.next/
+src/generated/
+next-env.d.ts
+tsconfig.tsbuildinfo
+test-results/
+playwright-report/
+docs/evidence/
+.DS_Store

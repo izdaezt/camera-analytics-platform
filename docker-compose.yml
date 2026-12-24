@@ -1,0 +1,65 @@
+# Mọi giá trị lấy từ .env (do new_project.py tạo). Cổng chỉ mở trên máy này.
+services:
+  db:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?thiếu DB_PASSWORD trong .env}
+      POSTGRES_DB: app
+    ports:
+      - "127.0.0.1:${DB_PORT}:5432"
+    volumes:
+      - dbdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d app"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  web:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://app:${DB_PASSWORD}@db:5432/app
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      SEED_DEMO: ${SEED_DEMO:-false}
+      AI_URL: http://ai:8000
+      AI_TOKEN: ${AI_TOKEN:?thiếu AI_TOKEN trong .env}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Ho_Chi_Minh}
+      FACE_MATCH_THRESHOLD: ${FACE_MATCH_THRESHOLD:-0.363}
+      EVENT_RETENTION_DAYS: ${EVENT_RETENTION_DAYS:-30}
+    ports:
+      - "127.0.0.1:${WEB_PORT}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+      ai:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  # Chỉ web gọi được: không mở cổng ra máy.
+  ai:
+    build: ./ai
+    environment:
+      AI_TOKEN: ${AI_TOKEN:?thiếu AI_TOKEN trong .env}
+      MODELS_DIR: /models
+      AUTO_DOWNLOAD: ${AI_AUTO_DOWNLOAD:-true}
+    volumes:
+      - models:/models
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+volumes:
+  dbdata:
+  models:

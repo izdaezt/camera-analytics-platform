@@ -1,0 +1,197 @@
+"""Bọc từng loại model. Nhận ảnh BGR, trả box tính theo pixel (x1, y1, x2, y2).
+
+onnxruntime chạy song song an toàn; đối tượng cv2 thì không nên có khoá riêng.
+"""
+
+import threading
+
+import cv2
+import numpy as np
+import onnxruntime as ort
+
+from .config import ORT_THREADS
+
+cv2.setNumThreads(ORT_THREADS)
+# Bỏ cảnh báo vô hại của OpenCV 5 ("Targets are not supported by the new graph engine").
+cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_ERROR)
+
+ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_"
+
+
+def session(path: str) -> ort.InferenceSession:
+    opts = ort.SessionOptions()
+    opts.intra_op_num_threads = ORT_THREADS
+    opts.log_severity_level = 3
+    return ort.InferenceSession(path, opts, providers=["CPUExecutionProvider"])
+
+
+def _nms(boxes: np.ndarray, scores: np.ndarray, score_th: float, iou_th: float) -> list[int]:
+    if not len(boxes):
+        return []
+    xywh = np.column_stack([boxes[:, :2], boxes[:, 2:] - boxes[:, :2]])
+    keep = cv2.dnn.NMSBoxes(xywh.tolist(), scores.tolist(), score_th, iou_th)
+    return [int(i) for i in np.asarray(keep).reshape(-1)]
+
+
+class FaceDetector:
+    MAX_SIDE = 960
+
+    def __init__(self, path: str, score: float = 0.8):
+        self.model = cv2.FaceDetectorYN.create(path, "", (320, 320), score, 0.3, 500)
+        self.lock = threading.Lock()
+
+    def _detect(self, img: np.ndarray, max_side: int) -> np.ndarray:
+        h, w = img.shape[:2]
+        r = min(1.0, max_side / max(h, w))
+        small = img if r == 1.0 else cv2.resize(img, (round(w * r), round(h * r)), interpolation=cv2.INTER_AREA)
+        with self.lock:
+            self.model.setInputSize((small.shape[1], small.shape[0]))
+            _, faces = self.model.detect(small)
+        if faces is None:
+            return np.empty((0, 15), np.float32)
+        faces = faces.copy()
+        faces[:, :14] /= r
+        return faces
+
+    def detect(self, img: np.ndarray) -> np.ndarray:
+        """Mỗi dòng: x, y, w, h, 5 điểm mốc, score (định dạng YuNet)."""
+        faces = self._detect(img, self.MAX_SIDE)
+        # Mặt chiếm gần hết ảnh lớn vượt dải kích thước của YuNet: thử lại ở cỡ nhỏ.
+        if not len(faces) and max(img.shape[:2]) > 320:
+            faces = self._detect(img, 320)
+        return faces
+
+
+class FaceEmbedder:
+    def __init__(self, path: str):
+        self.model = cv2.FaceRecognizerSF.create(path, "")
+        self.lock = threading.Lock()
+
+    def embed(self, img: np.ndarray, face: np.ndarray) -> list[float]:
+        with self.lock:
+            aligned = self.model.alignCrop(img, face)
+            vec = self.model.feature(aligned).flatten().copy()
+        norm = float(np.linalg.norm(vec)) or 1.0
+        return [round(float(v), 6) for v in vec / norm]
+
+
+class YoloxPersonDetector:
+    def __init__(self, path: str, score: float = 0.45, iou: float = 0.5):
+        self.model = session(path)
+        inp = self.model.get_inputs()[0]
+        self.input_name = inp.name
+        self.h, self.w = inp.shape[2], inp.shape[3]
+        self.score, self.iou = score, iou
+        grids, strides = [], []
+        for s in (8, 16, 32):
+            gh, gw = self.h // s, self.w // s
+            xv, yv = np.meshgrid(np.arange(gw), np.arange(gh))
+            grids.append(np.stack((xv, yv), 2).reshape(-1, 2))
+            strides.append(np.full((gh * gw, 1), s))
+        self.grid = np.concatenate(grids).astype(np.float32)
+        self.stride = np.concatenate(strides).astype(np.float32)
+
+    def detect(self, img: np.ndarray) -> list[tuple[np.ndarray, float]]:
+        h, w = img.shape[:2]
+        r = min(self.h / h, self.w / w)
+        nw, nh = max(1, int(w * r)), max(1, int(h * r))
+        canvas = np.full((self.h, self.w, 3), 114, np.uint8)
+        canvas[:nh, :nw] = cv2.resize(img, (nw, nh), interpolation=cv2.INTER_LINEAR)
+        blob = canvas.transpose(2, 0, 1)[None].astype(np.float32)
+        out = self.model.run(None, {self.input_name: blob})[0][0]
+        scores = out[:, 4] * out[:, 5]  # cột 5 = lớp "person" của COCO
+        sel = scores >= self.score
+        xy = (out[sel, :2] + self.grid[sel]) * self.stride[sel]
+        wh = np.exp(out[sel, 2:4]) * self.stride[sel]
+        boxes = np.hstack([xy - wh / 2, xy + wh / 2]) / r
+        scores = scores[sel]
+        return [(boxes[i], float(scores[i])) for i in _nms(boxes, scores, self.score, self.iou)]
+
+
+class YoloPlateDetector:
+    """Định dạng end2end của open-image-models: (batch, x1, y1, x2, y2, lớp, score)."""
+
+    def __init__(self, path: str, score: float = 0.4):
+        self.model = session(path)
+        inp = self.model.get_inputs()[0]
+        self.input_name, self.size, self.score = inp.name, inp.shape[2], score
+
+    def detect(self, img: np.ndarray) -> list[tuple[np.ndarray, float]]:
+        n = self.size
+        h, w = img.shape[:2]
+        r = min(n / h, n / w)
+        nw, nh = max(1, round(w * r)), max(1, round(h * r))
+        left, top = round((n - nw) / 2 - 0.1), round((n - nh) / 2 - 0.1)
+        canvas = np.full((n, n, 3), 114, np.uint8)
+        canvas[top : top + nh, left : left + nw] = cv2.resize(img, (nw, nh), interpolation=cv2.INTER_LINEAR)
+        blob = (cv2.cvtColor(canvas, cv2.COLOR_BGR2RGB).transpose(2, 0, 1)[None] / 255).astype(np.float32)
+        out = self.model.run(None, {self.input_name: blob})[0]
+        offset = np.array([left, top, left, top], np.float32)
+        return [((d[1:5] - offset) / r, float(d[6])) for d in out if d[6] >= self.score]
+
+
+class LpdYunetPlateDetector:
+    """LPD-YuNet của OpenCV Zoo: 4 góc biển số, lấy hình chữ nhật bao."""
+
+    def __init__(self, path: str, score: float = 0.6):
+        self.model = session(path)
+        inp = self.model.get_inputs()[0]
+        self.input_name, self.h, self.w, self.score = inp.name, inp.shape[2], inp.shape[3], score
+        self.priors = self._priors()
+
+    def _priors(self) -> np.ndarray:
+        fh, fw = (self.h + 1) // 2 // 2, (self.w + 1) // 2 // 2
+        out = []
+        for sizes, step in zip(([10, 16, 24], [32, 48], [64, 96], [128, 192, 256]), (8, 16, 32, 64)):
+            fh, fw = fh // 2, fw // 2
+            for i in range(fh):
+                for j in range(fw):
+                    out += [[(j + 0.5) * step / self.w, (i + 0.5) * step / self.h, m / self.w, m / self.h] for m in sizes]
+        return np.array(out, np.float32)
+
+    def detect(self, img: np.ndarray) -> list[tuple[np.ndarray, float]]:
+        h, w = img.shape[:2]
+        blob = cv2.resize(img, (self.w, self.h)).transpose(2, 0, 1)[None].astype(np.float32)
+        loc, conf, iou = self.model.run(["loc", "conf", "iou"], {self.input_name: blob})
+        scores = np.sqrt(conf[:, 1] * np.clip(iou[:, 0], 0, 1))
+        sel = scores >= self.score
+        p, loc, scores = self.priors[sel], loc[sel], scores[sel]
+        pts = np.stack([(p[:, :2] + loc[:, q : q + 2] * 0.1 * p[:, 2:]) * [w, h] for q in (4, 6, 10, 12)], 1)
+        boxes = np.hstack([pts.min(1), pts.max(1)])
+        return [(boxes[i], float(scores[i])) for i in _nms(boxes, scores, self.score, 0.3)]
+
+
+def plate_detector(path: str):
+    outputs = {o.name for o in session(path).get_outputs()}
+    cls = LpdYunetPlateDetector if {"loc", "conf", "iou"} <= outputs else YoloPlateDetector
+    return cls(path)
+
+
+class PlateOcr:
+    """Model fast-plate-ocr: vào NHWC uint8, ra xác suất (số ô, 37). Đọc thẳng được biển hai dòng."""
+
+    def __init__(self, path: str):
+        self.model = session(path)
+        inp = self.model.get_inputs()[0]
+        self.input_name = inp.name
+        self.h, self.w, self.c = inp.shape[1], inp.shape[2], inp.shape[3]
+
+    def read(self, crop: np.ndarray) -> tuple[str, float]:
+        x = cv2.resize(crop, (self.w, self.h), interpolation=cv2.INTER_LINEAR)
+        x = cv2.cvtColor(x, cv2.COLOR_BGR2GRAY)[..., None] if self.c == 1 else cv2.cvtColor(x, cv2.COLOR_BGR2RGB)
+        out = self.model.run(None, {self.input_name: x[None]})
+        # Model v2 có thêm đầu ra vùng; đầu ra ký tự là đầu ra đầu tiên.
+        probs = out[0].reshape(-1, len(ALPHABET))
+        picks = probs.argmax(1)
+        chars = [(ALPHABET[k], float(probs[i, k])) for i, k in enumerate(picks) if ALPHABET[k] != "_"]
+        text = "".join(ch for ch, _ in chars)
+        return text, (sum(p for _, p in chars) / len(chars) if chars else 0.0)
+
+
+FACTORIES = {
+    "face_detect": FaceDetector,
+    "face_embed": FaceEmbedder,
+    "person_detect": YoloxPersonDetector,
+    "plate_detect": plate_detector,
+    "plate_ocr": PlateOcr,
+}

@@ -1,0 +1,265 @@
+"""Quản lý model trong MODELS_DIR: tải, chọn đang dùng, tải lên, xoá, nạp engine."""
+
+import hashlib
+import json
+import logging
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+import uuid
+from pathlib import Path
+from typing import BinaryIO
+
+from . import engines
+from .catalog import BUILTIN, TASKS, Spec
+from .config import MAX_MODEL_BYTES
+from .errors import ApiError
+
+log = logging.getLogger("uvicorn.error")
+
+_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+
+
+def _write_json(path: Path, data) -> None:
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _read_json(path: Path, fallback):
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, type(fallback)) else fallback
+    except (OSError, ValueError):
+        return fallback
+
+
+def clean_name(name: str) -> str:
+    return "".join(c for c in name if c.isprintable()).strip()[:80]
+
+
+class Registry:
+    def __init__(self, root: Path, specs: tuple[Spec, ...] = BUILTIN):
+        self.root = root
+        root.mkdir(parents=True, exist_ok=True)
+        # OpenCV nhận dạng định dạng theo đuôi tệp, nên tệp tạm vẫn là .onnx nhưng nằm ở thư mục riêng.
+        self.upload_dir = root / ".upload"
+        self.upload_dir.mkdir(exist_ok=True)
+        for leftover in [*root.glob("*.part"), *root.glob("*.tmp"), *self.upload_dir.iterdir()]:
+            leftover.unlink(missing_ok=True)
+        self.specs = {s.id: s for s in specs}
+        self.lock = threading.RLock()
+        self.load_lock = threading.Lock()
+        self.custom: dict = {
+            k: v for k, v in _read_json(root / "custom.json", {}).items()
+            if _ID.match(k) and v.get("task") in TASKS
+        }
+        self.selected: dict = _read_json(root / "active.json", {})
+        self.progress: dict[str, float] = {}  # chỉ chứa model đang tải
+        self.errors: dict[str, str] = {}
+        self.cache: dict[str, object] = {}
+
+    # ---- truy vấn ----
+    def path(self, model_id: str) -> Path:
+        return self.root / f"{model_id}.onnx"
+
+    def installed(self, model_id: str) -> bool:
+        try:
+            size = self.path(model_id).stat().st_size
+        except OSError:
+            return False
+        spec = self.specs.get(model_id)
+        return spec is None or size == spec.size
+
+    def task_of(self, model_id: str) -> str:
+        if model_id in self.specs:
+            return self.specs[model_id].task
+        if model_id in self.custom:
+            return self.custom[model_id]["task"]
+        raise ApiError(404, "Không tìm thấy model.")
+
+    def active_id(self, task: str) -> str | None:
+        chosen = self.selected.get(task)
+        if chosen in self.specs or chosen in self.custom:
+            return chosen
+        return next((s.id for s in self.specs.values() if s.task == task and s.default), None)
+
+    def list(self) -> list[dict]:
+        with self.lock:
+            out = []
+            entries = [(s.id, s.task, s.name, s.description, s.license, s.size, True) for s in self.specs.values()]
+            entries += [
+                (k, v["task"], v["name"], "Model tải lên.", "Do người tải lên chịu trách nhiệm", v["size"], False)
+                for k, v in self.custom.items()
+            ]
+            for model_id, task, name, desc, lic, size, builtin in entries:
+                installed = self.installed(model_id)
+                downloading = model_id in self.progress
+                out.append({
+                    "id": model_id, "task": task, "name": name, "description": desc, "license": lic,
+                    "sizeBytes": size, "installed": installed,
+                    "active": installed and self.active_id(task) == model_id,
+                    "builtin": builtin, "downloading": downloading,
+                    "progress": round(self.progress[model_id], 3) if downloading else (1.0 if installed else 0.0),
+                    "error": self.errors.get(model_id),
+                })
+            return out
+
+    # ---- tải về ----
+    def download(self, model_id: str) -> None:
+        with self.lock:
+            self.task_of(model_id)
+            if self.installed(model_id) or model_id in self.progress:
+                return
+            spec = self.specs.get(model_id)
+            if spec is None:
+                raise ApiError(409, "Model tải lên không có nguồn để tải lại.")
+            self.progress[model_id] = 0.0
+            self.errors.pop(model_id, None)
+        threading.Thread(target=self._download, args=(spec,), daemon=True).start()
+
+    def download_defaults(self) -> None:
+        for spec in self.specs.values():
+            if spec.default:
+                self.download(spec.id)
+
+    def _download(self, spec: Spec, attempts: int = 3) -> None:
+        part = self.root / f"{spec.id}.part"
+        error = "Tải model thất bại."
+        for attempt in range(attempts):
+            try:
+                digest, got = hashlib.sha256(), 0
+                req = urllib.request.Request(spec.url, headers={"User-Agent": "ai-camera-model-downloader"})
+                with urllib.request.urlopen(req, timeout=60) as res, part.open("wb") as out:
+                    while chunk := res.read(256 * 1024):
+                        got += len(chunk)
+                        if got > spec.size:
+                            raise ValueError("size")
+                        digest.update(chunk)
+                        out.write(chunk)
+                        with self.lock:
+                            self.progress[spec.id] = min(got / spec.size, 0.999)
+                if got != spec.size or digest.hexdigest() != spec.sha256:
+                    raise ValueError("checksum")
+                os.replace(part, self.path(spec.id))
+                with self.lock:
+                    self.progress.pop(spec.id, None)
+                    self.errors.pop(spec.id, None)
+                log.info("Đã tải model %s", spec.id)
+                return
+            except ValueError:
+                error = "Tệp tải về sai dung lượng hoặc sai mã kiểm tra."
+            except OSError as exc:
+                error = "Không tải được model, kiểm tra kết nối mạng."
+                log.warning("Tải %s lỗi lần %d: %s", spec.id, attempt + 1, exc)
+            except Exception:
+                log.exception("Tải %s lỗi", spec.id)
+            part.unlink(missing_ok=True)
+            if attempt < attempts - 1:
+                time.sleep(2**attempt * 2)
+        with self.lock:
+            self.progress.pop(spec.id, None)
+            self.errors[spec.id] = error
+
+    # ---- chọn / xoá / tải lên ----
+    def activate(self, model_id: str) -> None:
+        with self.lock:
+            task = self.task_of(model_id)
+            if not self.installed(model_id):
+                raise ApiError(409, "Model chưa được cài, hãy tải về trước.")
+        self.engine_for(model_id)  # nạp thử trước khi đổi
+        with self.lock:
+            if not self.installed(model_id):
+                raise ApiError(409, "Model chưa được cài, hãy tải về trước.")
+            self.selected[task] = model_id
+            _write_json(self.root / "active.json", self.selected)
+
+    def delete(self, model_id: str) -> None:
+        with self.lock:
+            task = self.task_of(model_id)
+            if model_id in self.progress:
+                raise ApiError(409, "Model đang được tải, không thể xoá.")
+            if self.installed(model_id) and self.active_id(task) == model_id:
+                raise ApiError(409, "Model đang được sử dụng, hãy chọn model khác trước khi xoá.")
+            self.path(model_id).unlink(missing_ok=True)
+            self.cache.pop(model_id, None)
+            self.errors.pop(model_id, None)
+            if model_id in self.custom:
+                del self.custom[model_id]
+                _write_json(self.root / "custom.json", self.custom)
+                if self.selected.get(task) == model_id:
+                    del self.selected[task]
+                    _write_json(self.root / "active.json", self.selected)
+
+    def upload(self, stream: BinaryIO, filename: str, task: str, name: str) -> str:
+        if task not in TASKS:
+            raise ApiError(422, "Tác vụ không hợp lệ.")
+        name = clean_name(name)
+        if not name:
+            raise ApiError(422, "Hãy nhập tên model.")
+        if not filename.lower().endswith(".onnx"):
+            raise ApiError(422, "Chỉ nhận tệp .onnx.")
+        model_id = f"custom-{uuid.uuid4().hex[:12]}"  # không dùng tên tệp của người dùng
+        tmp = self.upload_dir / f"{model_id}.onnx"
+        try:
+            size = 0
+            with tmp.open("wb") as out:
+                while chunk := stream.read(1024 * 1024):
+                    size += len(chunk)
+                    if size > MAX_MODEL_BYTES:
+                        raise ApiError(422, "Model vượt quá 500 MB.")
+                    out.write(chunk)
+            if not size:
+                raise ApiError(422, "Tệp rỗng.")
+            self._validate(task, tmp)
+            with self.lock:
+                os.replace(tmp, self.path(model_id))
+                self.custom[model_id] = {"task": task, "name": name, "size": size}
+                _write_json(self.root / "custom.json", self.custom)
+        finally:
+            tmp.unlink(missing_ok=True)
+        return model_id
+
+    def _validate(self, task: str, path: Path) -> None:
+        try:
+            res = subprocess.run(
+                [sys.executable, "-m", "app.validate", task, str(path.resolve())],
+                cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True, timeout=120,
+            )
+        except subprocess.TimeoutExpired:
+            raise ApiError(422, "Kiểm tra model quá thời gian cho phép.")
+        if res.returncode == 2 and res.stdout.strip():
+            raise ApiError(422, res.stdout.strip().splitlines()[-1])
+        if res.returncode != 0:
+            log.warning("validate thoát mã %s: %s", res.returncode, res.stderr[-500:])
+            raise ApiError(422, "Model không hợp lệ hoặc quá nặng để chạy.")
+
+    # ---- engine ----
+    def engine_for(self, model_id: str):
+        with self.load_lock:
+            engine = self.cache.get(model_id)
+            if engine is None:
+                try:
+                    engine = engines.FACTORIES[self.task_of(model_id)](str(self.path(model_id)))
+                except ApiError:
+                    raise
+                except Exception:
+                    log.exception("Không nạp được model %s", model_id)
+                    raise ApiError(409, "Không nạp được model, tệp có thể bị hỏng.")
+                self.cache[model_id] = engine
+            return engine
+
+    def engine(self, task: str):
+        """(model_id, engine) đang dùng, hoặc None nếu chưa cài hay nạp lỗi."""
+        with self.lock:
+            model_id = self.active_id(task)
+            if not model_id or not self.installed(model_id):
+                return None
+        try:
+            return model_id, self.engine_for(model_id)
+        except ApiError:
+            return None

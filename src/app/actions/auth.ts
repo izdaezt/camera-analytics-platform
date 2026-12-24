@@ -1,0 +1,32 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { checkPassword, createSession, destroySession } from "@/lib/auth";
+import { createLimiter } from "@/lib/rate-limit";
+
+const limiter = createLimiter(5, 60_000);
+const credentials = z.object({ email: z.email(), password: z.string().min(1).max(200) });
+
+export async function login(_previous: { error: string }, form: FormData) {
+  const parsed = credentials.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: "Email hoặc mật khẩu không đúng" };
+
+  const { email, password } = parsed.data;
+  if (limiter.blocked(email)) return { error: "Thử sai quá nhiều lần, đợi một phút" };
+
+  const user = await checkPassword(email, password);
+  if (!user) {
+    limiter.fail(email);
+    return { error: "Email hoặc mật khẩu không đúng" };
+  }
+
+  limiter.reset(email);
+  await createSession(user.id);
+  redirect("/");
+}
+
+export async function logout() {
+  await destroySession();
+  redirect("/login");
+}

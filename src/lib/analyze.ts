@@ -1,0 +1,106 @@
+// Một khung hình: gọi AI, khớp DB, quyết định, ghi sự kiện. Embedding dừng lại ở đây.
+import { aiAnalyze } from "./ai";
+import type { AnalyzeResult, Feature } from "./contracts";
+import { db } from "./db";
+import { decidePerson, decideVehicle, type PersonAccess } from "./decision";
+import { recordDetection, recordLine, sampleCrowd } from "./events";
+import { isMatch, nearestFace } from "./face-match";
+import { thumbnail } from "./images";
+import { normalizePlate } from "./plate";
+
+export const defaultDeps = {
+  infer: aiAnalyze,
+  nearestFace,
+  findPerson: (id: string): Promise<(PersonAccess & { name: string; code: string }) | null> => db.person.findUnique({ where: { id } }),
+  findVehicle: (plate: string): Promise<{ id: string; ownerName: string; status: "ALLOWED" | "BLOCKED"; validUntil: Date | null } | null> =>
+    db.vehicle.findUnique({ where: { plate } }),
+  recordDetection,
+  recordLine,
+  sampleCrowd,
+  thumbnail,
+  now: () => new Date(),
+};
+export type AnalyzeDeps = typeof defaultDeps;
+
+export type FrameInput = {
+  image: Buffer;
+  features: Feature[];
+  streamId: string;
+  camera: { id: string; crowdThreshold: number; linePosition: number | null };
+};
+
+export async function analyzeFrame(input: FrameInput, deps: AnalyzeDeps = defaultDeps): Promise<AnalyzeResult> {
+  const { camera, features, image } = input;
+  const started = Date.now();
+  const ai = await deps.infer({
+    image,
+    features,
+    streamId: input.streamId,
+    line: features.includes("crowd") ? camera.linePosition : null,
+  });
+  const now = deps.now();
+  let newEvents = 0;
+
+  const faces: AnalyzeResult["faces"] = [];
+  for (const face of features.includes("face") ? ai.faces : []) {
+    const nearest = await deps.nearestFace(face.embedding, face.modelId);
+    const personId = nearest && isMatch(nearest.similarity) ? nearest.personId : null;
+    const person = personId ? await deps.findPerson(personId) : null;
+    const verdict = decidePerson(person, now);
+    const similarity = nearest ? Math.round(nearest.similarity * 1000) / 1000 : null;
+    faces.push({ box: face.box, ...verdict, name: person?.name ?? null, code: person?.code ?? null, similarity });
+    const recorded = await deps.recordDetection(
+      {
+        type: "FACE",
+        decision: verdict.decision,
+        cameraId: camera.id,
+        personId: person ? personId : null,
+        label: person?.name ?? "Không xác định",
+        score: person ? similarity : null,
+      },
+      () => deps.thumbnail(image, face.box),
+      now,
+    );
+    if (recorded) newEvents++;
+  }
+
+  const plates: AnalyzeResult["plates"] = [];
+  for (const plate of features.includes("plate") ? ai.plates : []) {
+    const text = normalizePlate(plate.text);
+    const vehicle = text ? await deps.findVehicle(text) : null;
+    const verdict = decideVehicle(vehicle, now);
+    plates.push({ box: plate.box, text: text ?? plate.text, score: plate.score, ...verdict, ownerName: vehicle?.ownerName ?? null });
+    if (!text) continue; // đọc chưa ra chữ thì chỉ vẽ khung, không ghi
+    const recorded = await deps.recordDetection(
+      { type: "PLATE", decision: verdict.decision, cameraId: camera.id, vehicleId: vehicle?.id ?? null, label: text, score: plate.ocrScore },
+      () => deps.thumbnail(image, plate.box),
+      now,
+    );
+    if (recorded) newEvents++;
+  }
+
+  let crowd: AnalyzeResult["crowd"] = null;
+  if (features.includes("crowd") && ai.persons) {
+    const { count, boxes } = ai.persons;
+    const inCount = camera.linePosition === null ? 0 : ai.persons.in;
+    const outCount = camera.linePosition === null ? 0 : ai.persons.out;
+    const alert = count >= camera.crowdThreshold;
+    crowd = { count, boxes: boxes.map(({ box, trackId }) => ({ box, trackId })), in: inCount, out: outCount, threshold: camera.crowdThreshold, alert };
+    await deps.sampleCrowd(camera.id, count, now);
+    if (alert) {
+      const recorded = await deps.recordDetection(
+        { type: "CROWD", decision: "ALERT", cameraId: camera.id, label: `Đông người: ${count}/${camera.crowdThreshold}`, count },
+        () => deps.thumbnail(image),
+        now,
+      );
+      if (recorded) newEvents++;
+    }
+    if (inCount > 0 || outCount > 0) {
+      await deps.recordLine(camera.id, inCount, outCount, () => deps.thumbnail(image));
+      newEvents++;
+    }
+  }
+
+  const unavailable = ai.unavailable.filter((f) => features.includes(f));
+  return { width: ai.width, height: ai.height, faces, plates, crowd, unavailable, newEvents, tookMs: Date.now() - started };
+}

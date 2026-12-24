@@ -1,0 +1,61 @@
+# AI Camera Analytics: kiến trúc
+
+## Stack và lý do
+- web: Next.js 16, React 19, Prisma 7, Tailwind 4, shadcn/ui (khung có sẵn).
+- ai: Python 3.12, FastAPI, ONNX Runtime CPU, OpenCV. Tách riêng để sau này chạy trên máy GPU, nhân bản.
+- db: PostgreSQL 18 + pgvector (so khớp khuôn mặt ngay trong DB).
+- Webcam: trình duyệt `getUserMedia` → khung JPEG (cạnh dài ≤ 960) → `POST /api/analyze`, gửi khung kế khi đã có kết quả (không dồn hàng). Docker trên Mac không thấy webcam.
+- Model lưu ở volume `models`; AI giữ trạng thái model đang dùng ở đó.
+
+```
+Trình duyệt ──► web (quyền, khớp DB, ghi sự kiện) ──► ai (chỉ suy luận, không nối DB) 
+                  └──► PostgreSQL + pgvector
+```
+Embedding không bao giờ gửi xuống trình duyệt. `ai` không mở cổng ra máy chủ, mọi request cần header `X-AI-Token` = env `AI_TOKEN` (trừ `/health`).
+
+## Mô hình dữ liệu
+`prisma/schema.prisma`. `FaceSample.embedding` là `vector` không cố định chiều, luôn lọc theo `modelId`; đọc/ghi bằng `$queryRaw`/`$executeRaw` có tham số.
+
+## Hợp đồng web ↔ ai (HTTP, `AI_URL`)
+Box luôn là `[x, y, w, h]` chuẩn hoá 0..1. Lỗi: `{"detail": "thông báo tiếng Việt"}` với 400/401/404/409/422.
+
+| Endpoint | Vào | Ra |
+|---|---|---|
+| GET /health | | `{"status":"ok"}` |
+| GET /models | | `{"models":[{id, task, name, description, license, sizeBytes, installed, active, builtin, downloading, progress (0..1), error}]}` task ∈ face_detect, face_embed, person_detect, plate_detect, plate_ocr |
+| POST /models/{id}/download | | 202, tải nền, kiểm tra sha256 |
+| POST /models/{id}/activate | | 200 (409 nếu chưa cài) |
+| DELETE /models/{id} | | 200 (409 nếu đang dùng); model upload thì xoá cả mục |
+| POST /models/upload | multipart `file` (.onnx ≤ 500 MB), `task`, `name` | `{id}`; kiểm tra nạp được và đúng dạng vào/ra của tác vụ, sai thì 422 |
+| POST /analyze | multipart `image`, `features` ("face,plate,crowd"), `stream_id`, `line` (tuỳ chọn, số 0..1 = vị trí x của vạch dọc) | `{width, height, faces:[{box, score, embedding:number[], modelId}], plates:[{box, text, score, ocrScore}], persons: null \| {count, boxes:[{box, score, trackId}], in, out}, unavailable:["face"...], tookMs}` |
+
+`in`/`out`: số lượt MỚI ở khung này; "vào" = tâm đi từ trái sang phải qua vạch. Bám đối tượng theo `stream_id` trong bộ nhớ, hết hạn sau 60 giây. `text` biển số chỉ gồm A-Z0-9. Feature thiếu model thì nằm trong `unavailable`, không lỗi cả request.
+
+## Hợp đồng trong web
+Kiểu dữ liệu và chữ ký: `src/lib/contracts.ts` (nguồn đúng duy nhất). Quyền: `src/lib/permissions.ts`, kiểm tra bằng `requirePermission` (trang, action) hoặc `apiUser` (route).
+
+### Route (Backend)
+| Route | Quyền | Vào → ra |
+|---|---|---|
+| POST /api/analyze | quyền `live.*` tương ứng từng feature (403 nếu không có feature nào; feature không quyền bị bỏ) | multipart `image`, `cameraId`, `features`, `streamId` → `AnalyzeResult` |
+| GET /api/events/[id]/snapshot | events.view | JPEG |
+| GET /api/faces/[id]/photo | faces.view | JPEG (id = FaceSample) |
+| GET /api/events/export | events.view | CSV theo query của trang sự kiện |
+| GET /api/models | models.manage | `ModelInfo[]` (poll tiến trình) |
+| POST /api/models/upload | models.manage | multipart `file`, `task`, `name` → `ActionResult` |
+
+API: 401 chưa đăng nhập, 403 thiếu quyền, lỗi `{"error": "..."}`. Route thay đổi dữ liệu phải từ chối request khác Origin.
+
+### Server action và truy vấn
+Theo `contracts.ts`: truy vấn đọc ở `src/lib/queries.ts`, action ở `src/app/actions/<nhom>.ts`.
+
+## Phân quyền file (khi nhiều agent làm song song)
+| Vai | Được sửa |
+|---|---|
+| AI | `ai/**` |
+| Backend | `src/lib/**` (trừ contracts.ts, permissions.ts, auth.ts, db.ts), `src/app/api/**`, `src/app/actions/**`, `prisma/seed.ts`, `tests/**` |
+| Frontend | `src/app/**` (trừ api, actions), `src/components/**`, `src/app/globals.css`, `package.json`, `package-lock.json`, `components.json`, `e2e/**` |
+| Chỉ phiên chính | `prisma/schema.prisma`, migration, compose, Dockerfile, `.env*`, docs |
+
+## Quyết định kiến trúc
+- Một tổ chức; khi lên hệ thống lớn: nhân bản `ai`, thêm worker RTSP gọi cùng `/analyze`, tracker chuyển ra Redis hoặc định tuyến dính theo `stream_id`, giới hạn đăng nhập chuyển ra DB.

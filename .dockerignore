@@ -1,0 +1,13 @@
+.git
+.env
+.env.*
+node_modules
+.next
+src/generated
+next-env.d.ts
+test-results
+playwright-report
+docs
+e2e
+tests
+ai

@@ -2,17 +2,28 @@
 
 from dataclasses import dataclass
 
-TASKS = ("face_detect", "face_embed", "person_detect", "plate_detect", "plate_ocr")
+TASKS = ("face_detect", "face_embed", "person_detect", "plate_detect", "plate_ocr", "face_liveness")
+# Không nhận tệp tải lên: cỡ cắt và cách chuẩn hoá không đọc được từ tệp, sai là cửa nhận cả ảnh giả.
+BUILTIN_ONLY = ("face_liveness",)
 
 _ZOO = "https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models"
 _YOLOX = "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0"
 _OID = "https://github.com/ankandrew/open-image-models/releases/download/assets"
 _FPO = "https://github.com/ankandrew/fast-plate-ocr/releases/download/arg-plates"
+# Bản ONNX của trọng số Minivision Silent-Face-Anti-Spoofing (Apache-2.0). Tag phát hành có thể bị sửa: sha256 chặn.
+_FAS = "https://github.com/yakhyo/face-anti-spoofing/releases/download/weights"
 
 _YOLOV9_LICENSE = (
     "MIT theo repo open-image-models; trọng số huấn luyện bằng mã YOLOv9 (GPL-3.0), "
     "cần xác nhận pháp lý trước khi dùng thương mại"
 )
+
+
+@dataclass(frozen=True)
+class Part:
+    url: str
+    sha256: str
+    size: int
 
 
 @dataclass(frozen=True)
@@ -26,6 +37,16 @@ class Spec:
     sha256: str
     size: int
     default: bool = False
+    # Tệp đi kèm của model ghép, lưu thành <id>.2.onnx, <id>.3.onnx...
+    more: tuple[Part, ...] = ()
+
+    @property
+    def parts(self) -> tuple[Part, ...]:
+        return (Part(self.url, self.sha256, self.size), *self.more)
+
+
+def filename(model_id: str, index: int = 0) -> str:
+    return f"{model_id}.onnx" if not index else f"{model_id}.{index + 1}.onnx"
 
 
 BUILTIN: tuple[Spec, ...] = (
@@ -87,5 +108,13 @@ BUILTIN: tuple[Spec, ...] = (
         "cct-xs-v2-ocr", "plate_ocr", "CCT-XS v2 OCR", "Bản nhỏ hơn, kém chính xác hơn một chút.", "MIT",
         f"{_FPO}/cct_xs_v2_global.onnx",
         "8031afb5fdc6b4d80462c9d542f1284ebd2cfddf5dbacd62609848d7e2855f44", 3344292,
+    ),
+    Spec(
+        "minifasnet-v2-v1se", "face_liveness", "MiniFASNet V2 + V1SE",
+        "Chấm khuôn mặt là người thật hay ảnh in, màn hình. Chỉ là lớp phụ, vẫn có thể bị qua mặt.",
+        "Apache-2.0 (Minivision Silent-Face-Anti-Spoofing, bản ONNX của yakhyo/face-anti-spoofing)",
+        f"{_FAS}/MiniFASNetV2.onnx",
+        "b32929adc2d9c34b9486f8c4c7bc97c1b69bc0ea9befefc380e4faae4e463907", 1743581, True,
+        (Part(f"{_FAS}/MiniFASNetV1SE.onnx", "ebab7f90c7833fbccd46d3a555410e78d969db5438e169b6524be444862b3676", 1742335),),
     ),
 )

@@ -58,13 +58,47 @@ Preview dùng chung database với Production thì mỗi lần build nhánh khá
 Không đặt `AI_URL` (binding tự đặt), `COOKIE_SECURE` (tự bật trên Vercel), `AI_AUTO_DOWNLOAD`, `MODELS_DIR`. Giữ bật **Automatically expose System Environment Variables** (mặc định): app nhận biết Vercel qua biến `VERCEL`.
 
 ### Bước 5: deploy và kiểm tra
-1. Bấm **Deploy** (hoặc **Redeploy**). Web build chạy: `prisma generate`, `prisma migrate deploy`, seed vai và admin (chạy lại không nhân đôi), `next build`. AI build tải 5 model (khoảng 72 MB) và kiểm sha256.
+1. Bấm **Deploy** (hoặc **Redeploy**). Web build chạy: `prisma generate`, `prisma migrate deploy`, seed vai và admin (chạy lại không nhân đôi), `next build`. AI build tải 6 model (7 tệp, khoảng 76 MB) và kiểm sha256.
 2. Mở `https://<du-an>.vercel.app/api/health`: phải ra `{"status":"ok"}`.
 3. Đăng nhập bằng admin. Dashboard phải hiện "Dịch vụ AI: hoạt động" (lần đầu có thể mất vài giây khởi động, tải lại trang).
 4. **Giám sát > Tải ảnh** một ảnh khuôn mặt để thử nhận diện. Webcam chạy được vì Vercel có HTTPS.
 5. **Settings > Cron Jobs**: thấy `/api/cron/purge`. Thử `curl -i https://<du-an>.vercel.app/api/cron/purge` phải trả 401.
 
 Từ đó mỗi lần `git push` lên `main` là Vercel tự deploy. Đổi `ADMIN_PASSWORD` về sau KHÔNG đổi mật khẩu tài khoản đã tạo: đổi trong app (mục Người dùng).
+
+## Chống giả mạo thụ động ở cửa: hiệu chỉnh trước khi chặn
+
+Model chấm mỗi khung mặt ở kiosk: điểm 0..1, càng cao càng giống người thật. Đây là lớp phụ, **không** thay được bảo vệ, khoá cơ hay thử thách quay đầu. Đổi biến trong `.env` rồi `docker compose up -d` (Vercel: Project Settings rồi Redeploy).
+
+| `KIOSK_PASSIVE_MODE` | Hành vi |
+|---|---|
+| `monitor` (mặc định) | chỉ ghi điểm vào sự kiện, không chặn ai |
+| `enforce` | điểm dưới `KIOSK_PASSIVE_MIN` thì từ chối (lý do "không qua kiểm người thật"); thiếu hoặc lỗi model thì không mở cửa, kiosk hiện "Tạm ngưng" |
+| `off` | không chấm |
+
+Giá trị gõ sai được hiểu là `enforce` (hướng chặt).
+
+**Các bước hiệu chỉnh** (làm với đúng camera, đúng vị trí và ánh sáng của từng cửa):
+1. Để `monitor` vài ngày cho người thật ra vào, gồm sáng, tối, ngược nắng, đeo kính.
+2. Tự tấn công: đưa trước kiosk ảnh in (giấy thường, giấy ảnh), ảnh và video trên điện thoại, máy tính bảng, màn hình, ở nhiều khoảng cách; ghi lại giờ thử để tách khỏi người thật. Mỗi lần cách nhau hơn 30 giây, vì lượt lặp được gộp và chỉ giữ điểm lượt đầu.
+3. Xem "Điểm người thật" ở trang Sự kiện, hoặc xuất CSV (cột "Điểm chống giả mạo thụ động"). Chỉ người có quyền xem sự kiện thấy; kiosk không hiện.
+4. Chọn `KIOSK_PASSIVE_MIN` nằm giữa nhóm người thật (phía thấp) và nhóm giả (phía cao). Hai nhóm chồng nhau nhiều thì đừng bật `enforce` cho cửa đó.
+5. Bật `enforce`, theo dõi số người thật bị từ chối trong tuần đầu.
+
+Ngưỡng mặc định 0,5 **chưa được hiệu chỉnh** với người thật trước camera thật.
+
+**Đã đo (2026-12-25, chỉ là kiểm tiền xử lý, không phải độ chính xác):**
+
+| Ảnh | Điểm |
+|---|---|
+| Ảnh mẫu của nguồn: 1 người thật / 2 giả | 1,00 / 0,23 và 0,00 |
+| 7 mặt trong ảnh nhóm NASA | 0,99 đến 1,00 |
+| 3 ảnh chân dung NASA (ảnh studio cũ đã quét) | 0,38 / 0,59 / 0,93 |
+| 8 ảnh **giả lập bằng phần mềm** chụp lại màn hình/giấy | 6 ảnh từ 0,00 đến 0,22; 2 ảnh lọt: 0,59 và 0,85 |
+
+Ảnh giả lập không thay được màn hình và giấy thật. Model không được thiết kế cho mặt nạ 3D, và một video chất lượng cao có thể qua.
+
+**Nguồn model:** MiniFASNet V2 + V1SE của [Minivision Silent-Face-Anti-Spoofing](https://github.com/minivision-ai/Silent-Face-Anti-Spoofing) (Apache-2.0), bản ONNX do [yakhyo/face-anti-spoofing](https://github.com/yakhyo/face-anti-spoofing) (Apache-2.0) xuất, ghim sha256. Đã đối chiếu trọng số Conv trong ONNX với tệp gốc của Minivision (tỉ lệ theo từng kênh do gộp BatchNorm), đọc byte, không nạp pickle. Minivision không công bố dữ liệu huấn luyện.
 
 ## Hạn chế khi chạy serverless
 - **Model cố định**: không tải, đổi, tải lên hay xoá model trong app (không giữ được). Đổi bằng biến `MODEL_<TÁC_VỤ>` (mã model xem trong `ai/app/catalog.py`, chỉ model dựng sẵn) rồi Redeploy. Đổi model nhúng mặt thì phải đăng ký lại ảnh. Model tự tải lên chỉ dùng được ở bản Docker.
@@ -100,7 +134,7 @@ Cách này giữ được quản lý model trong app (trừ tải file lớn hơ
 ## Chưa kiểm chứng (vì chưa deploy thật)
 - Vercel nhận `vercel.json` Services (đã đối chiếu JSON schema, chưa build trên Vercel), gồm `root: "."`, khoá `functions` của service `ai` và việc hai service build song song.
 - Thư mục `ai/models` tạo lúc build có được đóng gói vào hàm hay không. Nếu không, AI tự tải vào `/tmp` ở lần dùng đầu (đã thử ở máy), khi đó khởi động nguội chậm hơn nhiều.
-- Dung lượng gói AI đo trên container linux/amd64: thư viện khoảng 333 MB + model 69 MB, dưới giới hạn 500 MB; con số thật do Vercel tính có thể khác.
+- Dung lượng gói AI đo trên container linux/amd64: thư viện khoảng 333 MB + model khoảng 76 MB, dưới giới hạn 500 MB; con số thật do Vercel tính có thể khác.
 - OpenCV/ONNX Runtime chạy trên môi trường hàm của Vercel; tốc độ thật; dạng URL của binding; cron gọi thật; tích hợp Neon và tên biến.
 
 ## Lên server riêng bằng Docker (chưa thực hiện)

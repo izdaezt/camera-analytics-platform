@@ -92,3 +92,25 @@ export function step(progress: Progress, seen: Observation, config: LivenessConf
   if (toward <= -config.turnMin) return progress.wrong + 1 >= config.turnFrames ? failed : keep(0, progress.wrong + 1);
   return keep();
 }
+
+// ---- chống giả mạo thụ động (model chấm từng khung, điểm 0..1 = khả năng là người thật) ----
+
+export type PassiveMode = "monitor" | "enforce" | "off";
+
+export function passiveConfig(env: Record<string, string | undefined> = process.env) {
+  const raw = (env.KIOSK_PASSIVE_MODE ?? "").trim().toLowerCase();
+  // Gõ sai (ví dụ "enforced") thì chọn hướng chặt: không âm thầm bỏ lớp bảo vệ.
+  const mode: PassiveMode = raw === "" || raw === "monitor" ? "monitor" : raw === "off" ? "off" : "enforce";
+  const min = Number(env.KIOSK_PASSIVE_MIN || 0.5);
+  return { mode, min: Number.isFinite(min) && min > 0 && min <= 1 ? min : 0.5 };
+}
+export type PassiveConfig = ReturnType<typeof passiveConfig>;
+
+/** Trung vị (lấy phía thấp khi số khung chẵn): một khung nhoè không quyết định cả lượt. */
+export function passiveScore(scores: number[]) {
+  return scores.length ? [...scores].sort((a, b) => a - b)[Math.floor((scores.length - 1) / 2)] : null;
+}
+
+/** Chỉ enforce mới chặn; không có điểm thì coi như không đạt. */
+export const passiveRejects = (config: PassiveConfig, score: number | null) =>
+  config.mode === "enforce" && !(score !== null && score >= config.min);

@@ -26,10 +26,12 @@ export async function GET(request: Request) {
     [
       v("events.time"), v("events.type"), v("events.decision"), v("events.camera"), v("csv.content"), v("csv.score"),
       v("csv.count"), v("csv.in"), v("csv.out"), v("csv.door"), v("csv.source"), v("csv.reason"), v("csv.liveness"),
+      v("csv.livenessScore"),
     ],
     ...events.map((e) => [
       stamp(e.createdAt), t(`type.${e.type}`), t(`decision.${e.decision}`), e.cameraName, eventLabel(e, t), e.score, e.count, e.inCount, e.outCount,
       e.doorName, t(`source.${e.source}`), e.reasonCode && t(`reason.${e.reasonCode}`), e.liveness && t(`liveness.${e.liveness}`),
+      e.livenessScore,
     ]),
   ]);
   await audit(user.id, "events.export", `${events.length} dòng`);

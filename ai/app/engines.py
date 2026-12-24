@@ -4,6 +4,7 @@ onnxruntime chạy song song an toàn; đối tượng cv2 thì không nên có 
 """
 
 import threading
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -73,6 +74,41 @@ class FaceEmbedder:
             vec = self.model.feature(aligned).flatten().copy()
         norm = float(np.linalg.norm(vec)) or 1.0
         return [round(float(v), 6) for v in vec / norm]
+
+
+def liveness_crop(img: np.ndarray, box, scale: float, size: int = 80) -> np.ndarray:
+    """Đúng như CropImage của Silent-Face-Anti-Spoofing: nới hộp mặt `scale` lần, lấn mép thì đẩy vào trong ảnh."""
+    src_h, src_w = img.shape[:2]
+    x, y, w, h = (float(v) for v in box)
+    scale = min((src_h - 1) / h, (src_w - 1) / w, scale)
+    new_w, new_h = w * scale, h * scale
+    x1, y1 = x + w / 2 - new_w / 2, y + h / 2 - new_h / 2
+    x1 = min(max(x1, 0), src_w - 1 - new_w)
+    y1 = min(max(y1, 0), src_h - 1 - new_h)
+    crop = img[max(int(y1), 0) : int(y1 + new_h) + 1, max(int(x1), 0) : int(x1 + new_w) + 1]
+    return cv2.resize(crop, (size, size))
+
+
+class LivenessEnsemble:
+    """Hai MiniFASNet nhìn hai cỡ cắt, lấy trung bình như test.py của nguồn. Lớp 1 = người thật.
+
+    Đầu vào giữ nguyên BGR, float 0..255 (nguồn KHÔNG chia 255).
+    """
+
+    SCALES = (2.7, 4.0)  # V2, V1SE: theo thứ tự tệp trong danh mục
+
+    def __init__(self, path: str):
+        paths = (path, str(Path(path).with_suffix(".2.onnx")))
+        self.models = [(session(p), scale) for p, scale in zip(paths, self.SCALES)]
+
+    def score(self, img: np.ndarray, box) -> float:
+        total = 0.0
+        for model, scale in self.models:
+            blob = liveness_crop(img, box, scale).transpose(2, 0, 1)[None].astype(np.float32)
+            out = model.run(None, {model.get_inputs()[0].name: blob})[0][0]
+            exp = np.exp(out - out.max())
+            total += float(exp[1] / exp.sum())
+        return round(total / len(self.models), 4)
 
 
 class YoloxPersonDetector:
@@ -194,4 +230,5 @@ FACTORIES = {
     "person_detect": YoloxPersonDetector,
     "plate_detect": plate_detector,
     "plate_ocr": PlateOcr,
+    "face_liveness": LivenessEnsemble,
 }

@@ -20,7 +20,9 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Progress } from "@/components/ui/progress";
 import type { ActionResult, ModelInfo, ModelTask } from "@/lib/contracts";
 
-const TASKS: ModelTask[] = ["face_detect", "face_embed", "person_detect", "plate_detect", "plate_ocr"];
+const TASKS: ModelTask[] = ["face_detect", "face_embed", "person_detect", "plate_detect", "plate_ocr", "face_liveness"];
+// Chống giả mạo chỉ dùng model có sẵn (xem BUILTIN_ONLY ở ai/app/catalog.py).
+const UPLOAD_TASKS = TASKS.filter((task) => task !== "face_liveness");
 const MB = 1024 * 1024;
 
 function ModelItem({ model, refresh }: { model: ModelInfo; refresh: () => Promise<void> }) {
@@ -144,7 +146,7 @@ function UploadForm({ refresh, maxBytes }: { refresh: () => Promise<void>; maxBy
       <div className="space-y-2">
         <Label htmlFor="model-task">{t("models.task")}</Label>
         <NativeSelect id="model-task" name="task" className="w-full">
-          {TASKS.map((task) => <NativeSelectOption key={task} value={task}>{t(`task.${task}`)}</NativeSelectOption>)}
+          {UPLOAD_TASKS.map((task) => <NativeSelectOption key={task} value={task}>{t(`task.${task}`)}</NativeSelectOption>)}
         </NativeSelect>
       </div>
       <Field id="model-name" name="name" required maxLength={80} label={t("models.name")} />

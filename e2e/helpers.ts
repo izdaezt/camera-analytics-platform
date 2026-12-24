@@ -36,7 +36,7 @@ export async function waitForModels(page: Page) {
         const response = await page.request.get("/api/models");
         if (!response.ok()) return `HTTP ${response.status()}`;
         const models = (await response.json()) as { task: string; installed: boolean; active: boolean }[];
-        return ["face_detect", "face_embed", "person_detect", "plate_detect", "plate_ocr"]
+        return ["face_detect", "face_embed", "person_detect", "plate_detect", "plate_ocr", "face_liveness"]
           .filter((task) => !models.some((m) => m.task === task && m.installed && m.active))
           .join(",");
       },

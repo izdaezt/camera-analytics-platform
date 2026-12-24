@@ -77,6 +77,8 @@ export const views = defineMessages({
     "csv.source": "Nguồn",
     "csv.reason": "Lý do",
     "csv.liveness": "Kiểm người thật",
+    "csv.livenessScore": "Điểm chống giả mạo thụ động",
+    "events.passive": "Điểm người thật: {score}",
     "csv.filename": "su-kien",
 
     "people.title": "Khuôn mặt",
@@ -225,6 +227,7 @@ export const views = defineMessages({
     "task.person_detect": "Phát hiện người",
     "task.plate_detect": "Phát hiện biển số",
     "task.plate_ocr": "Đọc ký tự biển số",
+    "task.face_liveness": "Chống giả mạo khuôn mặt (thụ động)",
     "models.embedWarning": "Mẫu khuôn mặt đã đăng ký bằng model cũ sẽ không còn khớp. Cần đăng ký lại ảnh.",
     "models.selected": "Đã chọn model",
     "models.sendFailed": "Không gửi được tới máy chủ.",
@@ -392,6 +395,8 @@ export const views = defineMessages({
     "csv.source": "Source",
     "csv.reason": "Reason",
     "csv.liveness": "Liveness",
+    "csv.livenessScore": "Passive liveness score",
+    "events.passive": "Live score: {score}",
     "csv.filename": "events",
 
     "people.title": "Faces",
@@ -540,6 +545,7 @@ export const views = defineMessages({
     "task.person_detect": "Person detection",
     "task.plate_detect": "Plate detection",
     "task.plate_ocr": "Plate text reading",
+    "task.face_liveness": "Passive face anti-spoofing",
     "models.embedWarning": "Face samples enrolled with the old model will no longer match. Photos must be enrolled again.",
     "models.selected": "Model selected",
     "models.sendFailed": "Could not reach the server.",

@@ -10,7 +10,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from app.catalog import BUILTIN, TASKS  # noqa: E402
+from app.catalog import BUILTIN, TASKS, filename  # noqa: E402
 
 TARGET = Path(__file__).resolve().parents[1] / "models"
 
@@ -32,19 +32,20 @@ def digest(path: Path) -> str:
 def main() -> None:
     TARGET.mkdir(exist_ok=True)
     for spec in wanted():
-        path = TARGET / f"{spec.id}.onnx"
-        if path.is_file() and digest(path) == spec.sha256:
-            continue
-        part = path.with_suffix(".part")
-        request = urllib.request.Request(spec.url, headers={"User-Agent": "ai-camera-model-downloader"})
-        with urllib.request.urlopen(request, timeout=120) as response, part.open("wb") as out:
-            while chunk := response.read(1024 * 1024):
-                out.write(chunk)
-        if digest(part) != spec.sha256:
-            part.unlink()
-            sys.exit(f"{spec.id}: sai mã kiểm tra, dừng build.")
-        os.replace(part, path)
-        print(f"Đã tải {spec.id}")
+        for index, source in enumerate(spec.parts):
+            path = TARGET / filename(spec.id, index)
+            if path.is_file() and digest(path) == source.sha256:
+                continue
+            part = path.with_suffix(".part")
+            request = urllib.request.Request(source.url, headers={"User-Agent": "ai-camera-model-downloader"})
+            with urllib.request.urlopen(request, timeout=120) as response, part.open("wb") as out:
+                while chunk := response.read(1024 * 1024):
+                    out.write(chunk)
+            if digest(part) != source.sha256:
+                part.unlink()
+                sys.exit(f"{path.name}: sai mã kiểm tra, dừng build.")
+            os.replace(part, path)
+            print(f"Đã tải {path.name}")
 
 
 if __name__ == "__main__":

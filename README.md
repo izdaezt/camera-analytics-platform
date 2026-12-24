@@ -32,6 +32,7 @@ Nền tảng phân tích camera: **nhận diện khuôn mặt** để kiểm so�
 | Đếm người | YOLOX-Tiny | Apache-2.0 |
 | Tìm biển số | YOLOv9-T 384 | Xem lưu ý ở mục Hạn chế |
 | Đọc biển số | CCT-S v2 (fast-plate-ocr) | MIT |
+| Chống giả mạo ở cửa | MiniFASNet V2 + V1SE | Apache-2.0 |
 
 ## Kiến trúc
 
@@ -140,7 +141,7 @@ docker compose run --rm --no-deps --user root -v "$PWD/ai:/src" -w /src ai \
 
 ## Hạn chế
 
-- **Không chống giả mạo:** ảnh in hoặc ảnh trên điện thoại qua được nhận diện mặt. Không dùng làm khoá cửa duy nhất.
+- **Chống giả mạo còn hạn chế:** kiosk cửa có thử thách quay đầu và model chấm ảnh in/màn hình (mặc định chỉ ghi điểm, chưa chặn; xem `docs/DEPLOY.md`), vẫn có thể bị qua mặt. Màn Giám sát không chống giả mạo. Không dùng làm khoá cửa duy nhất.
 - Biển số chưa được đo ban đêm, xe đang chạy, chụp xéo hoặc ở xa.
 - Chưa hỗ trợ camera IP/RTSP và chưa điều khiển cửa, barie.
 - Model tìm biển số mặc định được huấn luyện bằng mã GPL-3.0, cần xác nhận pháp lý trước khi dùng thương mại. Có thể đổi sang LPD-YuNet (Apache-2.0) ở trang Model, độ chính xác thấp hơn.

@@ -141,6 +141,12 @@ test("AC31-36: quyết định, không lộ lý do, một sự kiện mỗi lư�
   expect(granted.body).toEqual({ state: "granted", name: given, unlock: "none", seconds: 5 });
   expect((await send(kiosk.page, photo("face_a_2.jpg"))).body.state).toBe("granted"); // đứng lì: không ghi lặp
   expect(await events(door)).toMatchObject([{ decision: "GRANTED", reasonCode: null, liveness: "SKIPPED", source: "KIOSK", photo: true }]);
+  // AC38 (mặc định monitor): điểm chống giả mạo được ghi và chỉ người có quyền xem sự kiện thấy, không chặn.
+  const [{ livenessScore }] = (await db.query(`SELECT e."livenessScore" FROM "Event" e JOIN "Door" d ON d.id = e."doorId" WHERE d.name = $1`, [door])).rows;
+  expect(livenessScore).toBeGreaterThan(0);
+  expect(livenessScore).toBeLessThanOrEqual(1);
+  await page.goto("/events");
+  await expect(page.getByRole("row").filter({ hasText: door }).first()).toContainText(`Điểm người thật: ${livenessScore.toFixed(2)}`);
 
   const stranger = await send(kiosk.page, photo("face_b.jpg"));
   expect(stranger.body).toEqual({ state: "denied" });

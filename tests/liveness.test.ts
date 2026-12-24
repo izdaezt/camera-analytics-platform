@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cosine, facePose, livenessConfig, startProgress, step, type Action, type Observation, type Point, type Progress, type Step } from "../src/lib/liveness";
+import { cosine, facePose, livenessConfig, startProgress, step, type Action, type Observation, type Point, type Progress, type Step, passiveConfig, passiveRejects, passiveScore } from "../src/lib/liveness";
 
 type P3 = [number, number, number];
 // Đầu người (cm): mắt ở z=0, mũi nhô 3.2, miệng nhô 1.2. Thứ tự YuNet: mắt phải (bên trái ảnh), mắt trái, mũi, miệng phải, miệng trái.
@@ -101,4 +101,24 @@ test("điểm mốc suy biến thì không đo; cosine khác số chiều là 0"
   assert.equal(facePose(Array(5).fill([0.5, 0.5]), 960, 720), null);
   assert.equal(cosine([1, 0], [1, 0, 0]), 0);
   assert.equal(cosine([1, 2], [1, 2]).toFixed(6), "1.000000");
+});
+
+test("chống giả mạo thụ động: mặc định monitor không chặn, gõ sai chế độ thì chặt, ngưỡng ngoài khoảng dùng mặc định", () => {
+  assert.deepEqual(passiveConfig({}), { mode: "monitor", min: 0.5 });
+  assert.equal(passiveConfig({ KIOSK_PASSIVE_MODE: " OFF " }).mode, "off");
+  assert.equal(passiveConfig({ KIOSK_PASSIVE_MODE: "enforced" }).mode, "enforce");
+  assert.equal(passiveConfig({ KIOSK_PASSIVE_MIN: "0.8" }).min, 0.8);
+  for (const bad of ["0", "2", "abc", "-1"]) assert.equal(passiveConfig({ KIOSK_PASSIVE_MIN: bad }).min, 0.5);
+});
+
+test("điểm của một lượt là trung vị phía thấp; chỉ enforce từ chối, thiếu điểm cũng từ chối", () => {
+  assert.equal(passiveScore([]), null);
+  assert.equal(passiveScore([0.9, 0.1, 0.8]), 0.8);
+  assert.equal(passiveScore([0.9, 0.2]), 0.2);
+  const enforce = passiveConfig({ KIOSK_PASSIVE_MODE: "enforce" });
+  assert.equal(passiveRejects(enforce, 0.49), true);
+  assert.equal(passiveRejects(enforce, 0.5), false);
+  assert.equal(passiveRejects(enforce, null), true);
+  assert.equal(passiveRejects(passiveConfig({}), 0), false);
+  assert.equal(passiveRejects(passiveConfig({ KIOSK_PASSIVE_MODE: "off" }), null), false);
 });

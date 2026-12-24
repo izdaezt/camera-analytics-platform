@@ -81,7 +81,7 @@ export function eventWhere(filter: EventFilter): Prisma.EventWhereInput {
 
 const eventSelect = {
   id: true, type: true, decision: true, label: true, score: true, count: true, inCount: true, outCount: true, createdAt: true,
-  source: true, reasonCode: true, liveness: true,
+  source: true, reasonCode: true, liveness: true, livenessScore: true,
   camera: { select: { name: true } },
   door: { select: { name: true } },
 } satisfies Prisma.EventSelect;

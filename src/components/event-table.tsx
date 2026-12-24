@@ -41,7 +41,7 @@ export async function EventTable({ items }: { items: EventRow[] }) {
               {e.type === "CROWD" && e.count !== null && <span className="ml-2 text-xs text-muted-foreground">{v("events.people", { n: e.count })}</span>}
               {e.type === "DOOR" && (
                 <span className="block text-xs font-normal text-muted-foreground">
-                  {[e.reasonCode && t(`reason.${e.reasonCode}`), e.liveness && t(`liveness.${e.liveness}`), t(`source.${e.source}`)].filter(Boolean).join(" · ")}
+                  {[e.reasonCode && t(`reason.${e.reasonCode}`), e.liveness && t(`liveness.${e.liveness}`), t(`source.${e.source}`), e.livenessScore !== null && v("events.passive", { score: e.livenessScore.toFixed(2) })].filter(Boolean).join(" · ")}
                 </span>
               )}
               {e.source === "UPLOAD" && e.type !== "DOOR" && <span className="ml-2 text-xs text-muted-foreground">{t("source.UPLOAD")}</span>}

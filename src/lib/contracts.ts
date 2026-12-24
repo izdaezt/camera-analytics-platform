@@ -5,7 +5,7 @@ import type { Permission } from "./permissions";
 
 export type Box = [number, number, number, number]; // x, y, w, h chuẩn hoá 0..1
 export type Feature = "face" | "plate" | "crowd";
-export type ModelTask = "face_detect" | "face_embed" | "person_detect" | "plate_detect" | "plate_ocr";
+export type ModelTask = "face_detect" | "face_embed" | "person_detect" | "plate_detect" | "plate_ocr" | "face_liveness";
 
 export type ModelInfo = {
   id: string; task: ModelTask; name: string; description: string; license: string; sizeBytes: number;
@@ -41,6 +41,7 @@ export type EventRow = {
   id: string; type: EventType; decision: Decision; cameraName: string | null; label: string;
   score: number | null; count: number | null; inCount: number; outCount: number; hasSnapshot: boolean; createdAt: Date;
   doorName: string | null; source: EventSource; reasonCode: ReasonCode | null; liveness: Liveness | null;
+  livenessScore: number | null; // chống giả mạo thụ động, 0..1 = khả năng là người thật
 };
 export type EventFilter = { type?: EventType; decision?: Decision; cameraId?: string; from?: string; to?: string; page?: number }; // from/to: YYYY-MM-DD theo APP_TIMEZONE
 export type DashboardData = {

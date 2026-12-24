@@ -6,7 +6,7 @@ import { requestLocale } from "./errors-server";
 export type AiAnalyze = {
   width: number;
   height: number;
-  faces: { box: Box; score: number; embedding: number[]; modelId: string; landmarks: [number, number][] }[];
+  faces: { box: Box; score: number; embedding: number[]; modelId: string; landmarks: [number, number][]; liveness?: number | null }[];
   plates: { box: Box; text: string; score: number; ocrScore: number }[];
   persons: null | { count: number; boxes: { box: Box; score: number; trackId: number }[]; in: number; out: number };
   unavailable: Feature[];
@@ -40,12 +40,13 @@ async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 10_000)
 
 const imageBlob = (image: Buffer) => new Blob([new Uint8Array(image)], { type: "image/jpeg" });
 
-export async function aiAnalyze(input: { image: Buffer; features: Feature[]; streamId: string; line?: number | null }) {
+export async function aiAnalyze(input: { image: Buffer; features: Feature[]; streamId: string; line?: number | null; liveness?: boolean }) {
   const form = new FormData();
   form.set("image", imageBlob(input.image), "frame.jpg");
   form.set("features", input.features.join(","));
   form.set("stream_id", input.streamId);
   if (input.line != null) form.set("line", String(input.line));
+  if (input.liveness) form.set("liveness", "1");
   return call<AiAnalyze>("/analyze", { method: "POST", body: form }, 30_000);
 }
 

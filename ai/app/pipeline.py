@@ -1,4 +1,8 @@
+import logging
+
 import numpy as np
+
+log = logging.getLogger("uvicorn.error")
 
 FEATURES = ("face", "plate", "crowd")
 MAX_FACES = 20
@@ -13,11 +17,23 @@ def norm_box(x1: float, y1: float, x2: float, y2: float, w: int, h: int) -> list
     return [round(x1 / w, 5), round(y1 / h, 5), round((x2 - x1) / w, 5), round((y2 - y1) / h, 5)]
 
 
-def faces(img: np.ndarray, detector, embedder, model_id: str) -> list[dict]:
+def liveness_of(img: np.ndarray, engine, face: np.ndarray) -> float | None:
+    """None = không chấm được. Không làm hỏng việc nhận diện; bên gọi quyết định có chặn hay không."""
+    if engine is None:
+        return None
+    try:
+        return engine.score(img, face[:4])
+    except Exception:
+        log.exception("Không chấm được liveness")
+        return None
+
+
+def faces(img: np.ndarray, detector, embedder, model_id: str, scored: bool = False, liveness=None) -> list[dict]:
     h, w = img.shape[:2]
     found = sorted(detector.detect(img), key=lambda f: -f[2] * f[3])[:MAX_FACES]
     return [
         {
+            **({"liveness": liveness_of(img, liveness, f)} if scored else {}),
             "box": norm_box(f[0], f[1], f[0] + f[2], f[1] + f[3], w, h),
             "score": round(float(f[14]), 4),
             # 5 điểm mốc (mắt, mắt, mũi, hai khoé miệng), chuẩn hoá 0..1: dùng kiểm tra quay đầu.

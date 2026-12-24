@@ -14,7 +14,10 @@ import { UserError } from "./errors";
 import { isMatch, nearestFace } from "./face-match";
 import { thumbnail } from "./images";
 import type { KioskReply } from "./kiosk-types";
-import { cosine, facePose, livenessConfig, startProgress, step, type Action, type Progress } from "./liveness";
+import {
+  cosine, facePose, livenessConfig, passiveConfig, passiveRejects, passiveScore, startProgress, step,
+  type Action, type PassiveConfig, type Progress,
+} from "./liveness";
 import { clearHits, hit } from "./rate";
 
 export const CHALLENGE_MS = 10_000;
@@ -73,6 +76,7 @@ type Outcome = {
   modelId: string | null;
   liveness: "PASS" | "FAIL" | "SKIPPED";
   failure?: ReasonCode;
+  scores: number[]; // điểm chống giả mạo thụ động của các khung trong lượt này
 };
 
 /** Quyết định cuối của một lượt: ghi đúng một sự kiện (chống lặp 30 giây) rồi mới gửi lệnh mở. */
@@ -81,9 +85,14 @@ async function conclude(door: Door, frame: Frame, outcome: Outcome, now: Date): 
   const personId = nearest && isMatch(nearest.similarity) ? nearest.personId : null;
   const person = personId ? await db.person.findUnique({ where: { id: personId }, select: { id: true, name: true } }) : null;
 
+  const livenessScore = passiveScore(outcome.scores);
+  // Điểm thấp thì từ chối kể cả khi làm đúng động tác (chỉ ở chế độ enforce).
+  const failure = outcome.failure ?? (passiveRejects(passiveConfig(), livenessScore) ? "LIVENESS_FAILED" : undefined);
+  const liveness = failure === "LIVENESS_FAILED" ? "FAIL" : outcome.liveness;
+
   let decision: "GRANTED" | "DENIED" | "UNKNOWN" = "DENIED";
-  let reasonCode: ReasonCode | null = outcome.failure ?? null;
-  if (!outcome.failure) {
+  let reasonCode: ReasonCode | null = failure ?? null;
+  if (!failure) {
     if (!person) {
       decision = "UNKNOWN";
       reasonCode = "NO_MATCH";
@@ -115,7 +124,8 @@ async function conclude(door: Door, frame: Frame, outcome: Outcome, now: Date): 
     const event = await tx.event.create({
       data: {
         ...same,
-        liveness: outcome.liveness,
+        liveness,
+        livenessScore,
         label: person?.name ?? "Không xác định",
         score: person && nearest ? Math.round(nearest.similarity * 1000) / 1000 : null,
         snapshot: snapshot ? new Uint8Array(snapshot) : null,
@@ -146,7 +156,7 @@ async function conclude(door: Door, frame: Frame, outcome: Outcome, now: Date): 
   return { state: "denied" };
 }
 
-type ChallengeState = { embedding: number[]; modelId: string; progress: Progress; done?: boolean };
+type ChallengeState = { embedding: number[]; modelId: string; progress: Progress; scores?: number[]; done?: boolean };
 
 async function createChallenge(door: Door, state: ChallengeState, now: Date) {
   // Lượt trước bị bỏ dở thì giữ nguyên hướng: xin thử thách mới không "gieo lại" được hướng.
@@ -165,10 +175,17 @@ async function createChallenge(door: Door, state: ChallengeState, now: Date) {
   });
 }
 
-async function detect(door: Door, image: Buffer): Promise<Frame> {
-  const ai = await aiAnalyze({ image, features: ["face"], streamId: `kiosk:${door.id}` });
+async function detect(door: Door, image: Buffer, liveness: boolean): Promise<Frame> {
+  const ai = await aiAnalyze({ image, features: ["face"], streamId: `kiosk:${door.id}`, liveness });
   if (ai.unavailable.includes("face")) throw new UserError("Dịch vụ AI chưa sẵn sàng", 503);
   return { image, width: ai.width, height: ai.height, faces: ai.faces };
+}
+
+const scoresOf = (face: Face | undefined) => (typeof face?.liveness === "number" ? [face.liveness] : []);
+
+/** enforce mà model thiếu hoặc lỗi: không quyết định, không mở (kiosk hiện "Tạm ngưng"). */
+function requireScore(passive: PassiveConfig, face: Face) {
+  if (passive.mode === "enforce" && !scoresOf(face).length) throw new UserError("Dịch vụ AI chưa sẵn sàng", 503);
 }
 
 export type FrameInput = { image: Buffer; challengeId: string | null; probe: boolean };
@@ -181,19 +198,25 @@ export async function handleFrame(door: Door, input: FrameInput): Promise<KioskR
   if (retryAfter) return { state: "locked", retryAfter };
 
   const config = livenessConfig();
-  const frame = await detect(door, input.image);
+  const passive = passiveConfig();
+  const frame = await detect(door, input.image, !input.probe && passive.mode !== "off");
   if (Date.now() - now.getTime() > MAX_AI_MS) throw new UserError("Dịch vụ AI phản hồi quá chậm", 503);
   const face = frame.faces[0];
 
   if (input.probe) return { state: face ? "face" : "idle" };
-  if (input.challengeId) return advance(door, input.challengeId, frame, now);
+  if (input.challengeId) {
+    if (frame.faces.length === 1) requireScore(passive, face);
+    return advance(door, input.challengeId, frame, now);
+  }
 
   if (!face) return { state: "idle" };
   if (frame.faces.length > 1) return { state: "multiple" };
   if (face.box[2] * frame.width < config.minFacePx) return { state: "closer" };
 
+  requireScore(passive, face);
   if (!door.livenessRequired) {
-    return conclude(door, frame, { embedding: face.embedding, modelId: face.modelId, liveness: "SKIPPED" }, now);
+    const outcome: Outcome = { embedding: face.embedding, modelId: face.modelId, liveness: "SKIPPED", scores: scoresOf(face) };
+    return conclude(door, frame, outcome, now);
   }
   const pose = facePose(face.landmarks, frame.width, frame.height);
   if (!pose || Math.abs(pose.yaw) > config.frontalMax) return { state: "look" };
@@ -203,7 +226,7 @@ export async function handleFrame(door: Door, input: FrameInput): Promise<KioskR
   }
   const challenge = await createChallenge(
     door,
-    { embedding: face.embedding, modelId: face.modelId, progress: startProgress("LEFT", pose) },
+    { embedding: face.embedding, modelId: face.modelId, progress: startProgress("LEFT", pose), scores: scoresOf(face) },
     now,
   );
   return { state: "challenge", challengeId: challenge.id, action: challenge.action as Action, ttlMs: CHALLENGE_MS };
@@ -235,17 +258,19 @@ async function advance(door: Door, id: string, frame: Frame, now: Date): Promise
             },
             config,
           );
+    // Khung nhiều mặt không tính: điểm đó có thể của người khác.
+    const scores = [...(state.scores ?? []), ...(frame.faces.length === 1 ? scoresOf(face) : [])].slice(-200);
     if (next.kind === "continue") {
-      await tx.livenessChallenge.update({ where: { id }, data: { state: { ...state, progress: next.progress } } });
+      await tx.livenessChallenge.update({ where: { id }, data: { state: { ...state, scores, progress: next.progress } } });
     } else {
       // Dùng xong thì bỏ luôn embedding.
       await tx.livenessChallenge.update({ where: { id }, data: { usedAt: now, state: { done: true } } });
     }
-    return { next, state };
+    return { next, state, scores };
   });
 
   if (!result) return { state: "idle" };
-  const { next, state } = result;
+  const { next, state, scores } = result;
   if (next.kind === "continue") return { state: "continue" };
   return conclude(
     door,
@@ -255,6 +280,7 @@ async function advance(door: Door, id: string, frame: Frame, now: Date): Promise
       modelId: state.modelId,
       liveness: next.kind === "pass" ? "PASS" : "FAIL",
       failure: next.kind === "fail" ? next.reason : undefined,
+      scores,
     },
     now,
   );

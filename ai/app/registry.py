@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import BinaryIO
 
 from . import engines
-from .catalog import BUILTIN, TASKS, Spec
+from .catalog import BUILTIN, BUILTIN_ONLY, TASKS, Spec, filename as part_name
 from .config import MAX_MODEL_BYTES
 from .errors import READONLY, ApiError
 
@@ -76,10 +76,11 @@ class Registry:
                 else:
                     log.error("MODEL_%s=%s không phải model dựng sẵn của tác vụ này, dùng mặc định.", task.upper(), model_id)
             for model_id in self.specs:
-                source = bundled / f"{model_id}.onnx" if bundled else None
-                if source and source.is_file() and not self.path(model_id).exists():
-                    self.path(model_id).unlink(missing_ok=True)  # liên kết hỏng
-                    self.path(model_id).symlink_to(source)
+                for target in self.files(model_id):
+                    source = bundled / target.name if bundled else None
+                    if source and source.is_file() and not target.exists():
+                        target.unlink(missing_ok=True)  # liên kết hỏng
+                        target.symlink_to(source)
 
     def _require_writable(self) -> None:
         if self.serverless:
@@ -98,13 +99,17 @@ class Registry:
     def path(self, model_id: str) -> Path:
         return self.root / f"{model_id}.onnx"
 
+    def files(self, model_id: str) -> list[Path]:
+        spec = self.specs.get(model_id)
+        return [self.root / part_name(model_id, i) for i in range(len(spec.parts) if spec else 1)]
+
     def installed(self, model_id: str) -> bool:
+        spec = self.specs.get(model_id)
         try:
-            size = self.path(model_id).stat().st_size
+            sizes = [path.stat().st_size for path in self.files(model_id)]
         except OSError:
             return False
-        spec = self.specs.get(model_id)
-        return spec is None or size == spec.size
+        return spec is None or sizes == [part.size for part in spec.parts]
 
     def task_of(self, model_id: str) -> str:
         if model_id in self.specs:
@@ -122,7 +127,7 @@ class Registry:
     def list(self) -> list[dict]:
         with self.lock:
             out = []
-            entries = [(s.id, s.task, s.name, s.description, s.license, s.size, True) for s in self.specs.values()]
+            entries = [(s.id, s.task, s.name, s.description, s.license, sum(p.size for p in s.parts), True) for s in self.specs.values()]
             entries += [
                 (k, v["task"], v["name"], "Model tải lên.", "Do người tải lên chịu trách nhiệm", v["size"], False)
                 for k, v in self.custom.items()
@@ -161,23 +166,27 @@ class Registry:
 
     def _download(self, spec: Spec, attempts: int = 3) -> None:
         part = self.root / f"{spec.id}.part"
+        total = sum(p.size for p in spec.parts)
         error = "Tải model thất bại."
         for attempt in range(attempts):
             try:
-                digest, got = hashlib.sha256(), 0
-                req = urllib.request.Request(spec.url, headers={"User-Agent": "ai-camera-model-downloader"})
-                with urllib.request.urlopen(req, timeout=60) as res, part.open("wb") as out:
-                    while chunk := res.read(256 * 1024):
-                        got += len(chunk)
-                        if got > spec.size:
-                            raise ValueError("size")
-                        digest.update(chunk)
-                        out.write(chunk)
-                        with self.lock:
-                            self.progress[spec.id] = min(got / spec.size, 0.999)
-                if got != spec.size or digest.hexdigest() != spec.sha256:
-                    raise ValueError("checksum")
-                os.replace(part, self.path(spec.id))
+                done = 0
+                for target, source in zip(self.files(spec.id), spec.parts):
+                    digest, got = hashlib.sha256(), 0
+                    req = urllib.request.Request(source.url, headers={"User-Agent": "ai-camera-model-downloader"})
+                    with urllib.request.urlopen(req, timeout=60) as res, part.open("wb") as out:
+                        while chunk := res.read(256 * 1024):
+                            got += len(chunk)
+                            if got > source.size:
+                                raise ValueError("size")
+                            digest.update(chunk)
+                            out.write(chunk)
+                            with self.lock:
+                                self.progress[spec.id] = min((done + got) / total, 0.999)
+                    if got != source.size or digest.hexdigest() != source.sha256:
+                        raise ValueError("checksum")
+                    os.replace(part, target)
+                    done += got
                 with self.lock:
                     self.progress.pop(spec.id, None)
                     self.errors.pop(spec.id, None)
@@ -219,7 +228,8 @@ class Registry:
                 raise ApiError(409, "Model đang được tải, không thể xoá.")
             if self.installed(model_id) and self.active_id(task) == model_id:
                 raise ApiError(409, "Model đang được sử dụng, hãy chọn model khác trước khi xoá.")
-            self.path(model_id).unlink(missing_ok=True)
+            for path in self.files(model_id):
+                path.unlink(missing_ok=True)
             self.cache.pop(model_id, None)
             self.errors.pop(model_id, None)
             if model_id in self.custom:
@@ -233,6 +243,8 @@ class Registry:
         self._require_writable()
         if task not in TASKS:
             raise ApiError(422, "Tác vụ không hợp lệ.")
+        if task in BUILTIN_ONLY:
+            raise ApiError(422, "Tác vụ này chỉ dùng model có sẵn.")
         name = clean_name(name)
         if not name:
             raise ApiError(422, "Hãy nhập tên model.")

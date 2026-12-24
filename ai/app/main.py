@@ -106,6 +106,7 @@ def create_app(registry: Registry | None = None, token: str | None = None, auto_
         features: str = Form(...),
         stream_id: str = Form(...),
         line: str | None = Form(None),
+        liveness: str | None = Form(None),  # "1": chấm người thật cho từng mặt
     ):
         started = time.perf_counter()
         wanted = {f.strip() for f in features.split(",") if f.strip()}
@@ -131,7 +132,9 @@ def create_app(registry: Registry | None = None, token: str | None = None, auto_
             if "face" in wanted:
                 det, emb = reg.engine("face_detect"), reg.engine("face_embed")
                 if det and emb:
-                    result["faces"] = pipeline.faces(img, det[1], emb[1], emb[0])
+                    scored = liveness == "1"
+                    fas = reg.engine("face_liveness") if scored else None
+                    result["faces"] = pipeline.faces(img, det[1], emb[1], emb[0], scored, fas[1] if fas else None)
                 else:
                     result["unavailable"].append("face")
             if "plate" in wanted:

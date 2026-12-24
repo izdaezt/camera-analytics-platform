@@ -1,12 +1,16 @@
+import hashlib
 import io
 import json
 import shutil
+from dataclasses import replace
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app.catalog import BUILTIN
+from app import engines, pipeline
+from app.catalog import BUILTIN, Part
 from app.main import create_app
 from app.registry import Registry
 
@@ -135,6 +139,67 @@ def test_serverless_is_read_only_and_uses_bundled_models(tmp_path):
         assert upload(c, b"x").status_code == 409
 
 
+# ---- chống giả mạo thụ động ----
+
+FAS = next(s for s in BUILTIN if s.task == "face_liveness")
+
+
+def test_liveness_crop_matches_source(monkeypatch):
+    """BGR giữ nguyên thứ tự kênh, không chia 255; lấn mép thì đẩy vùng cắt vào trong ảnh."""
+    img = np.zeros((300, 400, 3), np.uint8)
+    img[:, :, 0] = 200  # kênh B
+    img[:, 200:, 2] = 100
+    seen = []
+
+    class Fake:
+        def get_inputs(self):
+            return [type("I", (), {"name": "input"})()]
+
+        def run(self, _, feed):
+            seen.append(feed["input"])
+            return [np.array([[0.0, 2.0, 0.0]], np.float32)]
+
+    monkeypatch.setattr(engines, "session", lambda path: Fake())
+    score = engines.LivenessEnsemble("/x/m.onnx").score(img, (0, 100, 50, 60))
+    assert score == pytest.approx(np.exp(2) / (np.exp(2) + 2), abs=1e-4)
+    assert [b.shape for b in seen] == [(1, 3, 80, 80)] * 2 and seen[0].dtype == np.float32
+    assert seen[0][0, 0].max() == 200 and seen[0][0, 2].max() == 0  # cắt 2.7 lần, đẩy sát mép trái
+    assert engines.liveness_crop(img, (150, 100, 100, 100), 4.0).shape == (80, 80, 3)
+
+
+def test_liveness_failure_is_null_not_an_error():
+    class Broken:
+        def score(self, *_):
+            raise RuntimeError("x")
+
+    face = np.zeros(15, np.float32)
+    assert pipeline.liveness_of(np.zeros((8, 8, 3), np.uint8), None, face) is None
+    assert pipeline.liveness_of(np.zeros((8, 8, 3), np.uint8), Broken(), face) is None
+
+
+def test_two_file_model_downloads_installs_and_deletes(tmp_path, monkeypatch):
+    blobs = {"u1": b"a" * 10, "u2": b"b" * 20}
+    digest = lambda url: hashlib.sha256(blobs[url]).hexdigest()
+    spec = replace(FAS, url="u1", sha256=digest("u1"), size=10, more=(Part("u2", digest("u2"), 20),), default=False)
+    monkeypatch.setattr("urllib.request.urlopen", lambda req, timeout: io.BytesIO(blobs[req.full_url]))
+    monkeypatch.setattr("urllib.request.Request", lambda url, headers: type("R", (), {"full_url": url})())
+    registry = Registry(tmp_path, (spec,))
+    registry._download(spec, attempts=1)
+    assert registry.installed(spec.id) and registry.list()[0]["sizeBytes"] == 30
+    (tmp_path / f"{spec.id}.2.onnx").unlink()
+    assert not registry.installed(spec.id)  # thiếu một tệp thì coi như chưa cài
+    registry._download(replace(spec, more=(Part("u2", "0" * 64, 20),)), attempts=1)
+    assert not registry.installed(spec.id) and registry.errors[spec.id]
+    registry._download(spec, attempts=1)
+    registry.delete(spec.id) if registry.active_id("face_liveness") != spec.id else None
+    assert list(tmp_path.glob("*.onnx")) == []
+
+
+def test_liveness_models_cannot_be_uploaded(empty):
+    res = upload(empty, b"x", task="face_liveness")
+    assert res.status_code == 422 and "có sẵn" in res.json()["detail"]
+
+
 # ---- tích hợp với model thật ----
 
 @pytest.fixture(scope="module")
@@ -167,6 +232,15 @@ def test_face_matching(client, fixtures):
     assert cosine(a, a2) >= 0.363
     assert cosine(a, b) < 0.363 and cosine(a2, b) < 0.363
     assert faces["face_a"][0]["modelId"] == "sface-2021dec"
+
+
+def test_liveness_scores_on_request(client, fixtures):
+    plain = run(client, fixtures, "face_b.jpg", "face")["faces"]
+    assert "liveness" not in plain[0]
+    # Ảnh chụp thật (không qua chụp lại) phải được điểm cao. Chia 255 sẽ kéo mọi điểm xuống ~0,02.
+    people = run(client, fixtures, "people.jpg", "face", liveness="1")["faces"]
+    assert len(people) == 7 and all(f["liveness"] > 0.9 for f in people)
+    assert run(client, fixtures, "face_b.jpg", "face", liveness="1")["faces"][0]["liveness"] > 0.5
 
 
 def test_people_count(client, fixtures):

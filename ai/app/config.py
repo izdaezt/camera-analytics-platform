@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 
+from .catalog import TASKS
 
 
 def _flag(name: str) -> bool:
@@ -16,7 +17,7 @@ BUNDLED_DIR = Path(__file__).resolve().parents[1] / "models"
 # Chỉ dùng ở chế độ serverless: chọn model bằng biến môi trường, ví dụ MODEL_FACE_EMBED=sface-2021dec-int8.
 MODEL_OVERRIDES = {
     task: os.environ[f"MODEL_{task.upper()}"].strip()
-    for task in ("face_detect", "face_embed", "person_detect", "plate_detect", "plate_ocr")
+    for task in TASKS
     if os.environ.get(f"MODEL_{task.upper()}", "").strip()
 }
 AI_TOKEN = os.environ.get("AI_TOKEN", "")

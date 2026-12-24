@@ -145,6 +145,7 @@ model Event {
   doorDirection DoorDirection?
   repeatedAt    DateTime[]     @default([]) // các lượt bị từ chối lặp được gộp vào sự kiện này
   liveness   Liveness?
+  livenessScore Float? // chống giả mạo thụ động 0..1, chỉ để người quản trị hiệu chỉnh ngưỡng
   deliveries DoorDelivery[]
   alerts     Alert[]
   createdAt DateTime  @default(now())

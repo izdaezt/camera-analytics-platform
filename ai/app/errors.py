@@ -61,6 +61,8 @@ EN = {
     "Giấy phép thoáng. Huấn luyện trên biển số Trung Quốc nên có thể bỏ sót biển Việt Nam.": "Permissive license. Trained on Chinese plates, so it may miss Vietnamese ones.",
     "Đọc biển số một và hai dòng (fast-plate-ocr).": "Reads one-line and two-line plates (fast-plate-ocr).",
     "Bản nhỏ hơn, kém chính xác hơn một chút.": "Smaller variant, slightly less accurate.",
+    "YOLOv9-T 384 biển số": "YOLOv9-T 384 license plate",
+    "YOLOv9-S 608 biển số": "YOLOv9-S 608 license plate",
     "Model tải lên.": "Uploaded model.",
     "Do người tải lên chịu trách nhiệm": "The uploader is responsible",
     "MIT theo repo open-image-models; trọng số huấn luyện bằng mã YOLOv9 (GPL-3.0), cần xác nhận pháp lý trước khi dùng thương mại": "MIT per the open-image-models repo; weights trained with YOLOv9 code (GPL-3.0), get legal confirmation before commercial use",

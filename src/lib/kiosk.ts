@@ -6,8 +6,9 @@ import type { Door } from "@/generated/prisma/client";
 import { aiAnalyze, type AiAnalyze } from "./ai";
 import { KIOSK_COOKIE } from "./app";
 import { db } from "./db";
+import { DEDUPE_SECONDS } from "./dedupe";
 import { canEnterDoor } from "./door-access";
-import { onDoorEvent } from "./door-hooks";
+import { onDoorEvent, onDoorRepeat } from "./door-hooks";
 import type { ReasonCode } from "./door-types";
 import { UserError } from "./errors";
 import { isMatch, nearestFace } from "./face-match";
@@ -18,7 +19,7 @@ import { clearHits, hit } from "./rate";
 
 export const CHALLENGE_MS = 10_000;
 export const ACTIVATION_MS = 15 * 60_000;
-const DEDUPE_MS = 30_000;
+const DEDUPE_MS = DEDUPE_SECONDS * 1000;
 const LOCK_MS = 30_000;
 // Kiosk bỏ chờ sau 8 giây: AI chậm hơn mức này thì không quyết định nữa, kẻo màn báo lỗi mà cửa vẫn mở.
 const MAX_AI_MS = 7_000;
@@ -98,9 +99,19 @@ async function conclude(door: Door, frame: Frame, outcome: Outcome, now: Date): 
   const same = { doorId: door.id, type: "DOOR", source: "KIOSK", decision, reasonCode, personId: person?.id ?? null } as const;
   const where = { ...same, createdAt: { gt: new Date(now.getTime() - DEDUPE_MS) } };
   const snapshot = await thumbnail(frame.image, frame.faces[0]?.box);
-  const eventId = await db.$transaction(async (tx) => {
+  const { eventId, repeat } = await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`door:${door.id}:${same.personId}:${decision}`}))`;
-    if (await tx.event.findFirst({ where, select: { id: true } })) return null;
+    const last = await tx.event.findFirst({
+      where,
+      orderBy: { createdAt: "desc" },
+      // durationMs > 0: đã gửi xong và thất bại, không phải đang gửi.
+      select: { id: true, deliveries: { where: { status: "FAILED", durationMs: { gt: 0 } }, select: { id: true } } },
+    });
+    // Lượt Cho vào trước đó không mở được cửa thì lượt này là lượt mới: ghi mới, gửi lệnh mới.
+    if (last && !(decision === "GRANTED" && last.deliveries.length)) {
+      if (decision !== "GRANTED") await tx.event.update({ where: { id: last.id }, data: { repeatedAt: { push: now } } });
+      return { eventId: last.id, repeat: true };
+    }
     const event = await tx.event.create({
       data: {
         ...same,
@@ -112,11 +123,13 @@ async function conclude(door: Door, frame: Frame, outcome: Outcome, now: Date): 
       },
       select: { id: true },
     });
-    return event.id;
+    return { eventId: event.id, repeat: false };
   });
 
   let unlock: "sent" | "failed" | "none" = "none";
-  if (eventId) {
+  if (repeat) {
+    if (decision !== "GRANTED") await onDoorRepeat(eventId, now);
+  } else {
     try {
       unlock = (await onDoorEvent(eventId)).unlock;
     } catch (error) {

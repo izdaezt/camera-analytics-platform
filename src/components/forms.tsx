@@ -115,7 +115,13 @@ export function ConfirmButton({
   return (
     <AlertDialog open={open} onOpenChange={(next) => { setOpen(next); setError(""); }}>
       <AlertDialogTrigger asChild>
-        <Button variant="destructive" size={iconOnly ? "icon-sm" : "sm"} aria-label={label}>
+        {/* Nhãn có thể chứa tên dài: cho xuống dòng thay vì tràn khỏi màn hẹp. */}
+        <Button
+          variant="destructive"
+          size={iconOnly ? "icon-sm" : "sm"}
+          aria-label={label}
+          className={iconOnly ? undefined : "h-auto min-h-7 max-w-full shrink py-1 text-left whitespace-normal [overflow-wrap:anywhere]"}
+        >
           {icon}
           {!iconOnly && label}
         </Button>
@@ -174,9 +180,9 @@ export function Field({ label, hint, id, className, ...props }: React.ComponentP
 
 export function CheckField({ id, label, ...props }: React.ComponentProps<typeof Checkbox> & { id: string; label: string }) {
   return (
-    <div className="flex items-start gap-2">
+    <div className="flex max-w-full min-w-0 items-start gap-2">
       <Checkbox id={id} className="mt-0.5" {...props} />
-      <Label htmlFor={id} className="leading-snug font-normal">{label}</Label>
+      <Label htmlFor={id} className="min-w-0 leading-snug font-normal [overflow-wrap:anywhere]">{label}</Label>
     </div>
   );
 }

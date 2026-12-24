@@ -2,6 +2,7 @@
 // Serverless: mọi việc được chờ xong trong request. Không được ném lỗi.
 import { ALERT_WINDOW_MS, DENIED_LIMIT, raiseAlert, type AlertType } from "./alerts";
 import { db } from "./db";
+import { DEDUPE_SECONDS } from "./dedupe";
 import type { UnlockResult } from "./door-types";
 import { sendCommand } from "./webhook-delivery";
 
@@ -38,22 +39,41 @@ async function unlock(event: DoorEvent, door: Door): Promise<UnlockResult> {
   return { unlock: delivery && delivery.durationMs > 0 ? "failed" : "none" };
 }
 
+/** Đếm số LƯỢT bị từ chối trong 5 phút, kể cả lượt đã gộp vào sự kiện trước đó. */
+async function deniedRepeatedly(doorId: string, at: Date) {
+  const since = at.getTime() - ALERT_WINDOW_MS;
+  const events = await db.event.findMany({
+    where: {
+      doorId,
+      type: "DOOR",
+      source: "KIOSK",
+      decision: { in: ["DENIED", "UNKNOWN"] },
+      // Sự kiện ghi trước mốc một chút vẫn có thể chứa lượt gộp nằm trong mốc.
+      createdAt: { gte: new Date(since - DEDUPE_SECONDS * 1000), lte: at },
+    },
+    select: { createdAt: true, repeatedAt: true },
+  });
+  const attempts = events.flatMap((e) => [e.createdAt, ...e.repeatedAt]);
+  return attempts.filter((t) => t.getTime() >= since && t <= at).length >= DENIED_LIMIT;
+}
+
+/** Lượt bị từ chối đã gộp (không có sự kiện mới): vẫn tính vào cảnh báo. Không được ném lỗi. */
+export async function onDoorRepeat(eventId: string, at: Date) {
+  try {
+    const door = (await loadEvent(eventId))?.door;
+    if (door && (await deniedRepeatedly(door.id, at))) await raiseAlert("DENIED_REPEAT", door, eventId);
+  } catch (error) {
+    console.error("tạo cảnh báo:", error);
+  }
+}
+
 async function alertTypes(event: DoorEvent, door: Door, result: UnlockResult) {
   const types: AlertType[] = [];
   if (event.liveness === "FAIL" || event.reasonCode === "LIVENESS_FAILED") types.push("LIVENESS_FAILED");
   if (event.reasonCode === "INACTIVE") types.push("BLOCKED_PERSON");
   if (result.unlock === "failed") types.push("WEBHOOK_FAILED");
   if (event.decision === "DENIED" || event.decision === "UNKNOWN") {
-    const denied = await db.event.count({
-      where: {
-        doorId: door.id,
-        type: "DOOR",
-        source: "KIOSK",
-        decision: { in: ["DENIED", "UNKNOWN"] },
-        createdAt: { gte: new Date(event.createdAt.getTime() - ALERT_WINDOW_MS), lte: event.createdAt },
-      },
-    });
-    if (denied >= DENIED_LIMIT) types.push("DENIED_REPEAT");
+    if (await deniedRepeatedly(door.id, event.createdAt)) types.push("DENIED_REPEAT");
   }
   return types;
 }

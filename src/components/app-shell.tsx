@@ -1,7 +1,7 @@
 "use client";
 
 import { LanguageSwitch, useT } from "@/i18n/client";
-import { common, roleLabel } from "@/i18n/messages/common";
+import { common, roleLabel, userNameLabel } from "@/i18n/messages/common";
 import {
   Bell, Boxes, Car, Cctv, ClipboardCheck, Clock, DoorOpen, History, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, ScanEye, ScanFace, ShieldCheck, Users, Video,
 } from "lucide-react";
@@ -108,7 +108,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
             <LanguageSwitch />
             <ThemeToggle />
             <div className="min-w-0 text-right leading-tight">
-              <p className="truncate text-sm font-medium">{user.name}</p>
+              <p className="truncate text-sm font-medium">{userNameLabel(user.name, t)}</p>
               <p className="truncate text-xs text-muted-foreground">{roleLabel(user.roleName, t)}</p>
             </div>
             <form action={logout}>

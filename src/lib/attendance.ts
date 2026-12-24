@@ -1,4 +1,5 @@
 // Bảng công từ lượt vào ra ở cửa. Hàm thuần: không đụng DB.
+import { DEDUPE_SECONDS } from "./dedupe";
 import { addDays, localDate, localTime } from "./time";
 
 export type Direction = "IN" | "OUT" | "BOTH";
@@ -41,7 +42,11 @@ export function buildAttendance(passes: Pass[], { timeZone, workStart, workEnd, 
     const { personId, code, name, department } = group[0];
     const entry = group.find((p) => p.direction !== "OUT");
     // Giờ ra phải là một lượt khác, sau giờ vào; không có thì để trống, không tự bịa.
-    const exit = [...group].reverse().find((p) => p.direction !== "IN" && p !== entry && (!entry || p.at > entry.at));
+    // Cửa hai chiều: lượt quét lại sát giờ vào (vd cửa không phản hồi) chưa phải là giờ ra.
+    const found = [...group].reverse().find((p) => p.direction !== "IN" && p !== entry
+      && (!entry || (p.at > entry.at && (p.direction === "OUT" || p.at.getTime() - entry.at.getTime() >= DEDUPE_SECONDS * 1000))));
+    // Vào lại sau lần ra cuối mà chưa ra nữa thì đang thiếu giờ ra, không lấy giờ ra cũ.
+    const exit = found && group.some((p) => p.direction === "IN" && p.at > found.at) ? undefined : found;
     const firstIn = entry?.at ?? null;
     const lastOut = exit?.at ?? null;
     // Hôm nay chưa hết giờ làm thì chưa thể kết luận về sớm.

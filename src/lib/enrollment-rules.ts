@@ -50,7 +50,7 @@ export const inviteSchema = z.object({
 });
 
 // Khách nhập ngày giờ, nhân viên nhập ngày.
-function period(type: "STAFF" | "VISITOR", from: string | null, until: string | null) {
+function period(type: "STAFF" | "VISITOR", from: string | null, until: string | null, now: Date) {
   const read = (value: string | null, end: boolean) => {
     if (!value) return null;
     if (type === "VISITOR") return parseLocalDateTime(value) ?? "bad";
@@ -61,10 +61,12 @@ function period(type: "STAFF" | "VISITOR", from: string | null, until: string | 
   if (validFrom === "bad" || validUntil === "bad") return { error: "errDate" } as const;
   if (type === "VISITOR" && (!validFrom || !validUntil)) return { error: "errPeriodRequired" } as const;
   if (validFrom && validUntil && validFrom >= validUntil) return { error: "errPeriodOrder" } as const;
+  // Khách có khoảng thăm đã qua: duyệt ra cũng không vào được cửa nào.
+  if (type === "VISITOR" && validUntil && validUntil <= now) return { error: "errPeriodPast" } as const;
   return { validFrom, validUntil };
 }
 
-export const joinSchema = (type: "STAFF" | "VISITOR") =>
+export const joinSchema = (type: "STAFF" | "VISITOR", now = new Date()) =>
   z
     .object({
       name: required("errName"),
@@ -78,7 +80,7 @@ export const joinSchema = (type: "STAFF" | "VISITOR") =>
     .transform(({ consent: _consent, validFrom, validUntil, ...data }, ctx) => {
       // Nhân viên không tự chọn hiệu lực: người duyệt đặt.
       if (type === "STAFF") return { ...data, validFrom: null, validUntil: null };
-      const range = period(type, validFrom, validUntil);
+      const range = period(type, validFrom, validUntil, now);
       if ("error" in range) {
         ctx.addIssue({ code: "custom", message: range.error });
         return z.NEVER;
@@ -88,7 +90,7 @@ export const joinSchema = (type: "STAFF" | "VISITOR") =>
 
 const time = blank(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "errTime"));
 
-export const approveSchema = (type: "STAFF" | "VISITOR") =>
+export const approveSchema = (type: "STAFF" | "VISITOR", now = new Date()) =>
   z
     .object({
       code: required("errCode", 40),
@@ -102,7 +104,7 @@ export const approveSchema = (type: "STAFF" | "VISITOR") =>
       doorIds: z.array(id).max(200),
     })
     .transform(({ validFrom, validUntil, ...data }, ctx) => {
-      const range = period(type, validFrom, validUntil);
+      const range = period(type, validFrom, validUntil, now);
       const error = "error" in range ? range.error : type === "VISITOR" && !data.doorIds.length ? "errVisitorDoor" : null;
       if (error || "error" in range) {
         ctx.addIssue({ code: "custom", message: error ?? "errInvalid" });

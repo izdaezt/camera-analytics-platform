@@ -1,4 +1,4 @@
-import { common, roleLabel } from "@/i18n/messages/common";
+import { common, roleLabel, userNameLabel } from "@/i18n/messages/common";
 import { views } from "@/i18n/messages/views";
 import { getLocale, getT } from "@/i18n/server";
 import { ActiveBadge } from "@/components/badges";
@@ -36,7 +36,7 @@ export default async function UsersPage() {
             {users.map(({ createdAt, ...u }) => (
               <TableRow key={u.id}>
                 <TableCell className="font-medium">{u.email}</TableCell>
-                <TableCell>{u.name}</TableCell>
+                <TableCell>{userNameLabel(u.name, c)}</TableCell>
                 <TableCell>{roleLabel(u.roleName, c)}</TableCell>
                 <TableCell><ActiveBadge active={u.active} /></TableCell>
                 <TableCell>{formatDate(createdAt, locale)}</TableCell>

@@ -1,4 +1,5 @@
 // Truy vấn đọc. Hàm KHÔNG tự kiểm tra quyền: trang gọi requirePermission trước.
+import { likeEscape } from "./utils";
 import type { Prisma } from "@/generated/prisma/client";
 import { Decision, EventType } from "@/generated/prisma/enums";
 import { activeEmbedModel, aiHealth, aiModels } from "./ai";
@@ -17,7 +18,7 @@ const pageNumber = (page?: number) => (Number.isFinite(page) && page! >= 1 ? Mat
 // Tham số URL có thể là mảng hoặc chứa ký tự NUL (PostgreSQL không nhận).
 const text = (value: unknown) => (typeof value === "string" ? value.replaceAll("\0", "").trim().slice(0, 100) : "");
 const paging = (page?: number) => ({ skip: (pageNumber(page) - 1) * PAGE_SIZE, take: PAGE_SIZE });
-const contains = (value: string) => ({ contains: value, mode: "insensitive" as const });
+const contains = (value: string) => ({ contains: likeEscape(value), mode: "insensitive" as const });
 
 export function listCameras(opts: { activeOnly?: boolean } = {}): Promise<CameraRow[]> {
   return db.camera.findMany({

@@ -2,6 +2,7 @@
 import { buildAttendance, dateRange } from "./attendance";
 import { db } from "./db";
 import { appTimezone, endOfDay, isDateString, localDate, startOfDay } from "./time";
+import { likeEscape } from "./utils";
 
 export type AttendanceParams = { from?: string; to?: string; q?: string; department?: string };
 
@@ -13,7 +14,7 @@ export async function getAttendance(params: AttendanceParams) {
   // Mặc định khi không chọn gì là hôm nay.
   const q = text(params.q);
   const department = text(params.department);
-  const contains = { contains: q, mode: "insensitive" as const };
+  const contains = { contains: likeEscape(q), mode: "insensitive" as const };
   const events = await db.event.findMany({
     where: {
       type: "DOOR",
@@ -28,6 +29,7 @@ export async function getAttendance(params: AttendanceParams) {
     },
     select: {
       createdAt: true,
+      doorDirection: true,
       door: { select: { direction: true } },
       person: { select: { id: true, code: true, name: true, department: true } },
     },
@@ -38,12 +40,15 @@ export async function getAttendance(params: AttendanceParams) {
       code: e.person!.code,
       name: e.person!.name,
       department: e.person!.department,
-      direction: e.door?.direction ?? "BOTH",
+      // Chiều lúc ghi sự kiện: đổi chiều hay xoá cửa về sau không viết lại bảng công cũ.
+      direction: e.doorDirection ?? e.door?.direction ?? "BOTH",
       at: e.createdAt,
     })),
     { timeZone: appTimezone(), workStart: process.env.WORK_START, workEnd: process.env.WORK_END },
   );
-  return { ...range, q, department, rows };
+  const to = text(params.to);
+  const clipped = isDateString(to) && to > range.to;
+  return { ...range, clipped, q, department, rows };
 }
 
 export async function listDepartments() {

@@ -75,7 +75,8 @@ def create_app(registry: Registry | None = None, token: str | None = None, auto_
         locale = locale_of(request)
         items = request.app.state.registry.list()
         for item in items:
-            for field in ("description", "license", "error"):
+            # Tên model tải lên là dữ liệu người dùng: chỉ dịch tên model dựng sẵn.
+            for field in ("description", "license", "error", *(("name",) if item["builtin"] else ())):
                 item[field] = translate(item[field], locale)
         return {"models": items}
 

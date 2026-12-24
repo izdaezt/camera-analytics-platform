@@ -1,6 +1,7 @@
 import { Clock, Download, Filter } from "lucide-react";
 import Link from "next/link";
 import { EmptyState, PageHeader } from "@/components/page";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Pagination } from "@/components/search-bar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { intlLocale, translator } from "@/i18n/core";
 import { getLocale } from "@/i18n/server";
 import { ops } from "@/i18n/messages/ops";
-import { formatMinutes } from "@/lib/attendance";
+import { formatMinutes, MAX_RANGE_DAYS } from "@/lib/attendance";
 import { getAttendance, listDepartments, type AttendanceParams } from "@/lib/attendance-data";
 import { requirePermission } from "@/lib/auth";
 import { localTime } from "@/lib/time";
@@ -68,6 +69,11 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
           <Button asChild variant="ghost"><Link href="/attendance">{t("clear")}</Link></Button>
         </div>
       </form>
+      {data.clipped && (
+        <Alert>
+          <AlertDescription>{t("rangeClipped", { max: MAX_RANGE_DAYS, date: day.format(new Date(`${data.to}T00:00:00Z`)) })}</AlertDescription>
+        </Alert>
+      )}
       {rows.length === 0 ? (
         <EmptyState icon={Clock} title={t("noAttendance")} description={t("noAttendanceDesc")} />
       ) : (

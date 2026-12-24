@@ -28,7 +28,7 @@ export function ApproveForm({ request, doors }: { request: PendingValues; doors:
         <Field id={key("accessStart")} name="accessStart" type="time" label={t("accessStart")} />
         <Field id={key("accessEnd")} name="accessEnd" type="time" label={t("accessEnd")} hint={t("accessHint")} />
       </div>
-      <fieldset className="space-y-2">
+      <fieldset className="min-w-0 space-y-2">
         <legend className="mb-2 text-sm font-medium">{t("doors")}</legend>
         {doors.length === 0 && <p className="text-sm text-muted-foreground">{t("noDoors")}</p>}
         <div className="flex flex-wrap gap-x-4 gap-y-2">

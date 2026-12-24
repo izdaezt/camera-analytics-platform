@@ -5,6 +5,7 @@ import { Pagination } from "@/components/search-bar";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { intlLocale, translator } from "@/i18n/core";
 import { getLocale } from "@/i18n/server";
+import { common, eventLabel, userNameLabel } from "@/i18n/messages/common";
 import { ops } from "@/i18n/messages/ops";
 import { ALERT_TYPES, type AlertType } from "@/lib/alerts";
 import { can, requirePermission } from "@/lib/auth";
@@ -17,7 +18,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
   const user = await requirePermission("events.view");
   const canAck = can(user, "enroll.approve") || can(user, "doors.manage");
   const page = Math.min(Math.max(1, Math.floor(Number((await searchParams).page)) || 1), 10_000);
-  const include = { door: { select: { name: true } }, event: { select: { label: true } }, ackBy: { select: { name: true } } };
+  const include = { door: { select: { name: true } }, event: { select: { type: true, label: true, inCount: true, outCount: true } }, ackBy: { select: { name: true } } };
   const [open, openCount, done] = await Promise.all([
     db.alert.findMany({ where: { ackAt: null }, include, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE }),
     db.alert.count({ where: { ackAt: null } }),
@@ -25,6 +26,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
   ]);
   const locale = await getLocale();
   const t = translator(ops, locale);
+  const c = translator(common, locale);
   const stamp = new Intl.DateTimeFormat(intlLocale(locale), { timeZone: appTimezone(), dateStyle: "short", timeStyle: "medium" });
   const typeName = (type: string) => (ALERT_TYPES.includes(type as AlertType) ? t(type as AlertType) : type);
 
@@ -53,10 +55,10 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
               <TableCell>{stamp.format(alert.createdAt)}</TableCell>
               <TableCell className="font-medium">{typeName(alert.type)}</TableCell>
               <TableCell>{alert.door?.name ?? "-"}</TableCell>
-              <TableCell>{alert.event?.label ?? "-"}</TableCell>
+              <TableCell>{alert.event ? eventLabel(alert.event, c) : "-"}</TableCell>
               {handled ? (
                 <>
-                  <TableCell>{alert.ackBy?.name ?? t("deletedUser")}</TableCell>
+                  <TableCell>{alert.ackBy ? userNameLabel(alert.ackBy.name, c) : t("deletedUser")}</TableCell>
                   <TableCell>{alert.ackAt && stamp.format(alert.ackAt)}</TableCell>
                 </>
               ) : (

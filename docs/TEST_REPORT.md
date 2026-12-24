@@ -1,5 +1,13 @@
 # AI Camera Analytics: kết quả test
 
+## Sửa lỗi sau QA (2026-12-25, dev tự kiểm, chưa QA độc lập retest)
+
+`verify.py --fresh`: kiểm kiểu, unit, build, chạy, health, E2E 85/85 PASS, không bỏ qua. pytest AI service 30/30. Log: `docs/evidence/verify-20261225-003849.log`.
+
+Đã sửa B1-B7 (xem bảng Bug trong STATUS.md, chi tiết tái hiện ở QA-RULES.md) và Bug 3-6; các dòng FAIL của AC20, AC39, AC44, AC45, AC50, AC52 bên dưới và trong QA-RULES.md là kết quả trước khi sửa. AC38 vẫn chưa làm.
+
+Ngoài ra: chuỗi VÀO, RA, VÀO đánh "thiếu giờ ra"; cửa hai chiều không lấy lượt quét lại trong 30 giây làm giờ ra; chọn quá 92 ngày có thông báo; xoá người thì xoá luôn yêu cầu đăng ký; tên tài khoản admin mặc định được dịch khi chọn EN. Test unit AC45 nay truyền mốc thời gian cố định (ngày ghi trong test đã thành quá khứ, và khoảng đã qua nay bị từ chối).
+
 ## v2 (2026-12-25)
 
 Môi trường: làn QA, Docker trên macOS, http://localhost:3101, Chromium.

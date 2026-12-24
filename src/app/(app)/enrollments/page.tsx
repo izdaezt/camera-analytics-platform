@@ -19,10 +19,15 @@ import { appTimezone } from "@/lib/time";
 export default async function EnrollmentsPage() {
   await requirePermission("enroll.approve");
   maybePurge();
-  const [t, locale, invites, requests, total, doors] = await Promise.all([
+  // Link còn hiệu lực phải hiện đủ để thu hồi được; chỉ cắt bớt phần lịch sử đã hết dùng.
+  const now = new Date();
+  const maxUses = db.inviteLink.fields.maxUses;
+  const newest = { createdAt: "desc" as const };
+  const [t, locale, active, inactive, requests, total, doors] = await Promise.all([
     getT(messages),
     getLocale(),
-    db.inviteLink.findMany({ orderBy: { createdAt: "desc" }, take: 30 }),
+    db.inviteLink.findMany({ where: { revokedAt: null, expiresAt: { gt: now }, usedCount: { lt: maxUses } }, orderBy: newest }),
+    db.inviteLink.findMany({ where: { OR: [{ revokedAt: { not: null } }, { expiresAt: { lte: now } }, { usedCount: { gte: maxUses } }] }, orderBy: newest, take: 30 }),
     // ponytail: 20 yêu cầu cũ nhất, duyệt xong thì yêu cầu sau hiện lên; đông quá mới cần phân trang.
     db.enrollmentRequest.findMany({
       where: { status: "PENDING" },
@@ -33,6 +38,7 @@ export default async function EnrollmentsPage() {
     db.enrollmentRequest.count({ where: { status: "PENDING" } }),
     db.door.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
+  const invites = [...active, ...inactive];
   const similar = await similarPeople(requests.map((r) => r.id));
   const format = new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: "short", timeStyle: "short", timeZone: appTimezone() });
 
@@ -50,10 +56,10 @@ export default async function EnrollmentsPage() {
             const match = similar.get(r.id);
             const period = type === "VISITOR" ? toLocalDateTime : () => "";
             return (
-              <Card key={r.id} role="article" aria-label={r.name}>
+              <Card key={r.id} role="article" aria-label={r.name} className="min-w-0">
                 <CardHeader>
                   <CardTitle className="flex flex-wrap items-center gap-2">
-                    <span className="min-w-0 break-words">{r.name}</span>
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{r.name}</span>
                     <Badge variant="outline">{t(`type${type}`)}</Badge>
                   </CardTitle>
                   <p className="text-sm break-words text-muted-foreground">

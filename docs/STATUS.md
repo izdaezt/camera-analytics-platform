@@ -5,7 +5,7 @@ Sổ chính của dự án. Mở lại dự án thì đọc file này trước.
 - **Cỡ:** M
 - **Giai đoạn:** v2 - 4. Xây (4 làn: i18n-vercel, kiosk, enroll, ops)
 - **Đang làm:** PRD-v2.md, AC20-AC54; chủ dự án đang ngủ, tự quyết. Sao lưu DB trước v2: docs/evidence/backup/truoc-v2.dump, tag v1-demo
-- **Nghiệm thu gần nhất:** `verify.py --fresh` đạt 2026-12-24 (E2E 36/36)
+- **Nghiệm thu gần nhất:** `verify.py --fresh` đạt 2026-12-25 sau khi sửa B1-B7, Bug 3-6 (E2E 85/85, pytest 30/30). Stack chính chưa build lại
 
 ## Backlog (lát dọc)
 | # | Lát | AC | Trạng thái | Bằng chứng |
@@ -33,10 +33,17 @@ Sổ chính của dự án. Mở lại dự án thì đọc file này trước.
 |---|----------------------|-----|----------|------------|
 | 1 | Tham số URL sai dạng làm trang lỗi / API 500 (đăng nhập admin): `/events?page=999999999999999999999`; `/events?cameraId=%00` và `/api/events/export?cameraId=%00`; `/events?cameraId=a&cameraId=b`; `/people?q=%00`, `/vehicles?q=%00`; `/people?q=a&q=b`, `/vehicles?q=a&q=b` (`q?.trim is not a function`). Mong đợi: bỏ qua giá trị lạ. Test: `e2e/qa-access.spec.ts` AC15/AC19 | Nhẹ | 0 | Đã sửa |
 | 2 | Email phân biệt hoa/thường: tạo `QA-Hoa@Example.com` thì đăng nhập `qa-hoa@example.com` bị báo sai; tạo thêm được tài khoản thứ hai chỉ khác hoa/thường. Mong đợi: chuẩn hoá chữ thường khi lưu và đăng nhập | Nhẹ | 0 | Đã sửa |
-| 3 | AC52: người lạ bị từ chối 3 lần liền ở kiosk không sinh cảnh báo "Bị từ chối nhiều lần": kiosk gộp sự kiện trùng 30 giây (`src/lib/kiosk.ts` conclude), còn `src/lib/door-hooks.ts` đếm theo sự kiện. Phải đứng khoảng 60-90 giây mới đủ 3 sự kiện; `onDoorEvent` không được gọi cho lượt bị gộp. Tái hiện: gửi 3 khung face_b vào `/api/kiosk/frame`, bảng Alert rỗng. Test: qa-v2 AC52 | Nhẹ | 0 | Mở |
-| 4 | AC20: chọn EN, trang Cảnh báo cột Đối tượng hiện "Không xác định" (`src/app/(app)/alerts/page.tsx:56` in thẳng `event.label`, cần `eventLabel`). Test: qa-v2 AC20/AC21 | Nhẹ | 0 | Mở |
-| 5 | AC20: chọn EN, trang Model còn tên "YOLOv9-T 384 biển số", "YOLOv9-S 608 biển số" (`ai/app/catalog.py:64,70`; `ai/app/main.py` không dịch trường name). Test: qa-v2 AC20/AC21 | Nhẹ | 0 | Mở |
-| 6 | Lượt Cho vào lặp trong 30 giây bị gộp nên không gửi lại lệnh mở; nếu lần đầu webhook thất bại thì lần thử lại hiện "Mời vào" không kèm "cửa không phản hồi" dù cửa vẫn đóng (`src/lib/kiosk.ts` conclude: `eventId` null thì `unlock: "none"`). Đúng chữ AC35, cần PM quyết | Nhẹ | 0 | Mở |
+| 3 | AC52: người lạ bị từ chối 3 lần liền ở kiosk không sinh cảnh báo "Bị từ chối nhiều lần": kiosk gộp sự kiện trùng 30 giây (`src/lib/kiosk.ts` conclude), còn `src/lib/door-hooks.ts` đếm theo sự kiện. Phải đứng khoảng 60-90 giây mới đủ 3 sự kiện; `onDoorEvent` không được gọi cho lượt bị gộp. Tái hiện: gửi 3 khung face_b vào `/api/kiosk/frame`, bảng Alert rỗng. Test: qa-v2 AC52 | Nhẹ | 0 | Đã sửa (2026-12-25) |
+| 4 | AC20: chọn EN, trang Cảnh báo cột Đối tượng hiện "Không xác định" (`src/app/(app)/alerts/page.tsx:56` in thẳng `event.label`, cần `eventLabel`). Test: qa-v2 AC20/AC21 | Nhẹ | 0 | Đã sửa (2026-12-25) |
+| 5 | AC20: chọn EN, trang Model còn tên "YOLOv9-T 384 biển số", "YOLOv9-S 608 biển số" (`ai/app/catalog.py:64,70`; `ai/app/main.py` không dịch trường name). Test: qa-v2 AC20/AC21 | Nhẹ | 0 | Đã sửa (2026-12-25) |
+| 6 | Lượt Cho vào lặp trong 30 giây bị gộp nên không gửi lại lệnh mở; nếu lần đầu webhook thất bại thì lần thử lại hiện "Mời vào" không kèm "cửa không phản hồi" dù cửa vẫn đóng (`src/lib/kiosk.ts` conclude: `eventId` null thì `unlock: "none"`). Đúng chữ AC35, cần PM quyết | Nhẹ | 0 | Đã sửa (2026-12-25) |
+| B1 | AC39: /enrollments chỉ hiện 30 link mới nhất, link cũ còn hạn không thu hồi được. Sửa: hiện đủ link còn hiệu lực, chỉ cắt lịch sử | Nặng | 1 | Đã sửa (2026-12-25) |
+| B2 | Cấp/thu quyền cho phòng ban tên trên 64 ký tự báo lỗi | Nhẹ | 1 | Đã sửa (2026-12-25) |
+| B3 | AC50: xoá cửa làm chấm công tự sinh giờ ra. Sửa: cột Event.doorDirection do trigger DB ghi lúc tạo sự kiện. Cửa đã xoá TRƯỚC bản sửa thì không khôi phục được chiều | Nặng | 1 | Đã sửa (2026-12-25) |
+| B4 | 375px tràn ngang với tên dài | Nhẹ | 1 | Đã sửa (2026-12-25) |
+| B5 | Trang Cảnh báo in nhãn tiếng Việt khi chọn EN (cùng Bug 4) | Nhẹ | 1 | Đã sửa (2026-12-25) |
+| B6 | Khách có khoảng hiệu lực đã qua vẫn gửi/duyệt được | Nhẹ | 1 | Đã sửa (2026-12-25) |
+| B7 | Ô tìm kiếm coi %, _ là ký tự đại diện (chấm công, người, xe) | Nhẹ | 1 | Đã sửa (2026-12-25) |
 
 ## Chờ chủ dự án
 - **Rà bảo mật độc lập cho v2 CHƯA làm:** agent Security bị bộ lọc an toàn của model chặn (req_011CiLtSjc4Jj8WiaMQszTXr). Không lách và không tự làm thay. Cần người rà hoặc công cụ khác trước khi dùng cho cửa thật hay đưa lên internet.

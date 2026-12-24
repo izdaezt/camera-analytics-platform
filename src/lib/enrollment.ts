@@ -1,5 +1,6 @@
 // Link mời, gửi đăng ký, duyệt, từ chối, quyền cửa. Không tự kiểm quyền người dùng: action/trang kiểm trước.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { z } from "zod";
 import { aiAnalyze } from "./ai";
 import { db } from "./db";
 import { approveSchema, inviteSchema, inviteState, JOIN_LIMIT, joinSchema, MAX_JOIN_PHOTOS } from "./enrollment-rules";
@@ -9,6 +10,8 @@ import { idSchema, parse } from "./forms";
 import { readImage } from "./images";
 import { hit } from "./rate";
 
+// Cùng giới hạn độ dài với ô phòng ban ở các form (100), không phải giới hạn của mã bản ghi.
+const departmentSchema = z.string("errInvalid").min(1, "errInvalid").max(100, "errTooLong");
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
 export async function createInvite(input: unknown, createdById: string, now = new Date()) {
@@ -149,7 +152,7 @@ export async function grantDoor(doorId: unknown, target: { personId?: unknown; d
   const door = await db.door.findUnique({ where: { id: parse(idSchema, doorId) }, select: { id: true } });
   if (!door) throw new UserError("errDoorGone", 404);
   const where = target.department !== undefined
-    ? { department: parse(idSchema.max(100), target.department) }
+    ? { department: parse(departmentSchema, target.department) }
     : { id: parse(idSchema, target.personId) };
   const people = await db.person.findMany({ where, select: { id: true } });
   if (!people.length) throw new UserError("errNobody", 404);
@@ -159,7 +162,7 @@ export async function grantDoor(doorId: unknown, target: { personId?: unknown; d
 
 export async function revokeDoor(doorId: unknown, target: { personId?: unknown; department?: unknown }) {
   const person = target.department !== undefined
-    ? { person: { department: parse(idSchema.max(100), target.department) } }
+    ? { person: { department: parse(departmentSchema, target.department) } }
     : { personId: parse(idSchema, target.personId) };
   await db.doorGrant.deleteMany({ where: { doorId: parse(idSchema, doorId), ...person } });
 }

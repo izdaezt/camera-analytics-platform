@@ -35,6 +35,10 @@ test("bảng công: thiếu giờ thì để trống, không tự bịa", () => 
   assert.equal(onlyIn.lastOut, null);
   const [outBeforeIn] = build([pass("2026-03-10T07:00:00", "OUT"), pass("2026-03-10T08:00:00", "IN")]);
   assert.equal(outBeforeIn.lastOut, null);
+  const [backIn] = build([pass("2026-03-10T08:00:00", "IN"), pass("2026-03-10T12:00:00", "OUT"), pass("2026-03-10T13:00:00", "IN")]);
+  assert.deepEqual([backIn.lastOut, backIn.minutes, backIn.early], [null, null, false]);
+  const [rescan] = build([pass("2026-03-10T08:00:00"), pass("2026-03-10T08:00:10")]);
+  assert.equal(rescan.lastOut, null);
 });
 
 test("bảng công: hôm nay chưa hết giờ thì chưa tính về sớm; cấu hình giờ sai thì bỏ qua", () => {

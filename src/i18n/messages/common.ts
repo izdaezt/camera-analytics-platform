@@ -216,6 +216,9 @@ export const permissionNames = defineMessages({
 const ROLE_KEYS: Record<string, CommonKey> = { "Quản trị": "role.admin", "Vận hành": "role.operator", "Xem báo cáo": "role.viewer" };
 export const roleLabel = (name: string, t: CommonT) => (Object.hasOwn(ROLE_KEYS, name) ? t(ROLE_KEYS[name]) : name);
 
+/** Tên tài khoản admin do seed đặt: chỉ dịch lúc hiển thị, dữ liệu giữ nguyên. */
+export const userNameLabel = (name: string, t: CommonT) => (name === "Quản trị" ? t("role.admin") : name);
+
 const VEHICLE_KEYS: Record<string, CommonKey> = { "Ô tô": "vehicle.car", "Xe máy": "vehicle.motorbike", "Xe tải": "vehicle.truck", "Khác": "vehicle.other" };
 export const vehicleTypeLabel = (type: string, t: CommonT) => (Object.hasOwn(VEHICLE_KEYS, type) ? t(VEHICLE_KEYS[type]) : type);
 

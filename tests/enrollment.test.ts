@@ -35,9 +35,13 @@ test("AC45: khách cần người cần gặp, từ-đến và cửa", () => {
   assert.equal(toLocalDateTime(now), "2026-12-24T12:00");
   assert.equal(parseLocalDateTime("2026-02-30T12:00"), null);
   const visit = { name: "K", contact: "1", host: "B", consent: "on", validFrom: "2026-12-24T12:00", validUntil: "2026-12-24T11:00" };
-  assert.equal(joinSchema("VISITOR").safeParse(visit).error?.issues[0].message, "errPeriodOrder");
+  assert.equal(joinSchema("VISITOR", now).safeParse(visit).error?.issues[0].message, "errPeriodOrder");
   const approve = { code: "K1", name: "K", accessStart: "", accessEnd: "", validFrom: "2026-12-24T12:00", validUntil: "2026-12-24T13:00" };
-  assert.equal(approveSchema("VISITOR").safeParse({ ...approve, doorIds: [] }).error?.issues[0].message, "errVisitorDoor");
-  assert.equal(approveSchema("VISITOR").safeParse({ ...approve, validUntil: "", doorIds: ["d"] }).error?.issues[0].message, "errPeriodRequired");
+  assert.equal(approveSchema("VISITOR", now).safeParse({ ...approve, doorIds: [] }).error?.issues[0].message, "errVisitorDoor");
+  assert.equal(approveSchema("VISITOR", now).safeParse({ ...approve, validUntil: "", doorIds: ["d"] }).error?.issues[0].message, "errPeriodRequired");
+  // Khoảng thăm đã qua: không nhận khi tạo, không cho duyệt.
+  const later = new Date("2026-12-25T00:00:00Z");
+  assert.equal(joinSchema("VISITOR", later).safeParse({ ...visit, validUntil: "2026-12-24T13:00" }).error?.issues[0].message, "errPeriodPast");
+  assert.equal(approveSchema("VISITOR", later).safeParse({ ...approve, doorIds: ["d"] }).error?.issues[0].message, "errPeriodPast");
   assert.equal(approveSchema("STAFF").parse({ ...approve, validFrom: "", validUntil: "", doorIds: [] }).validUntil, null);
 });

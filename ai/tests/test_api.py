@@ -112,6 +112,7 @@ def test_errors_follow_locale(empty):
     assert empty.get("/models", headers={"X-Locale": "en"}).json()["detail"] == "Missing or wrong internal token."
     assert "features" in empty.post("/analyze", headers=en).json()["detail"]
     assert analyze(empty, b"not an image", headers=en).json()["detail"].startswith("The file is not")
+    assert not [m["name"] for m in empty.get("/models", headers=en).json()["models"] if "biển" in m["name"]]
     descriptions = [m["description"] for m in empty.get("/models", headers=en).json()["models"]]
     assert "Face detection, small and fast." in descriptions
 

@@ -37,7 +37,7 @@ export async function sendCommand({ door, kind, key, seconds }: Command) {
   await db.doorDelivery
     .update({
       where: { id },
-      data: { status: result.ok ? "SENT" : "FAILED", httpStatus: result.httpStatus, durationMs: result.durationMs },
+      data: { status: result.ok ? "SENT" : "FAILED", httpStatus: result.httpStatus, durationMs: Math.max(1, result.durationMs) }, // 0 = chưa gửi xong
     })
     .catch((error) => console.error("ghi kết quả gửi:", error));
   return result;

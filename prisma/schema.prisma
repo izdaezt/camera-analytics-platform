@@ -141,6 +141,9 @@ model Event {
   door       Door?          @relation(fields: [doorId], references: [id], onDelete: SetNull)
   source     EventSource    @default(LIVE)
   reasonCode String? // mã lý do, dịch lúc hiển thị
+  // Chiều của cửa lúc ghi sự kiện, do trigger trong DB điền (xem migration attempts_direction).
+  doorDirection DoorDirection?
+  repeatedAt    DateTime[]     @default([]) // các lượt bị từ chối lặp được gộp vào sự kiện này
   liveness   Liveness?
   deliveries DoorDelivery[]
   alerts     Alert[]

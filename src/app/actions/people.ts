@@ -71,8 +71,9 @@ export async function deletePerson(id: string): Promise<ActionResult> {
   return runAction(async () => {
     const personId = parse(idSchema, id);
     // Ảnh mẫu và vector xoá theo (cascade); ảnh chụp trong sự kiện của người này cũng xoá, chỉ giữ nhật ký.
-    const [, person] = await db.$transaction([
+    const [, , person] = await db.$transaction([
       db.event.updateMany({ where: { personId }, data: { snapshot: null, label: "Người đã xoá" } }),
+      db.enrollmentRequest.deleteMany({ where: { personId } }), // tên, liên hệ trong yêu cầu đăng ký cũng xoá ngay
       db.person.delete({ where: { id: personId } }),
     ]);
     await audit(user.id, "person.delete", person.code);

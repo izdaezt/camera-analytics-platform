@@ -47,6 +47,7 @@ test("AC04: liệt kê model, tải, chọn model đang dùng, xoá model không
 
 test("AC05: tải lên file không phải ONNX thì báo lỗi", async ({ page }) => {
   await page.goto("/models");
+  await expect(page.getByLabel("File ONNX")).toBeVisible();
   await page.getByLabel("File ONNX").setInputFiles({ name: "sai.onnx", mimeType: "application/octet-stream", buffer: Buffer.from("day khong phai onnx") });
   await page.getByLabel("Tác vụ").selectOption("face_detect");
   await page.getByRole("textbox", { name: "Tên model" }).fill("E2E file sai");

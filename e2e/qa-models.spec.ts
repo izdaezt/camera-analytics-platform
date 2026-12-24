@@ -19,12 +19,14 @@ const list = async (page: Page) => (await (await page.request.get("/api/models")
 const dir = mkdtempSync(path.join(tmpdir(), "qa-onnx-"));
 function copyModel(file: string) {
   const target = path.join(dir, file);
-  execFileSync("docker", ["cp", `izp-ai-camera-ai-1:/models/${file}`, target]);
+  execFileSync("docker", ["cp", `${process.env.COMPOSE_PROJECT_NAME ?? "izp-ai-camera"}-ai-1:/models/${file}`, target]);
   return readFileSync(target);
 }
 
 async function upload(page: Page, buffer: Buffer, task: string, name: string, file = "qa.onnx") {
   await page.goto("/models");
+  // setInputFiles không chờ hiển thị: nội dung đang stream còn nằm trong div[hidden] rồi bị thay, file mất theo.
+  await expect(page.getByLabel("File ONNX")).toBeVisible();
   await page.getByLabel("File ONNX").setInputFiles({ name: file, mimeType: "application/octet-stream", buffer });
   await page.getByLabel("Tác vụ").selectOption(task);
   await page.getByRole("textbox", { name: "Tên model" }).fill(name);

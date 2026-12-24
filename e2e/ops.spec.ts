@@ -18,6 +18,7 @@ relay.prependListener("request", (request) => {
   request.on("end", () => received.push({ signature: request.headers["x-signature"] as string, body }));
 });
 
+const allowHosts = process.env.WEBHOOK_ALLOW_HOSTS;
 test.beforeAll(async () => {
   // Chỉ áp dụng cho tiến trình test, nơi gọi thẳng onDoorEvent.
   process.env.WEBHOOK_ALLOW_HOSTS = "127.0.0.1";
@@ -26,6 +27,9 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
+  // Cùng tiến trình chạy các file sau: trả biến về như cũ.
+  if (allowHosts === undefined) delete process.env.WEBHOOK_ALLOW_HOSTS;
+  else process.env.WEBHOOK_ALLOW_HOSTS = allowHosts;
   relay.close();
   await db.event.deleteMany({ where: { label: { startsWith: tag } } });
   await db.door.deleteMany({ where: { name: { startsWith: tag } } });

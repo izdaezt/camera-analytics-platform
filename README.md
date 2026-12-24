@@ -1,8 +1,156 @@
 # AI Camera Analytics
 
-Nhận diện khuôn mặt (access control), biển số xe, đếm người và cảnh báo đông từ webcam. Next.js, FastAPI + ONNX Runtime, PostgreSQL + pgvector, Docker Compose.
+Nền tảng phân tích camera: **nhận diện khuôn mặt** để kiểm soát ra vào, **nhận diện biển số xe** và **đếm người, cảnh báo đông**. Bản này dùng webcam của máy (hoặc ảnh tải lên) và chạy toàn bộ bằng Docker trên máy của bạn.
 
-    cp .env.example .env   # nếu chưa có, rồi điền
-    docker compose up -d --build --wait
+## Tính năng
 
-Tài liệu: [bàn giao](docs/HANDOVER.md), [deploy](docs/DEPLOY.md), [kiến trúc](docs/ARCHITECTURE.md), [bảo mật](docs/SECURITY.md).
+- **Giám sát trực tiếp:** khung nhận diện trên hình, Cho phép / Từ chối / Không xác định, số người hiện tại, đếm vào/ra qua vạch.
+- **Đăng ký khuôn mặt:** chụp webcam hoặc tải ảnh, giới hạn thời gian và khung giờ được vào, xoá người là xoá cả ảnh mẫu và vector.
+- **Đăng ký biển số:** chủ xe, trạng thái cho phép hoặc chặn, hạn dùng.
+- **Đăng nhập và phân quyền:** tự tạo vai trò, cấp quyền theo từng chức năng.
+- **Quản lý model:** tải về, chọn model đang dùng, tải lên file ONNX riêng.
+- **Dashboard và sự kiện:** biểu đồ theo giờ và ngày, lọc lịch sử, xuất CSV.
+
+## Tech stack
+
+| Tầng | Công nghệ |
+|---|---|
+| Giao diện | Next.js 16, React 19, TypeScript, Tailwind CSS 4, shadcn/ui, Recharts |
+| Server web | Server Actions và API Route của Next.js, Zod, sharp |
+| Đăng nhập | Phiên lưu trong database, bcryptjs, vai trò và quyền |
+| Database | PostgreSQL 18, pgvector, Prisma 7 |
+| AI service | Python 3.12, FastAPI, ONNX Runtime (CPU), OpenCV |
+| Hạ tầng | Docker Compose |
+| Test | Playwright, `node:test`, pytest |
+
+### Model AI mặc định
+
+| Chức năng | Model | Giấy phép |
+|---|---|---|
+| Tìm khuôn mặt | YuNet 2023 | MIT |
+| Nhận ra ai | SFace 2021 | Apache-2.0 |
+| Đếm người | YOLOX-Tiny | Apache-2.0 |
+| Tìm biển số | YOLOv9-T 384 | Xem lưu ý ở mục Hạn chế |
+| Đọc biển số | CCT-S v2 (fast-plate-ocr) | MIT |
+
+## Kiến trúc
+
+```
+Trình duyệt (webcam) ──► web (Next.js) ──► ai (FastAPI + ONNX)
+                             │
+                             └──► db (PostgreSQL + pgvector)
+```
+
+- Trình duyệt lấy khung hình từ camera và gửi về `web` (Docker trên macOS không truy cập được webcam).
+- `web` kiểm tra quyền, so khớp với dữ liệu đã đăng ký và ghi sự kiện.
+- `ai` chỉ chạy model, không nối database và không mở cổng ra ngoài.
+
+## Cách chạy
+
+### Yêu cầu
+
+- Docker Desktop đang chạy.
+- Có mạng ở lần chạy đầu (build image, tải font và model).
+- Trình duyệt có quyền dùng camera. Đã test tự động trên Chromium.
+
+### 1. Tạo file cấu hình
+
+Nếu đã có file `.env` thì bỏ qua bước này.
+
+```bash
+cp .env.example .env
+```
+
+Mở `.env` và điền:
+
+| Biến | Cần điền |
+|---|---|
+| `DB_PASSWORD` | Chuỗi ngẫu nhiên, ví dụ lấy từ `openssl rand -hex 16` |
+| `DATABASE_URL` | Thay `<DB_PASSWORD>` bằng giá trị ở trên |
+| `AI_TOKEN` | Chuỗi ngẫu nhiên khác, ví dụ `openssl rand -hex 24` |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Tài khoản quản trị tạo ở lần chạy đầu |
+
+### 2. Khởi động
+
+```bash
+docker compose up -d --build --wait
+```
+
+Mở http://localhost:3100 (đổi cổng bằng `WEB_PORT`) và đăng nhập bằng tài khoản ở bước 1.
+
+### 3. Thử nhanh
+
+1. Vào **Model**, kiểm tra các model mặc định đã ở trạng thái "Đã cài" (chúng tự tải khi khởi động).
+2. Vào **Khuôn mặt**, thêm người, chụp bằng webcam, tick đồng ý rồi lưu.
+3. Vào **Giám sát**, bấm **Bật webcam** và cho phép trình duyệt dùng camera.
+
+Với biển số, đưa ảnh xe trước webcam hoặc dùng "Tải ảnh để nhận diện".
+
+### Lệnh thường dùng
+
+```bash
+docker compose logs -f web ai     # xem log
+docker compose stop               # dừng, giữ dữ liệu
+docker compose down -v            # XOÁ toàn bộ dữ liệu và model
+```
+
+## Cấu hình thêm
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `SEED_DEMO` | `true` trong file mẫu | Nạp dữ liệu mẫu, tắt khi chạy thật |
+| `APP_TIMEZONE` | `Asia/Ho_Chi_Minh` | Múi giờ cho khung giờ ra vào và biểu đồ |
+| `FACE_MATCH_THRESHOLD` | `0.363` | Ngưỡng khớp khuôn mặt, tăng thì chặt hơn |
+| `EVENT_RETENTION_DAYS` | `30` | Số ngày giữ sự kiện |
+| `AI_AUTO_DOWNLOAD` | `true` | Tự tải model mặc định khi khởi động |
+| `COOKIE_SECURE` | `false` | Đặt `true` khi chạy sau HTTPS |
+
+## Cấu trúc thư mục
+
+```
+ai/          AI service (Python) và test của nó
+src/app/     Trang, server action, API
+src/lib/     Nghiệp vụ, truy vấn, phân quyền
+prisma/      Schema, migration, dữ liệu mẫu
+tests/       Unit test phần web
+e2e/         Test trên trình duyệt
+docs/        Tài liệu dự án
+```
+
+## Chạy test
+
+Cần Node.js 24 trở lên.
+
+```bash
+npm ci
+npm run typecheck
+npm test
+npx playwright install chromium
+npm run e2e          # cần app đang chạy
+```
+
+> E2E tạo và xoá dữ liệu trên database đang chạy. Đừng chạy trên database có dữ liệu thật.
+
+Test của AI service:
+
+```bash
+docker compose run --rm --no-deps --user root -v "$PWD/ai:/src" -w /src ai \
+  sh -c 'pip install -q -r requirements-dev.txt && AUTO_DOWNLOAD=false python -m pytest -q'
+```
+
+## Hạn chế
+
+- **Không chống giả mạo:** ảnh in hoặc ảnh trên điện thoại qua được nhận diện mặt. Không dùng làm khoá cửa duy nhất.
+- Biển số chưa được đo ban đêm, xe đang chạy, chụp xéo hoặc ở xa.
+- Chưa hỗ trợ camera IP/RTSP và chưa điều khiển cửa, barie.
+- Model tìm biển số mặc định được huấn luyện bằng mã GPL-3.0, cần xác nhận pháp lý trước khi dùng thương mại. Có thể đổi sang LPD-YuNet (Apache-2.0) ở trang Model, độ chính xác thấp hơn.
+- Khuôn mặt là dữ liệu cá nhân nhạy cảm: cần thông báo tại nơi đặt camera và có chính sách riêng tư trước khi dùng thật.
+
+## Tài liệu
+
+- [Yêu cầu và tiêu chí nghiệm thu](docs/PRD.md)
+- [Kiến trúc](docs/ARCHITECTURE.md)
+- [Bàn giao và hướng dẫn sử dụng](docs/HANDOVER.md)
+- [Deploy và vận hành](docs/DEPLOY.md)
+- [Kết quả test](docs/TEST_REPORT.md)
+- [Bảo mật](docs/SECURITY.md)

@@ -22,6 +22,7 @@ Vercel chỉ cho gói Hobby dùng cá nhân, phi thương mại ([Terms](https:/
 1. Tạo tài khoản GitHub (nếu chưa có), tạo repository **Private**, KHÔNG tích thêm README.
 2. Trong thư mục dự án:
 
+        git branch -M main
         git remote add origin https://github.com/<ten-ban>/<ten-repo>.git
         git push -u origin main
 

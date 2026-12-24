@@ -127,7 +127,7 @@ Quy tắc luôn đúng: chỉ server quyết định mở cửa; mở cửa cầ
 - Thân request giữ dưới 4 MB ([giới hạn mặc định 4,5 MB](https://vercel.com/docs/errors/function_payload_too_large)): kiosk gửi khung cạnh dài tối đa 960 px; kiểm lại `serverActions.bodySizeLimit` đang là 30 MB.
 - Cron trên gói Hobby: giả định tối đa 1 lần/ngày, kiểm lại [trang giới hạn](https://vercel.com/docs/cron-jobs/usage-and-pricing) khi deploy.
 - DB phải là Postgres có pgvector, dùng chuỗi kết nối có pool.
-- AI service (Python) chạy ngoài Vercel, truy cập qua HTTPS với `X-AI-Token`.
+- AI service (Python) là service riêng tư trong Vercel Services (dự phòng: chạy ngoài Vercel qua HTTPS), xác thực bằng `X-AI-Token`.
 - Chống giả mạo: kiểm quay đầu bằng 5 điểm mốc khuôn mặt của YuNet (AI trả thêm `landmarks`). Ảnh phẳng xoay không đổi đáng kể vị trí tương đối của mũi so với hai mắt như đầu thật; ngưỡng phải hiệu chỉnh bằng webcam thật. Model thụ động tham khảo [face-antispoof-onnx](https://github.com/suriAI/face-antispoof-onnx) / [Silent-Face](https://github.com/minivision-ai/Silent-Face-Anti-Spoofing) (Apache-2.0; tiền xử lý chưa kiểm chứng).
 
 ## 8. Giả định

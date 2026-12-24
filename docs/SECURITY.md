@@ -60,3 +60,8 @@ Model tải về đều ghim dung lượng và SHA-256 qua HTTPS.
 ## Cập nhật sau khi sửa (2026-12-24)
 Đã sửa: S1, S3, S5, S6 (nhãn sự kiện và audit), S7, S8 (lời đồng ý; chính sách riêng tư vẫn thiếu), S11, S12, S13. Kiểm bằng typecheck, E2E 36/36 và pytest 28/28; chưa tái hiện lại riêng từng phát hiện.
 Còn mở: S2, S4, S9 (chờ chủ dự án), S10 (không liveness), S14 (khi deploy). Không có mức Cao.
+
+## v2 (2026-12-25): CHƯA rà bảo mật độc lập
+Agent Security cho v2 bị bộ lọc an toàn của model chặn và không trả kết quả (req_011CiLtSjc4Jj8WiaMQszTXr). Chưa có người hay công cụ nào khác rà thay, nên **không kết luận được v2 còn lỗi mức Cao hay không**. Phần chưa rà: kiosk và liveness, link kích hoạt, trang đăng ký công khai, webhook, cron, cấu hình Vercel.
+Test chức năng (không phải rà bảo mật) đã kiểm các ca bị từ chối ở cửa, hạn và số lượt link mời, chữ ký webhook.
+S10 ở trên đã cũ: kiosk nay có thử thách quay đầu và chấm ảnh giả (mặc định chỉ ghi điểm); màn Giám sát vẫn không chống giả mạo.

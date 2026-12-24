@@ -3,9 +3,9 @@
 Sổ chính của dự án. Mở lại dự án thì đọc file này trước.
 
 - **Cỡ:** M
-- **Giai đoạn:** v2 - 4. Xây (4 làn: i18n-vercel, kiosk, enroll, ops)
-- **Đang làm:** PRD-v2.md, AC20-AC54; chủ dự án đang ngủ, tự quyết. Sao lưu DB trước v2: docs/evidence/backup/truoc-v2.dump, tag v1-demo
-- **Nghiệm thu gần nhất:** `verify.py --fresh` đạt 2026-12-25 sau khi sửa B1-B7, Bug 3-6 (E2E 85/85, pytest 30/30). Stack chính chưa build lại
+- **Giai đoạn:** v2 đã bàn giao; THIẾU rà bảo mật v2
+- **Đang làm:** chờ chủ dự án: thử người thật, rà bảo mật, deploy
+- **Nghiệm thu gần nhất:** `verify.py --fresh` đạt 2026-12-25 (E2E 85 đạt, 1 bỏ qua)
 
 ## Backlog (lát dọc)
 | # | Lát | AC | Trạng thái | Bằng chứng |

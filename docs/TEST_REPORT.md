@@ -115,3 +115,6 @@ Chụp mọi màn và hộp thoại ở 1440px và 375px, sáng và tối: khôn
 ## Retest sau sửa (2026-12-24)
 `verify.py --fresh`: kiểm kiểu, unit, build, chạy, health, E2E 36/36 đều PASS. pytest AI service 28/28.
 Bug 1 (tham số URL) đạt nhờ E2E của QA. Bug 2 (email hoa/thường) đã sửa trong code.
+
+## Nghiệm thu cuối (2026-12-25)
+`verify.py --fresh`: kiểm kiểu, unit 44/44, build, chạy, health PASS; E2E 85 PASS, 1 bỏ qua (`passive.spec.ts`, chỉ chạy ở enforce, đã chạy riêng 1/1). pytest AI 35/35. Chưa test: người thật, deploy Vercel, rơ-le thật.

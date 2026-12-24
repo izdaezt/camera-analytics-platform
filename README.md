@@ -1,6 +1,6 @@
 # AI Camera Analytics
 
-Nền tảng phân tích camera: **nhận diện khuôn mặt** để kiểm soát ra vào, **nhận diện biển số xe** và **đếm người, cảnh báo đông**. Bản này dùng webcam của máy (hoặc ảnh tải lên) và chạy toàn bộ bằng Docker trên máy của bạn.
+Nền tảng phân tích camera: **nhận diện khuôn mặt** để kiểm soát ra vào, **nhận diện biển số xe** và **đếm người, cảnh báo đông**. Dùng webcam của máy (hoặc ảnh tải lên), giao diện tiếng Việt và tiếng Anh, chạy bằng Docker trên máy của bạn hoặc deploy lên Vercel.
 
 ## Tính năng
 
@@ -10,6 +10,10 @@ Nền tảng phân tích camera: **nhận diện khuôn mặt** để kiểm so�
 - **Đăng nhập và phân quyền:** tự tạo vai trò, cấp quyền theo từng chức năng.
 - **Quản lý model:** tải về, chọn model đang dùng, tải lên file ONNX riêng.
 - **Dashboard và sự kiện:** biểu đồ theo giờ và ngày, lọc lịch sử, xuất CSV.
+- **Cửa ra vào:** màn kiosk chỉ có camera và kết quả Mời vào / Không được vào, thử thách quay đầu chống ảnh tĩnh, quyền theo từng cửa, gửi lệnh mở tới thiết bị (webhook ký HMAC).
+- **Tự đăng ký:** link mời kèm QR, người duyệt phê duyệt, khách có thời hạn.
+- **Chấm công và cảnh báo:** tính từ lượt vào ra ở cửa.
+- **Song ngữ:** chuyển VI/EN ngay trên giao diện.
 
 ## Tech stack
 
@@ -118,6 +122,16 @@ e2e/         Test trên trình duyệt
 docs/        Tài liệu dự án
 ```
 
+## Mở cửa đầu tiên
+
+1. Vào **Cửa**, tạo cửa (hoặc dùng cửa demo), tạo link kích hoạt và mở trên máy đặt ở cửa.
+2. Người cần vào: thêm ở **Khuôn mặt**, hoặc gửi link mời ở **Đăng ký chờ duyệt** rồi duyệt.
+3. Đứng trước kiosk, nhìn thẳng rồi quay đầu theo hướng dẫn.
+
+## Deploy lên Vercel
+
+Xem [docs/DEPLOY.md](docs/DEPLOY.md). Gói Hobby của Vercel không được dùng cho mục đích thương mại.
+
 ## Chạy test
 
 Cần Node.js 24 trở lên.
@@ -136,20 +150,21 @@ Test của AI service:
 
 ```bash
 docker compose run --rm --no-deps --user root -v "$PWD/ai:/src" -w /src ai \
-  sh -c 'pip install -q -r requirements-dev.txt && AUTO_DOWNLOAD=false python -m pytest -q'
+  sh -c 'pip install -q -r requirements-dev.txt && cp -r /models /tmp/m && MODELS_DIR=/tmp/m AUTO_DOWNLOAD=false python -m pytest -q -p no:cacheprovider'
 ```
 
 ## Hạn chế
 
 - **Chống giả mạo còn hạn chế:** kiosk cửa có thử thách quay đầu và model chấm ảnh in/màn hình (mặc định chỉ ghi điểm, chưa chặn; xem `docs/DEPLOY.md`), vẫn có thể bị qua mặt. Màn Giám sát không chống giả mạo. Không dùng làm khoá cửa duy nhất.
 - Biển số chưa được đo ban đêm, xe đang chạy, chụp xéo hoặc ở xa.
-- Chưa hỗ trợ camera IP/RTSP và chưa điều khiển cửa, barie.
+- Chưa hỗ trợ camera IP/RTSP. Mở cửa mới ở mức gửi webhook, chưa thử với rơ-le thật.
+- Bản v2 chưa được rà bảo mật độc lập, chưa dùng cho cửa thật.
 - Model tìm biển số mặc định được huấn luyện bằng mã GPL-3.0, cần xác nhận pháp lý trước khi dùng thương mại. Có thể đổi sang LPD-YuNet (Apache-2.0) ở trang Model, độ chính xác thấp hơn.
 - Khuôn mặt là dữ liệu cá nhân nhạy cảm: cần thông báo tại nơi đặt camera và có chính sách riêng tư trước khi dùng thật.
 
 ## Tài liệu
 
-- [Yêu cầu và tiêu chí nghiệm thu](docs/PRD.md)
+- [Yêu cầu và tiêu chí nghiệm thu](docs/PRD.md), [bản v2](docs/PRD-v2.md)
 - [Kiến trúc](docs/ARCHITECTURE.md)
 - [Bàn giao và hướng dẫn sử dụng](docs/HANDOVER.md)
 - [Deploy và vận hành](docs/DEPLOY.md)

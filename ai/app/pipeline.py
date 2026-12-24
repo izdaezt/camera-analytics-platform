@@ -20,6 +20,8 @@ def faces(img: np.ndarray, detector, embedder, model_id: str) -> list[dict]:
         {
             "box": norm_box(f[0], f[1], f[0] + f[2], f[1] + f[3], w, h),
             "score": round(float(f[14]), 4),
+            # 5 điểm mốc (mắt, mắt, mũi, hai khoé miệng), chuẩn hoá 0..1: dùng kiểm tra quay đầu.
+            "landmarks": [[round(float(f[i]) / w, 5), round(float(f[i + 1]) / h, 5)] for i in range(4, 14, 2)],
             "embedding": embedder.embed(img, f),
             "modelId": model_id,
         }

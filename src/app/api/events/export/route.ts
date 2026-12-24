@@ -8,7 +8,7 @@ import { localDate, localParts } from "@/lib/time";
 export const dynamic = "force-dynamic";
 
 const MAX_ROWS = 10_000;
-const TYPES = { FACE: "Khuôn mặt", PLATE: "Biển số", CROWD: "Đông người", LINE: "Qua vạch" };
+const TYPES = { FACE: "Khuôn mặt", PLATE: "Biển số", CROWD: "Đông người", LINE: "Qua vạch", DOOR: "Vào cửa" };
 const DECISIONS = { GRANTED: "Cho phép", DENIED: "Từ chối", UNKNOWN: "Không xác định", ALERT: "Cảnh báo", INFO: "Thông tin" };
 
 export async function GET(request: Request) {

@@ -13,6 +13,7 @@ export const TYPE_LABEL: Record<EventType, string> = {
   PLATE: "Biển số",
   CROWD: "Đông người",
   LINE: "Qua vạch",
+  DOOR: "Vào cửa",
 };
 
 const TZ = process.env.APP_TIMEZONE || "Asia/Ho_Chi_Minh";

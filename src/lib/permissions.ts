@@ -11,6 +11,9 @@ export const PERMISSIONS = {
   "cameras.manage": "Quản lý camera",
   "models.manage": "Quản lý model AI",
   "users.manage": "Quản lý người dùng và vai trò",
+  "doors.manage": "Quản lý cửa, kiosk và thiết bị mở cửa",
+  "enroll.approve": "Mời và duyệt đăng ký vào cửa",
+  "attendance.view": "Xem chấm công",
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -21,7 +24,7 @@ export const DEFAULT_ROLES: { name: string; system: boolean; permissions: Permis
   {
     name: "Vận hành",
     system: false,
-    permissions: ["dashboard.view", "live.face", "live.plate", "live.crowd", "faces.view", "faces.manage", "plates.view", "plates.manage", "events.view"],
+    permissions: ["dashboard.view", "live.face", "live.plate", "live.crowd", "faces.view", "faces.manage", "plates.view", "plates.manage", "events.view", "enroll.approve", "attendance.view"],
   },
-  { name: "Xem báo cáo", system: false, permissions: ["dashboard.view", "events.view"] },
+  { name: "Xem báo cáo", system: false, permissions: ["dashboard.view", "events.view", "attendance.view"] },
 ];

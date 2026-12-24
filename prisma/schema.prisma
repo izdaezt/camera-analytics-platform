@@ -26,6 +26,9 @@ model User {
   createdAt    DateTime   @default(now())
   sessions     Session[]
   auditLogs    AuditLog[]
+  invites      InviteLink[]
+  reviews      EnrollmentRequest[]
+  alertAcks    Alert[]
 }
 
 model Session {
@@ -61,7 +64,12 @@ model Person {
   accessEnd   String?
   consentAt   DateTime
   createdAt   DateTime     @default(now())
+  kind        PersonKind   @default(EMPLOYEE)
+  contact     String       @default("")
+  host        String       @default("") // người cần gặp (khách)
   faces       FaceSample[]
+  grants      DoorGrant[]
+  requests    EnrollmentRequest[]
   vehicles    Vehicle[]
   events      Event[]
 }
@@ -102,6 +110,7 @@ enum EventType {
   PLATE
   CROWD
   LINE
+  DOOR
 }
 
 enum Decision {
@@ -128,6 +137,13 @@ model Event {
   inCount   Int       @default(0)
   outCount  Int       @default(0)
   snapshot  Bytes?
+  doorId     String?
+  door       Door?          @relation(fields: [doorId], references: [id], onDelete: SetNull)
+  source     EventSource    @default(LIVE)
+  reasonCode String? // mã lý do, dịch lúc hiển thị
+  liveness   Liveness?
+  deliveries DoorDelivery[]
+  alerts     Alert[]
   createdAt DateTime  @default(now())
 
   @@index([createdAt])
@@ -135,6 +151,7 @@ model Event {
   @@index([cameraId, createdAt])
   @@index([personId])
   @@index([vehicleId])
+  @@index([doorId, createdAt])
 }
 
 model CrowdSample {
@@ -157,4 +174,181 @@ model AuditLog {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
+enum PersonKind {
+  EMPLOYEE
+  VISITOR
+}
+
+enum EventSource {
+  LIVE
+  UPLOAD
+  KIOSK
+}
+
+enum Liveness {
+  PASS
+  FAIL
+  SKIPPED
+}
+
+enum DoorDirection {
+  IN
+  OUT
+  BOTH
+}
+
+enum DoorAccessMode {
+  ALL // mọi người đã đăng ký
+  LIST // chỉ người được cấp
+}
+
+model Door {
+  id               String              @id @default(cuid())
+  name             String              @unique
+  location         String              @default("")
+  direction        DoorDirection       @default(BOTH)
+  active           Boolean             @default(true)
+  accessMode       DoorAccessMode      @default(ALL)
+  livenessRequired Boolean             @default(true)
+  unlockSeconds    Int                 @default(5)
+  showName         Boolean             @default(true)
+  activationHash   String?             @unique
+  activationExpires DateTime?
+  deviceTokenHash  String?             @unique
+  webhookUrl       String?
+  webhookSecret    String?
+  createdAt        DateTime            @default(now())
+  grants           DoorGrant[]
+  events           Event[]
+  challenges       LivenessChallenge[]
+  deliveries       DoorDelivery[]
+  alerts           Alert[]
+}
+
+model DoorGrant {
+  doorId    String
+  personId  String
+  door      Door     @relation(fields: [doorId], references: [id], onDelete: Cascade)
+  person    Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([doorId, personId])
+  @@index([personId])
+}
+
+model LivenessChallenge {
+  id        String    @id @default(cuid())
+  doorId    String
+  door      Door      @relation(fields: [doorId], references: [id], onDelete: Cascade)
+  action    String // LEFT | RIGHT
+  state     Json? // dữ liệu khung đầu để phát hiện đổi người
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([expiresAt])
+}
+
+enum InviteType {
+  STAFF
+  VISITOR
+}
+
+model InviteLink {
+  id          String              @id @default(cuid())
+  tokenHash   String              @unique
+  type        InviteType          @default(STAFF)
+  note        String              @default("")
+  expiresAt   DateTime
+  maxUses     Int                 @default(1)
+  usedCount   Int                 @default(0)
+  revokedAt   DateTime?
+  createdById String?
+  createdBy   User?               @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime            @default(now())
+  requests    EnrollmentRequest[]
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model EnrollmentRequest {
+  id           String             @id @default(cuid())
+  inviteId     String
+  invite       InviteLink         @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+  name         String
+  contact      String             @default("")
+  department   String             @default("")
+  host         String             @default("")
+  validFrom    DateTime?
+  validUntil   DateTime?
+  status       RequestStatus      @default(PENDING)
+  consentAt    DateTime
+  reviewedById String?
+  reviewedBy   User?              @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt   DateTime?
+  personId     String?
+  person       Person?            @relation(fields: [personId], references: [id], onDelete: SetNull)
+  createdAt    DateTime           @default(now())
+  samples      EnrollmentSample[]
+
+  @@index([status, createdAt])
+}
+
+// Tách khỏi FaceSample: yêu cầu chưa duyệt không bao giờ được so khớp ở cửa.
+model EnrollmentSample {
+  id        String                @id @default(cuid())
+  requestId String
+  request   EnrollmentRequest     @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  modelId   String
+  embedding Unsupported("vector")
+  photo     Bytes
+
+  @@index([requestId])
+}
+
+enum DeliveryStatus {
+  SENT
+  FAILED
+}
+
+model DoorDelivery {
+  id         String         @id @default(cuid())
+  doorId     String
+  door       Door           @relation(fields: [doorId], references: [id], onDelete: Cascade)
+  eventId    String?
+  event      Event?         @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  status     DeliveryStatus
+  httpStatus Int?
+  durationMs Int
+  createdAt  DateTime       @default(now())
+
+  @@index([doorId, createdAt])
+}
+
+model Alert {
+  id        String    @id @default(cuid())
+  type      String // DENIED_REPEAT | LIVENESS_FAILED | BLOCKED_PERSON | WEBHOOK_FAILED
+  doorId    String?
+  door      Door?     @relation(fields: [doorId], references: [id], onDelete: Cascade)
+  eventId   String?
+  event     Event?    @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  ackById   String?
+  ackBy     User?     @relation(fields: [ackById], references: [id], onDelete: SetNull)
+  ackAt     DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([ackAt, createdAt])
+}
+
+// Giới hạn tần suất lưu trong DB: đúng cả khi nhiều tiến trình hoặc serverless.
+model RateLimit {
+  key         String   @id
+  count       Int
+  windowStart DateTime
 }

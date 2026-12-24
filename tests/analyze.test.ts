@@ -6,7 +6,7 @@ import { analyzeFrame, type AnalyzeDeps } from "../src/lib/analyze";
 import { facesFromPhotos } from "../src/lib/enroll";
 import { MAX_SNAPSHOT_BYTES, readImage, thumbnail } from "../src/lib/images";
 
-const face = { box: [0.1, 0.1, 0.2, 0.2] as [number, number, number, number], score: 0.9, embedding: [1, 0], modelId: "m" };
+const face = { box: [0.1, 0.1, 0.2, 0.2] as [number, number, number, number], score: 0.9, embedding: [1, 0], modelId: "m", landmarks: [] as [number, number][] };
 const ai: AiAnalyze = {
   width: 640,
   height: 480,

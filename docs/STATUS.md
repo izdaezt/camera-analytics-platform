@@ -3,8 +3,8 @@
 Sổ chính của dự án. Mở lại dự án thì đọc file này trước.
 
 - **Cỡ:** M
-- **Giai đoạn:** 8. Đã bàn giao
-- **Đang làm:** chờ chủ dự án thử webcam thật
+- **Giai đoạn:** v2 - 4. Xây (4 làn: i18n-vercel, kiosk, enroll, ops)
+- **Đang làm:** PRD-v2.md, AC20-AC54; chủ dự án đang ngủ, tự quyết. Sao lưu DB trước v2: docs/evidence/backup/truoc-v2.dump, tag v1-demo
 - **Nghiệm thu gần nhất:** `verify.py --fresh` đạt 2026-12-24 (E2E 36/36)
 
 ## Backlog (lát dọc)
@@ -23,6 +23,10 @@ Sổ chính của dự án. Mở lại dự án thì đọc file này trước.
 | 2026-12-24 | Arch | Trình duyệt lấy khung hình gửi server | Docker trên Mac không thấy webcam |
 | 2026-12-24 | Arch | Dùng model giấy phép mở (không InsightFace/Ultralytics) | Để sau này dùng thương mại được |
 | 2026-12-24 | Arch | Giữ Prisma 7.10 dù đã có 8.0 | Khung đã nghiệm thu trên 7; nâng cấp là việc riêng |
+
+| 2026-12-24 | CEO | v2: cửa thông minh (kiosk, tự đăng ký, chấm công, khách, cảnh báo, webhook) | PRD-v2 |
+| 2026-12-24 | Arch | Deploy Vercel Services (web + ai) + Neon; không push, không deploy khi chủ dự án vắng | Cần tài khoản của chủ dự án |
+| 2026-12-24 | Arch | i18n tự viết (từ điển có kiểu), không thêm thư viện | Thiếu khoá thì typecheck lỗi |
 
 ## Bug
 | # | Mô tả, cách tái hiện | Mức | Vòng sửa | Trạng thái |

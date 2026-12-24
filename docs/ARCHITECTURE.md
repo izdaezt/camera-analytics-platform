@@ -59,3 +59,26 @@ Theo `contracts.ts`: truy vấn đọc ở `src/lib/queries.ts`, action ở `src
 
 ## Quyết định kiến trúc
 - Một tổ chức; khi lên hệ thống lớn: nhân bản `ai`, thêm worker RTSP gọi cùng `/analyze`, tracker chuyển ra Redis hoặc định tuyến dính theo `stream_id`, giới hạn đăng nhập chuyển ra DB.
+
+## v2 (xem PRD-v2.md)
+
+### Phần dùng chung đã có, các module chỉ gọi
+| File | Dùng để |
+|---|---|
+| `src/i18n/{core,server,client}` + `src/i18n/messages/<module>.ts` | song ngữ: `defineMessages`, `getT`, `useT`, `useLocale`, `LanguageSwitch` |
+| `src/lib/rate.ts` | `hit(key,max,windowMs)`, `clearHits` (lưu DB) |
+| `src/lib/door-types.ts`, `door-access.ts` | mã lý do, `canEnterDoor(personId, doorId)` |
+| `src/lib/door-hooks.ts` | `onDoorEvent(eventId)` — M4 hiện thực |
+| `src/lib/enrollment-retention.ts` | `purgeEnrollments` — M3 hiện thực |
+| `ai` `/analyze` | mỗi mặt có thêm `landmarks` 5 điểm (mắt, mắt, mũi, miệng, miệng) 0..1 |
+
+### Sự kiện ở cửa
+`Event{type: DOOR, source: KIOSK, doorId, decision: GRANTED|DENIED|UNKNOWN, reasonCode, liveness, personId?, label, snapshot}`.
+Kiosk tạo event rồi `await onDoorEvent(id)`. Chấm công chỉ tính `type=DOOR, source=KIOSK, decision=GRANTED`; chiều lấy từ `door.direction`.
+
+### Trang
+M2: `/doors` (quản lý, kích hoạt), `/kiosk`. M3: `/enrollments`, `/join/[token]`, `/doors/[id]/access`. M4: `/attendance`, `/alerts`, `/doors/[id]/webhook`.
+Trang cửa (M2) chỉ link tới `/doors/[id]/access` và `/doors/[id]/webhook`, không import component của module khác.
+
+### Triển khai Vercel
+Một repo, `vercel.json` kiểu Services: `web` (Next.js, gốc repo) và `ai` (FastAPI, `ai/`, không mở ra ngoài, gọi qua binding đặt vào `AI_URL`). Postgres: Neon (pgvector).

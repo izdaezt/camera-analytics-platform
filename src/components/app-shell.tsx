@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Boxes, Car, Cctv, History, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, ScanEye, ScanFace, ShieldCheck, Users, Video,
+  Bell, Boxes, Car, Cctv, ClipboardCheck, Clock, DoorOpen, History, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, ScanEye, ScanFace, ShieldCheck, Users, Video,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -20,6 +20,10 @@ const NAV: { href: string; label: string; icon: typeof Video; any: Permission[] 
   { href: "/people", label: "Khuôn mặt", icon: ScanFace, any: ["faces.view"] },
   { href: "/vehicles", label: "Biển số", icon: Car, any: ["plates.view"] },
   { href: "/events", label: "Sự kiện", icon: History, any: ["events.view"] },
+  { href: "/doors", label: "Cửa", icon: DoorOpen, any: ["doors.manage"] },
+  { href: "/enrollments", label: "Đăng ký chờ duyệt", icon: ClipboardCheck, any: ["enroll.approve"] },
+  { href: "/attendance", label: "Chấm công", icon: Clock, any: ["attendance.view"] },
+  { href: "/alerts", label: "Cảnh báo", icon: Bell, any: ["events.view"] },
   { href: "/cameras", label: "Camera", icon: Cctv, any: ["cameras.manage"] },
   { href: "/models", label: "Model", icon: Boxes, any: ["models.manage"] },
   { href: "/users", label: "Người dùng", icon: Users, any: ["users.manage"] },

@@ -5,7 +5,7 @@ import { UserError } from "./errors";
 export type AiAnalyze = {
   width: number;
   height: number;
-  faces: { box: Box; score: number; embedding: number[]; modelId: string }[];
+  faces: { box: Box; score: number; embedding: number[]; modelId: string; landmarks: [number, number][] }[];
   plates: { box: Box; text: string; score: number; ocrScore: number }[];
   persons: null | { count: number; boxes: { box: Box; score: number; trackId: number }[]; in: number; out: number };
   unavailable: Feature[];

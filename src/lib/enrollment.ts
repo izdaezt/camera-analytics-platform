@@ -1,0 +1,165 @@
+// Link mời, gửi đăng ký, duyệt, từ chối, quyền cửa. Không tự kiểm quyền người dùng: action/trang kiểm trước.
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { aiAnalyze } from "./ai";
+import { db } from "./db";
+import { approveSchema, inviteSchema, inviteState, JOIN_LIMIT, joinSchema, MAX_JOIN_PHOTOS } from "./enrollment-rules";
+import { UserError } from "./errors";
+import { matchThreshold, type NewFace, toVector } from "./face-match";
+import { idSchema, parse } from "./forms";
+import { readImage } from "./images";
+import { hit } from "./rate";
+
+const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
+
+export async function createInvite(input: unknown, createdById: string, now = new Date()) {
+  const { hours, ...data } = parse(inviteSchema, input);
+  const token = randomBytes(32).toString("base64url");
+  const invite = await db.inviteLink.create({
+    data: { ...data, createdById, tokenHash: hashToken(token), expiresAt: new Date(now.getTime() + hours * 3_600_000) },
+  });
+  return { id: invite.id, token };
+}
+
+export async function revokeInvite(id: unknown) {
+  await db.inviteLink.updateMany({ where: { id: parse(idSchema, id), revokedAt: null }, data: { revokedAt: new Date() } });
+}
+
+export async function findInvite(token: string) {
+  if (!/^[\w-]{20,100}$/.test(token)) return null;
+  return db.inviteLink.findUnique({ where: { tokenHash: hashToken(token) } });
+}
+
+/** Mỗi ảnh đúng một mặt. Lỗi là khoá dịch, không nói gì về người đã đăng ký. */
+async function joinFaces(files: File[], infer: typeof aiAnalyze): Promise<NewFace[]> {
+  if (!files.length) throw new UserError("errNoPhoto");
+  if (files.length > MAX_JOIN_PHOTOS) throw new UserError("errTooManyPhotos");
+  const faces: NewFace[] = [];
+  for (const file of files) {
+    const photo = await readImage(file, 960).catch(() => {
+      throw new UserError("errBadImage", 415);
+    });
+    const result = await infer({ image: photo, features: ["face"], streamId: "enroll" }).catch((error) => {
+      console.error("đăng ký:", error);
+      throw new UserError("errAi", 503);
+    });
+    if (result.unavailable.includes("face")) throw new UserError("errAi", 503);
+    if (result.faces.length === 0) throw new UserError("errNoFace");
+    if (result.faces.length > 1) throw new UserError("errManyFaces");
+    const [{ embedding, modelId }] = result.faces;
+    faces.push({ embedding, modelId, photo });
+  }
+  return faces;
+}
+
+export async function submitRequest(token: string, input: unknown, files: File[], infer = aiAnalyze) {
+  const invite = await findInvite(token);
+  if (!invite || inviteState(invite) !== "ok") throw new UserError("errLink", 410);
+  // Đếm trước khi gọi AI: gửi dồn không làm tốn máy nhận diện.
+  if (!(await hit(`invite:${invite.id}`, JOIN_LIMIT, 3_600_000))) throw new UserError("errRate", 429);
+  const data = parse(joinSchema(invite.type), input);
+  const faces = await joinFaces(files, infer);
+
+  await db.$transaction(async (tx) => {
+    const now = new Date();
+    // Cập nhật có điều kiện: hai người gửi cùng lúc không vượt được số lượt.
+    const claimed = await tx.inviteLink.updateMany({
+      where: { id: invite.id, revokedAt: null, expiresAt: { gt: now }, usedCount: { lt: db.inviteLink.fields.maxUses } },
+      data: { usedCount: { increment: 1 } },
+    });
+    if (!claimed.count) throw new UserError("errLink", 410);
+    const request = await tx.enrollmentRequest.create({ data: { ...data, inviteId: invite.id, consentAt: now } });
+    for (const face of faces) {
+      await tx.$executeRaw`
+        INSERT INTO "EnrollmentSample" (id, "requestId", "modelId", embedding, photo)
+        VALUES (${randomUUID()}, ${request.id}, ${face.modelId}, ${toVector(face.embedding)}::vector, ${new Uint8Array(face.photo)})`;
+    }
+  });
+}
+
+/** Người đã đăng ký giống nhất với từng yêu cầu chờ duyệt, chỉ trả khi vượt ngưỡng. */
+export async function similarPeople(requestIds: string[]) {
+  if (!requestIds.length) return new Map<string, { name: string; code: string; similarity: number }>();
+  const rows = await db.$queryRaw<{ requestId: string; name: string; code: string; similarity: number }[]>`
+    SELECT s."requestId", p.name, p.code, m.similarity
+    FROM "EnrollmentSample" s
+    CROSS JOIN LATERAL (
+      SELECT f."personId", 1 - (f.embedding <=> s.embedding) AS similarity
+      FROM "FaceSample" f
+      WHERE f."modelId" = s."modelId" AND vector_dims(f.embedding) = vector_dims(s.embedding)
+      ORDER BY f.embedding <=> s.embedding
+      LIMIT 1
+    ) m
+    JOIN "Person" p ON p.id = m."personId"
+    WHERE s."requestId" = ANY(${requestIds}) AND m.similarity >= ${matchThreshold()}::float8
+    ORDER BY m.similarity`;
+  return new Map(rows.map((row) => [row.requestId, row])); // dòng sau (giống hơn) ghi đè
+}
+
+export async function approveRequest(requestId: unknown, input: Record<string, unknown>, reviewerId: string) {
+  const id = parse(idSchema, requestId);
+  const found = await db.enrollmentRequest.findUnique({ where: { id }, select: { invite: { select: { type: true } } } });
+  if (!found) throw new UserError("errHandled", 409);
+  const type = found.invite.type;
+  const { doorIds, ...data } = parse(approveSchema(type), input);
+
+  return db.$transaction(async (tx) => {
+    // Giành quyền xử lý: người duyệt thứ hai chờ khoá dòng rồi thấy không còn PENDING.
+    const claimed = await tx.enrollmentRequest.updateMany({
+      where: { id, status: "PENDING" },
+      data: { status: "APPROVED", reviewedById: reviewerId, reviewedAt: new Date() },
+    });
+    if (!claimed.count) throw new UserError("errHandled", 409);
+    const request = await tx.enrollmentRequest.findUniqueOrThrow({ where: { id } });
+    const doors = await tx.door.findMany({ where: { id: { in: doorIds } }, select: { id: true } });
+    if (doors.length !== new Set(doorIds).size) throw new UserError("errDoorGone");
+    const person = await tx.person.create({
+      data: {
+        ...data,
+        kind: type === "VISITOR" ? "VISITOR" : "EMPLOYEE",
+        contact: request.contact,
+        consentAt: request.consentAt,
+        grants: { create: doors.map((door) => ({ doorId: door.id })) },
+      },
+    });
+    const copied = await tx.$executeRaw`
+      INSERT INTO "FaceSample" (id, "personId", "modelId", embedding, photo)
+      SELECT gen_random_uuid()::text, ${person.id}, "modelId", embedding, photo
+      FROM "EnrollmentSample" WHERE "requestId" = ${id}`;
+    if (!copied) throw new UserError("errNoPhoto");
+    await tx.enrollmentSample.deleteMany({ where: { requestId: id } });
+    await tx.enrollmentRequest.update({ where: { id }, data: { personId: person.id } });
+    return person;
+  });
+}
+
+export async function rejectRequest(requestId: unknown, reviewerId: string) {
+  const id = parse(idSchema, requestId);
+  await db.$transaction(async (tx) => {
+    const claimed = await tx.enrollmentRequest.updateMany({
+      where: { id, status: "PENDING" },
+      data: { status: "REJECTED", reviewedById: reviewerId, reviewedAt: new Date(), contact: "", host: "" },
+    });
+    if (!claimed.count) throw new UserError("errHandled", 409);
+    await tx.enrollmentSample.deleteMany({ where: { requestId: id } });
+  });
+}
+
+/** Cấp quyền cho một người hoặc mọi người hiện có của một phòng ban. Trả số người được thêm. */
+export async function grantDoor(doorId: unknown, target: { personId?: unknown; department?: unknown }) {
+  const door = await db.door.findUnique({ where: { id: parse(idSchema, doorId) }, select: { id: true } });
+  if (!door) throw new UserError("errDoorGone", 404);
+  const where = target.department !== undefined
+    ? { department: parse(idSchema.max(100), target.department) }
+    : { id: parse(idSchema, target.personId) };
+  const people = await db.person.findMany({ where, select: { id: true } });
+  if (!people.length) throw new UserError("errNobody", 404);
+  const { count } = await db.doorGrant.createMany({ data: people.map((p) => ({ doorId: door.id, personId: p.id })), skipDuplicates: true });
+  return count;
+}
+
+export async function revokeDoor(doorId: unknown, target: { personId?: unknown; department?: unknown }) {
+  const person = target.department !== undefined
+    ? { person: { department: parse(idSchema.max(100), target.department) } }
+    : { personId: parse(idSchema, target.personId) };
+  await db.doorGrant.deleteMany({ where: { doorId: parse(idSchema, doorId), ...person } });
+}

@@ -35,5 +35,6 @@ Sổ chính của dự án. Mở lại dự án thì đọc file này trước.
 | 2 | Email phân biệt hoa/thường: tạo `QA-Hoa@Example.com` thì đăng nhập `qa-hoa@example.com` bị báo sai; tạo thêm được tài khoản thứ hai chỉ khác hoa/thường. Mong đợi: chuẩn hoá chữ thường khi lưu và đăng nhập | Nhẹ | 0 | Đã sửa |
 
 ## Chờ chủ dự án
+- **Rà bảo mật độc lập cho v2 CHƯA làm:** agent Security bị bộ lọc an toàn của model chặn (req_011CiLtSjc4Jj8WiaMQszTXr). Không lách và không tự làm thay. Cần người rà hoặc công cụ khác trước khi dùng cho cửa thật hay đưa lên internet.
 - Thử webcam thật.
 - Quyết định model biển số (S9) nếu định bán sản phẩm.

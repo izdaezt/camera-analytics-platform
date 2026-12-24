@@ -14,7 +14,7 @@ const DUMMY_HASH = bcrypt.hashSync("khong-co-user-nay", 12);
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 
 export async function checkPassword(email: string, password: string) {
-  const user = await db.user.findUnique({ where: { email } });
+  const user = await db.user.findUnique({ where: { email: email.toLowerCase() } });
   const ok = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
   return ok && user?.active ? user : null;
 }

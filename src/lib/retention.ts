@@ -16,7 +16,7 @@ export async function purgeOld(now = new Date()) {
 let lastRun = 0;
 
 export function maybePurge() {
-  if (Date.now() - lastRun < 3_600_000) return;
+  if (Date.now() - lastRun < 3_500_000) return;
   lastRun = Date.now();
   void purgeOld().catch((error) => console.error("xoá sự kiện cũ:", error));
 }

@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { errorMessage } from "@/lib/errors";
 import { allowedFeatures } from "@/lib/features";
 import { MAX_IMAGE_BYTES, readImage } from "@/lib/images";
-import { jsonError, sameOrigin } from "@/lib/request";
+import { jsonError, limitedFormData, sameOrigin } from "@/lib/request";
 import { maybePurge } from "@/lib/retention";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
   if (!user.permissions.some((p) => p.startsWith("live."))) return jsonError("Không đủ quyền", 403);
   if (Number(request.headers.get("content-length")) > MAX_IMAGE_BYTES + 64 * 1024) return jsonError("Ảnh tối đa 8 MB", 413);
 
-  const form = await request.formData().catch(() => null);
+  const form = await limitedFormData(request, MAX_IMAGE_BYTES + 64 * 1024);
   if (!form) return jsonError("Dữ liệu gửi lên không hợp lệ", 400);
   const features = allowedFeatures(String(form.get("features") ?? ""), user.permissions);
   if (!features.length) return jsonError("Không đủ quyền cho chức năng đã chọn", 403);

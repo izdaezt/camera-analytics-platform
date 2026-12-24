@@ -34,8 +34,8 @@ export async function saveUser(_prev: ActionResult | null, form: FormData): Prom
         { roleId: role.id, permissions: role.permissions, active: data.active },
       );
       if (!id) return tx.user.create({ data: { ...data, passwordHash: passwordHash! } });
-      // Khoá hoặc đổi mật khẩu người khác thì đẩy họ ra ngay.
-      if (!data.active || (passwordHash && id !== actor.id)) await tx.session.deleteMany({ where: { userId: id } });
+      // Khoá hoặc đổi mật khẩu thì huỷ mọi phiên (kể cả của chính mình).
+      if (!data.active || passwordHash) await tx.session.deleteMany({ where: { userId: id } });
       return tx.user.update({ where: { id }, data: { ...data, ...(passwordHash && { passwordHash }) } });
     });
     await audit(me.id, id ? "user.update" : "user.create", saved.email);

@@ -12,7 +12,9 @@ import { addDays, appTimezone, endOfDay, isDateString, localDate, localTime, sta
 
 export const PAGE_SIZE = 20;
 
-const pageNumber = (page?: number) => (Number.isFinite(page) && page! >= 1 ? Math.floor(page!) : 1);
+const pageNumber = (page?: number) => (Number.isFinite(page) && page! >= 1 ? Math.min(Math.floor(page!), 100_000) : 1);
+// Tham số URL có thể là mảng hoặc chứa ký tự NUL (PostgreSQL không nhận).
+const text = (value: unknown) => (typeof value === "string" ? value.replaceAll("\0", "").trim().slice(0, 100) : "");
 const paging = (page?: number) => ({ skip: (pageNumber(page) - 1) * PAGE_SIZE, take: PAGE_SIZE });
 const contains = (value: string) => ({ contains: value, mode: "insensitive" as const });
 
@@ -35,7 +37,7 @@ function personRow({ faces, ...person }: Prisma.PersonGetPayload<{ select: typeo
 }
 
 export async function listPeople(opts: { q?: string; page?: number }): Promise<Page<PersonRow>> {
-  const q = opts.q?.trim();
+  const q = text(opts.q);
   const where: Prisma.PersonWhereInput = q ? { OR: [{ name: contains(q) }, { code: contains(q) }, { department: contains(q) }] } : {};
   const [people, total, model] = await Promise.all([
     db.person.findMany({ where, select: personSelect, orderBy: [{ name: "asc" }, { id: "asc" }], ...paging(opts.page) }),
@@ -51,8 +53,8 @@ export async function getPerson(id: string): Promise<PersonDetail | null> {
 }
 
 export async function listVehicles(opts: { q?: string; page?: number }): Promise<Page<VehicleRow>> {
-  const q = opts.q?.trim();
-  const plate = q?.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const q = text(opts.q);
+  const plate = q.toUpperCase().replace(/[^A-Z0-9]/g, "");
   const where: Prisma.VehicleWhereInput = q
     ? { OR: [{ ownerName: contains(q) }, ...(plate ? [{ plate: contains(plate) }] : [])] }
     : {};
@@ -70,7 +72,7 @@ export function eventWhere(filter: EventFilter): Prisma.EventWhereInput {
   return {
     type: filter.type && Object.hasOwn(EventType, filter.type) ? filter.type : undefined,
     decision: filter.decision && Object.hasOwn(Decision, filter.decision) ? filter.decision : undefined,
-    cameraId: filter.cameraId || undefined,
+    cameraId: text(filter.cameraId) || undefined,
     createdAt: from || to ? { gte: from, lte: to } : undefined,
   };
 }

@@ -4,7 +4,7 @@ import { audit } from "@/lib/audit";
 import { apiUser } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { checkModelUpload, MAX_MODEL_BYTES } from "@/lib/model-upload";
-import { jsonError, sameOrigin } from "@/lib/request";
+import { jsonError, limitedFormData, sameOrigin } from "@/lib/request";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   const user = await apiUser("models.manage");
   if (user instanceof Response) return user;
   if (Number(request.headers.get("content-length")) > MAX_MODEL_BYTES + 64 * 1024) return fail("File tối đa 500 MB", 413);
-  const form = await request.formData().catch(() => null);
+  const form = await limitedFormData(request, MAX_MODEL_BYTES + 64 * 1024);
   if (!form) return fail("Dữ liệu gửi lên không hợp lệ", 400);
   try {
     const { file, task, name } = await checkModelUpload(form);

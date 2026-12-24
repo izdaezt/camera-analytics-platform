@@ -22,7 +22,7 @@ export async function savePerson(_prev: ActionResult | null, form: FormData): Pr
     const { id, consent, ...data } = parse(personSchema, Object.fromEntries(form));
     if (id) {
       await db.person.update({ where: { id }, data });
-      await audit(user.id, "person.update", `${data.code} ${data.name}`);
+      await audit(user.id, "person.update", data.code);
       refresh();
       return id;
     }
@@ -33,7 +33,7 @@ export async function savePerson(_prev: ActionResult | null, form: FormData): Pr
       for (const face of faces) await insertFace(tx, person.id, face);
       return person;
     });
-    await audit(user.id, "person.create", `${data.code} ${data.name}`);
+    await audit(user.id, "person.create", data.code);
     refresh();
     return created.id;
   }, "Mã này đã được đăng ký");
@@ -72,7 +72,7 @@ export async function deletePerson(id: string): Promise<ActionResult> {
     const personId = parse(idSchema, id);
     // Ảnh mẫu và vector xoá theo (cascade); ảnh chụp trong sự kiện của người này cũng xoá, chỉ giữ nhật ký.
     const [, person] = await db.$transaction([
-      db.event.updateMany({ where: { personId }, data: { snapshot: null } }),
+      db.event.updateMany({ where: { personId }, data: { snapshot: null, label: "Người đã xoá" } }),
       db.person.delete({ where: { id: personId } }),
     ]);
     await audit(user.id, "person.delete", person.code);

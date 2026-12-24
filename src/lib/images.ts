@@ -27,7 +27,8 @@ export async function readImage(file: unknown, maxSide = 1280): Promise<Buffer> 
   try {
     const meta = await open(input).metadata();
     // Khung webcam đã đúng chuẩn thì khỏi nén lại.
-    if (kind === "jpeg" && (meta.orientation ?? 1) === 1 && Math.max(meta.width, meta.height) <= maxSide) return input;
+    const clean = !meta.exif && !meta.xmp && !meta.iptc; // không giữ vị trí GPS, thiết bị chụp
+    if (kind === "jpeg" && clean && (meta.orientation ?? 1) === 1 && Math.max(meta.width, meta.height) <= maxSide) return input;
     return await open(input)
       .rotate()
       .resize({ width: maxSide, height: maxSide, fit: "inside", withoutEnlargement: true })

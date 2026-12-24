@@ -60,7 +60,7 @@ export const cameraSchema = z.object({
 export const userSchema = z
   .object({
     id: optionalId,
-    email: z.string().trim().max(200).pipe(z.email("Email không hợp lệ")),
+    email: z.string().trim().toLowerCase().max(200).pipe(z.email("Email không hợp lệ")),
     name: text("tên"),
     roleId: text("vai trò", 64),
     active: checkbox,

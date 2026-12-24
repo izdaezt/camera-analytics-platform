@@ -39,7 +39,7 @@ function PersonFields({ person, close }: { person?: PersonValues; close: () => v
       {!person && (
         <>
           <PhotoPicker files={files} onChange={setFiles} />
-          <CheckField id="consent" name="consent" label="Người được đăng ký đồng ý cho lưu và xử lý dữ liệu khuôn mặt" />
+          <CheckField id="consent" name="consent" label="Người được đăng ký đã được thông báo mục đích (kiểm soát ra vào) và đồng ý cho lưu ảnh, đặc trưng khuôn mặt cho đến khi bị xoá; họ có quyền yêu cầu xoá bất cứ lúc nào" />
         </>
       )}
     </ActionForm>

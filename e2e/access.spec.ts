@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { login, loginAsAdmin, uid } from "./helpers";
+import { deleteRole, deleteUser } from "./qa-helpers";
 
 const password = "mat-khau-e2e-123";
 
@@ -47,6 +48,7 @@ test("AC01: tài khoản bị khoá thì không vào được", async ({ page, b
   await expect(other.getByText("Email hoặc mật khẩu không đúng")).toBeVisible();
   await expect(other).toHaveURL(/\/login$/);
   await other.context().close();
+  await deleteUser(page, email);
 });
 
 test("AC02: vai thiếu quyền không thấy menu, URL và API bị chặn", async ({ page, browser, baseURL }) => {
@@ -69,6 +71,7 @@ test("AC02: vai thiếu quyền không thấy menu, URL và API bị chặn", as
   const analyze = await viewer.request.post("/api/analyze", { headers: { origin: new URL(baseURL!).origin }, multipart: { features: "face" } });
   expect(analyze.status()).toBe(403);
   await viewer.context().close();
+  await deleteUser(page, email);
 });
 
 test("AC03: vai trò mới có hiệu lực ngay, đổi quyền cũng vậy", async ({ page, browser }) => {
@@ -97,4 +100,6 @@ test("AC03: vai trò mới có hiệu lực ngay, đổi quyền cũng vậy", a
   await other.reload();
   await expect(other).toHaveURL(/\/forbidden$/);
   await other.context().close();
+  await deleteUser(page, email);
+  await deleteRole(page, role);
 });

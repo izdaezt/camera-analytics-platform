@@ -16,22 +16,24 @@ def _fail(message: str):
     sys.exit(2)
 
 
-def _reject_external_data(graph) -> None:
+def _reject_external_data(initializers, sparse_initializers, nodes) -> None:
     """Dữ liệu ngoài cho phép model trỏ tới tệp khác trên máy chủ."""
-    tensors = list(graph.initializer)
-    for sparse in graph.sparse_initializer:
-        tensors += [sparse.values, sparse.indices]
+    tensors = list(initializers)
+    sparses = list(sparse_initializers)
     subgraphs = []
-    for node in graph.node:
+    for node in nodes:
         for attr in node.attribute:
             tensors += [attr.t, *attr.tensors]
+            sparses += [attr.sparse_tensor, *attr.sparse_tensors]
             if attr.HasField("g"):
                 subgraphs.append(attr.g)
             subgraphs += list(attr.graphs)
+    for sparse in sparses:
+        tensors += [sparse.values, sparse.indices]
     if any(t.data_location == onnx.TensorProto.EXTERNAL or t.external_data for t in tensors):
         _fail("Model dùng dữ liệu ngoài tệp, không được chấp nhận. Hãy gộp thành một tệp .onnx.")
     for sub in subgraphs:
-        _reject_external_data(sub)
+        _reject_external_data(sub.initializer, sub.sparse_initializer, sub.node)
 
 
 def check(task: str, path: str) -> None:
@@ -41,10 +43,10 @@ def check(task: str, path: str) -> None:
         _fail("Tệp không phải model ONNX hợp lệ.")
     if not model.graph.node:
         _fail("Tệp không phải model ONNX hợp lệ.")
-    _reject_external_data(model.graph)
+    g = model.graph
+    _reject_external_data(g.initializer, g.sparse_initializer, g.node)
     for function in model.functions:
-        if any(a.t.external_data for n in function.node for a in n.attribute):
-            _fail("Model dùng dữ liệu ngoài tệp, không được chấp nhận.")
+        _reject_external_data([], [], function.node)
     try:
         s = engines.session(path)
     except Exception:

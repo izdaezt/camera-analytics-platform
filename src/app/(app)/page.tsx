@@ -46,22 +46,24 @@ export default async function DashboardPage() {
         ))}
       </div>
       <DashboardCharts hourly={data.hourly} daily={data.daily} crowd={data.crowd} />
+      {/* Tên, biển số trong sự kiện cần quyền events.view */}
+      {can(user, "events.view") && (
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center justify-between gap-2">
             Sự kiện mới nhất
-            {can(user, "events.view") && <Link href="/events" className="text-sm font-normal text-primary hover:underline">Xem tất cả</Link>}
+            <Link href="/events" className="text-sm font-normal text-primary hover:underline">Xem tất cả</Link>
           </CardTitle>
         </CardHeader>
         <CardContent>
           {data.recent.length === 0 ? (
             <EmptyState icon={History} title="Chưa có sự kiện" description="Mở Giám sát để bắt đầu nhận diện." />
           ) : (
-            // Ảnh sự kiện cần quyền events.view
-            <EventTable items={can(user, "events.view") ? data.recent : data.recent.map((e) => ({ ...e, hasSnapshot: false }))} />
+            <EventTable items={data.recent} />
           )}
         </CardContent>
       </Card>
+      )}
     </>
   );
 }

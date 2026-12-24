@@ -1,5 +1,7 @@
 "use client";
 
+import { useT } from "@/i18n/client";
+import { views } from "@/i18n/messages/views";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -21,6 +23,7 @@ type Series = { key: string; label: string; color: string };
 type Row = Record<string, string | number>;
 
 function ChartCard({ title, data, x, series, area }: { title: string; data: Row[]; x: string; series: Series[]; area?: boolean }) {
+  const t = useT(views);
   const [mounted, setMounted] = useState(false); // Recharts đo kích thước ở trình duyệt
   useEffect(() => setMounted(true), []);
   const empty = !data.some((row) => series.some((s) => Number(row[s.key]) > 0));
@@ -43,7 +46,7 @@ function ChartCard({ title, data, x, series, area }: { title: string; data: Row[
       <CardHeader><CardTitle>{title}</CardTitle></CardHeader>
       <CardContent className="space-y-3">
         {series.length > 1 && (
-          <ul className="flex flex-wrap gap-4 text-xs text-muted-foreground" aria-label="Chú giải">
+          <ul className="flex flex-wrap gap-4 text-xs text-muted-foreground" aria-label={t("chart.legend")}>
             {series.map((s) => (
               <li key={s.key} className="flex items-center gap-1.5">
                 <span className="size-2.5 rounded-sm" style={{ background: s.color }} aria-hidden />
@@ -52,9 +55,9 @@ function ChartCard({ title, data, x, series, area }: { title: string; data: Row[
             ))}
           </ul>
         )}
-        <div className="h-56" role="img" aria-label={`Biểu đồ: ${title}`}>
+        <div className="h-56" role="img" aria-label={t("chart.label", { title })}>
           {empty ? (
-            <p className="flex h-full items-center justify-center text-sm text-muted-foreground">Chưa có dữ liệu</p>
+            <p className="flex h-full items-center justify-center text-sm text-muted-foreground">{t("chart.empty")}</p>
           ) : mounted ? (
             <ResponsiveContainer width="100%" height="100%">
               {area ? (
@@ -74,11 +77,11 @@ function ChartCard({ title, data, x, series, area }: { title: string; data: Row[
           ) : null}
         </div>
         <details className="text-sm">
-          <summary className="cursor-pointer text-muted-foreground">Xem dạng bảng</summary>
+          <summary className="cursor-pointer text-muted-foreground">{t("chart.table")}</summary>
           <div className="mt-2 max-h-48 overflow-auto">
             <table className="w-full text-left text-xs tabular-nums">
               <thead>
-                <tr><th className="py-1">Mốc</th>{series.map((s) => <th key={s.key}>{s.label}</th>)}</tr>
+                <tr><th className="py-1">{t("chart.point")}</th>{series.map((s) => <th key={s.key}>{s.label}</th>)}</tr>
               </thead>
               <tbody>
                 {data.map((row) => (
@@ -97,30 +100,31 @@ function ChartCard({ title, data, x, series, area }: { title: string; data: Row[
 }
 
 export function DashboardCharts({ hourly, daily, crowd }: Pick<DashboardData, "hourly" | "daily" | "crowd">) {
+  const t = useT(views);
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
       <ChartCard
-        title="Sự kiện theo giờ hôm nay"
+        title={t("chart.hourly")}
         data={hourly}
         x="hour"
         series={[
-          { key: "face", label: "Khuôn mặt", color: "var(--chart-1)" },
-          { key: "plate", label: "Biển số", color: "var(--chart-2)" },
-          { key: "crowd", label: "Đông người / qua vạch", color: "var(--chart-3)" },
+          { key: "face", label: t("chart.face"), color: "var(--chart-1)" },
+          { key: "plate", label: t("chart.plate"), color: "var(--chart-2)" },
+          { key: "crowd", label: t("chart.crowdSeries"), color: "var(--chart-3)" },
         ]}
       />
       <ChartCard
-        title="Quyết định 7 ngày qua"
+        title={t("chart.daily")}
         data={daily}
         x="date"
         series={[
-          { key: "granted", label: "✓ Cho phép", color: "var(--success)" },
-          { key: "denied", label: "✕ Từ chối", color: "var(--danger)" },
-          { key: "unknown", label: "? Không xác định", color: "var(--warning)" },
+          { key: "granted", label: t("chart.granted"), color: "var(--success)" },
+          { key: "denied", label: t("chart.denied"), color: "var(--danger)" },
+          { key: "unknown", label: t("chart.unknown"), color: "var(--warning)" },
         ]}
       />
       <div className="xl:col-span-2">
-        <ChartCard title="Số người trong 60 phút qua" data={crowd} x="time" area series={[{ key: "count", label: "Số người", color: "var(--chart-1)" }]} />
+        <ChartCard title={t("chart.crowd")} data={crowd} x="time" area series={[{ key: "count", label: t("chart.people"), color: "var(--chart-1)" }]} />
       </div>
     </div>
   );

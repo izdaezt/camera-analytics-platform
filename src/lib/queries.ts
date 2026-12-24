@@ -6,6 +6,7 @@ import type {
   CameraRow, DashboardData, EventFilter, EventRow, ModelInfo, Page, PersonDetail, PersonRow, RoleRow, UserRow, VehicleRow,
 } from "./contracts";
 import { db } from "./db";
+import { REASON_CODES } from "./door-types";
 import { knownPermissions } from "./access-rules";
 import { maybePurge } from "./retention";
 import { addDays, appTimezone, endOfDay, isDateString, localDate, localTime, startOfDay } from "./time";
@@ -79,7 +80,9 @@ export function eventWhere(filter: EventFilter): Prisma.EventWhereInput {
 
 const eventSelect = {
   id: true, type: true, decision: true, label: true, score: true, count: true, inCount: true, outCount: true, createdAt: true,
+  source: true, reasonCode: true, liveness: true,
   camera: { select: { name: true } },
+  door: { select: { name: true } },
 } satisfies Prisma.EventSelect;
 
 export async function findEvents(where: Prisma.EventWhereInput, take: number, skip = 0): Promise<EventRow[]> {
@@ -88,7 +91,13 @@ export async function findEvents(where: Prisma.EventWhereInput, take: number, sk
   const withImage = new Set(
     (await db.event.findMany({ where: { id: { in: events.map((e) => e.id) }, snapshot: { not: null } }, select: { id: true } })).map((e) => e.id),
   );
-  return events.map(({ camera, ...event }) => ({ ...event, cameraName: camera?.name ?? null, hasSnapshot: withImage.has(event.id) }));
+  return events.map(({ camera, door, reasonCode, ...event }) => ({
+    ...event,
+    reasonCode: REASON_CODES.find((code) => code === reasonCode) ?? null, // mã lạ thì bỏ
+    cameraName: camera?.name ?? null,
+    doorName: door?.name ?? null,
+    hasSnapshot: withImage.has(event.id),
+  }));
 }
 
 export async function listEvents(filter: EventFilter): Promise<Page<EventRow>> {

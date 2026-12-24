@@ -1,6 +1,6 @@
 import { aiModels } from "@/lib/ai";
 import { apiUser } from "@/lib/auth";
-import { errorMessage } from "@/lib/errors";
+import { localizedError } from "@/lib/errors-server";
 import { jsonError } from "@/lib/request";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +11,7 @@ export async function GET() {
   try {
     return Response.json(await aiModels());
   } catch (error) {
-    const { message, status } = errorMessage(error);
+    const { message, status } = await localizedError(error);
     return jsonError(message, status);
   }
 }

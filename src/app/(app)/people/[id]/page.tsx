@@ -1,3 +1,5 @@
+import { views } from "@/i18n/messages/views";
+import { getLocale, getT } from "@/i18n/server";
 import { ArrowLeft, ScanFace, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -16,19 +18,22 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
   const person = await getPerson((await params).id);
   if (!person) notFound();
   const manage = can(user, "faces.manage");
+  const locale = await getLocale();
+  const t = await getT(views);
+  const date = (d: Date) => formatDate(d, locale);
   const info = [
-    ["Mã", person.code],
-    ["Phòng ban", person.department || "-"],
-    ["Hiệu lực", `${person.validFrom ? formatDate(person.validFrom) : "-"} đến ${person.validUntil ? formatDate(person.validUntil) : "không giới hạn"}`],
-    ["Giờ cho phép", person.accessStart || person.accessEnd ? `${person.accessStart ?? "00:00"} - ${person.accessEnd ?? "24:00"}` : "Cả ngày"],
-    ["Đồng ý lúc", formatDateTime(person.consentAt)],
+    [t("people.code"), person.code],
+    [t("people.department"), person.department || "-"],
+    [t("people.validity"), t("people.validityRange", { from: person.validFrom ? date(person.validFrom) : "-", to: person.validUntil ? date(person.validUntil) : t("people.noEnd") })],
+    [t("people.hours"), person.accessStart || person.accessEnd ? `${person.accessStart ?? "00:00"} - ${person.accessEnd ?? "24:00"}` : t("people.allDay")],
+    [t("people.consentAt"), formatDateTime(person.consentAt, locale)],
   ];
 
   return (
     <>
       <Link href="/people" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden />
-        Danh sách
+        {t("people.list")}
       </Link>
       <PageHeader title={person.name}>
         <ActiveBadge active={person.active} />
@@ -48,8 +53,8 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
       {person.staleFaces && person.faces.length > 0 && (
         <Alert>
           <TriangleAlert aria-hidden />
-          <AlertTitle>Ảnh mẫu không còn khớp model đang dùng</AlertTitle>
-          <AlertDescription>Thêm ảnh mới để người này được nhận ra.</AlertDescription>
+          <AlertTitle>{t("people.staleTitle")}</AlertTitle>
+          <AlertDescription>{t("people.staleHint")}</AlertDescription>
         </Alert>
       )}
       <Card>
@@ -65,17 +70,17 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
         </CardContent>
       </Card>
       <Card>
-        <CardHeader><CardTitle>Ảnh mẫu ({person.faces.length})</CardTitle></CardHeader>
+        <CardHeader><CardTitle>{t("people.samplesCount", { n: person.faces.length })}</CardTitle></CardHeader>
         <CardContent className="space-y-4">
           {person.faces.length === 0 ? (
-            <EmptyState icon={ScanFace} title="Chưa có ảnh mẫu" description="Người này chưa được nhận diện cho tới khi có ảnh." />
+            <EmptyState icon={ScanFace} title={t("people.noSamples")} description={t("people.noSamplesHint")} />
           ) : (
-            <ul className="flex flex-wrap gap-4" aria-label="Ảnh mẫu">
+            <ul className="flex flex-wrap gap-4" aria-label={t("people.samples")}>
               {person.faces.map((face, i) => (
                 <li key={face.id} className="space-y-1 text-center">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`/api/faces/${face.id}/photo`} alt={`Ảnh mẫu ${i + 1} của ${person.name}`} className="size-32 rounded-lg border object-cover" />
-                  <p className="text-xs text-muted-foreground">{formatDate(face.createdAt)}</p>
+                  <img src={`/api/faces/${face.id}/photo`} alt={t("people.sampleAlt", { n: i + 1, name: person.name })} className="size-32 rounded-lg border object-cover" />
+                  <p className="text-xs text-muted-foreground">{date(face.createdAt)}</p>
                   {manage && <DeleteFaceButton id={face.id} index={i + 1} />}
                 </li>
               ))}
@@ -85,7 +90,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
       </Card>
       {manage && (
         <Card>
-          <CardHeader><CardTitle>Thêm ảnh</CardTitle></CardHeader>
+          <CardHeader><CardTitle>{t("people.addPhotos")}</CardTitle></CardHeader>
           <CardContent className="max-w-lg"><AddFacesForm personId={person.id} /></CardContent>
         </Card>
       )}

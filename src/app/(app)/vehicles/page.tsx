@@ -1,3 +1,6 @@
+import { common, vehicleTypeLabel } from "@/i18n/messages/common";
+import { views } from "@/i18n/messages/views";
+import { getLocale, getT } from "@/i18n/server";
 import { Car } from "lucide-react";
 import { ActiveBadge } from "@/components/badges";
 import { dateInput, formatDate } from "@/components/labels";
@@ -12,6 +15,9 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
   const user = await requirePermission("plates.view");
   const { q, page } = await searchParams;
   const manage = can(user, "plates.manage");
+  const locale = await getLocale();
+  const t = await getT(views);
+  const c = await getT(common);
   const [data, people] = await Promise.all([
     listVehicles({ q, page: Math.max(1, Number(page) || 1) }),
     manage && can(user, "faces.view")
@@ -21,23 +27,23 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader title="Biển số" description="Xe đã đăng ký ra vào">
+      <PageHeader title={t("vehicles.title")} description={t("vehicles.description")}>
         {manage && <VehicleDialog people={people} />}
       </PageHeader>
-      <SearchBar q={q} path="/vehicles" label="Tìm theo biển số hoặc chủ xe" />
+      <SearchBar q={q} path="/vehicles" label={t("vehicles.search")} />
       {data.items.length === 0 ? (
-        <EmptyState icon={Car} title={q ? "Không có xe khớp" : "Chưa có biển số nào"} description={q ? "Thử từ khoá khác." : "Thêm biển số để hệ thống cho phép hoặc từ chối xe."} />
+        <EmptyState icon={Car} title={t(q ? "vehicles.noMatch" : "vehicles.empty")} description={t(q ? "people.tryOther" : "vehicles.emptyHint")} />
       ) : (
         <div className="rounded-xl border bg-card">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Biển số</TableHead>
-                <TableHead>Chủ xe</TableHead>
-                <TableHead>Loại</TableHead>
-                <TableHead>Trạng thái</TableHead>
-                <TableHead>Hiệu lực đến</TableHead>
-                {manage && <TableHead className="text-right">Thao tác</TableHead>}
+                <TableHead>{t("vehicles.plate")}</TableHead>
+                <TableHead>{t("vehicles.owner")}</TableHead>
+                <TableHead>{t("vehicles.type")}</TableHead>
+                <TableHead>{c("status")}</TableHead>
+                <TableHead>{t("people.validUntil")}</TableHead>
+                {manage && <TableHead className="text-right">{c("actions")}</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -45,9 +51,9 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
                 <TableRow key={v.id}>
                   <TableCell className="font-mono font-semibold">{v.plate}</TableCell>
                   <TableCell>{v.ownerName}</TableCell>
-                  <TableCell>{v.type}</TableCell>
-                  <TableCell><ActiveBadge active={v.status === "ALLOWED"} on="Được phép" off="Bị chặn" /></TableCell>
-                  <TableCell>{v.validUntil ? formatDate(v.validUntil) : "Không giới hạn"}</TableCell>
+                  <TableCell>{vehicleTypeLabel(v.type, c)}</TableCell>
+                  <TableCell><ActiveBadge active={v.status === "ALLOWED"} on={t("vehicles.allowed")} off={t("vehicles.blocked")} /></TableCell>
+                  <TableCell>{v.validUntil ? formatDate(v.validUntil, locale) : c("unlimited")}</TableCell>
                   {manage && (
                     <TableCell>
                       <div className="flex justify-end gap-2">

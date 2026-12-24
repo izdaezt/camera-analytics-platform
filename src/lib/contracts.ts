@@ -1,5 +1,6 @@
 // Hợp đồng giữa giao diện và server. Chỉ phiên chính sửa file này.
-import type { AccessStatus, Decision, EventType } from "@/generated/prisma/enums";
+import type { AccessStatus, Decision, EventSource, EventType, Liveness } from "@/generated/prisma/enums";
+import type { ReasonCode } from "./door-types";
 import type { Permission } from "./permissions";
 
 export type Box = [number, number, number, number]; // x, y, w, h chuẩn hoá 0..1
@@ -9,6 +10,7 @@ export type ModelTask = "face_detect" | "face_embed" | "person_detect" | "plate_
 export type ModelInfo = {
   id: string; task: ModelTask; name: string; description: string; license: string; sizeBytes: number;
   installed: boolean; active: boolean; builtin: boolean; downloading: boolean; progress: number; error: string | null;
+  locked?: boolean; // dịch vụ AI serverless: không đổi được model lúc chạy
 };
 
 export type AnalyzeResult = {
@@ -38,6 +40,7 @@ export type VehicleRow = {
 export type EventRow = {
   id: string; type: EventType; decision: Decision; cameraName: string | null; label: string;
   score: number | null; count: number | null; inCount: number; outCount: number; hasSnapshot: boolean; createdAt: Date;
+  doorName: string | null; source: EventSource; reasonCode: ReasonCode | null; liveness: Liveness | null;
 };
 export type EventFilter = { type?: EventType; decision?: Decision; cameraId?: string; from?: string; to?: string; page?: number }; // from/to: YYYY-MM-DD theo APP_TIMEZONE
 export type DashboardData = {
@@ -77,5 +80,5 @@ Checkbox gửi "on"; ô trống nghĩa là null.
   src/app/actions/roles.ts:    saveRole (name, permissions: nhiều giá trị), deleteRole(id)
   src/app/actions/models.ts:   downloadModel(id), activateModel(id), deleteModel(id)
 Đăng nhập/đăng xuất: src/app/actions/auth.ts.
-next.config đã đặt serverActions.bodySizeLimit = 30mb.
+next.config đặt serverActions.bodySizeLimit = 4mb (giới hạn thân request của Vercel là 4,5 MB): trình duyệt thu nhỏ ảnh trước khi gửi.
 */

@@ -24,10 +24,11 @@ export async function recordDetection(detection: Detection & Extra, snapshot: Sn
   });
 }
 
-export async function recordLine(cameraId: string, inCount: number, outCount: number, snapshot: Snapshot) {
+export async function recordLine(cameraId: string, inCount: number, outCount: number, snapshot: Snapshot, source: "LIVE" | "UPLOAD" = "LIVE") {
   await db.event.create({
     data: {
       type: "LINE",
+      source,
       decision: "INFO",
       cameraId,
       label: `Vào ${inCount}, ra ${outCount}`,

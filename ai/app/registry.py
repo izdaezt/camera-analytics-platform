@@ -17,7 +17,7 @@ from typing import BinaryIO
 from . import engines
 from .catalog import BUILTIN, TASKS, Spec
 from .config import MAX_MODEL_BYTES
-from .errors import ApiError
+from .errors import READONLY, ApiError
 
 log = logging.getLogger("uvicorn.error")
 
@@ -43,8 +43,13 @@ def clean_name(name: str) -> str:
 
 
 class Registry:
-    def __init__(self, root: Path, specs: tuple[Spec, ...] = BUILTIN):
+    def __init__(
+        self, root: Path, specs: tuple[Spec, ...] = BUILTIN, *,
+        serverless: bool = False, bundled: Path | None = None, overrides: dict[str, str] | None = None,
+    ):
         self.root = root
+        self.serverless = serverless
+        self.fetch_lock = threading.Lock()
         root.mkdir(parents=True, exist_ok=True)
         # OpenCV nhận dạng định dạng theo đuôi tệp, nên tệp tạm vẫn là .onnx nhưng nằm ở thư mục riêng.
         self.upload_dir = root / ".upload"
@@ -62,6 +67,32 @@ class Registry:
         self.progress: dict[str, float] = {}  # chỉ chứa model đang tải
         self.errors: dict[str, str] = {}
         self.cache: dict[str, object] = {}
+        if serverless:
+            # Đĩa /tmp có thể còn từ lần trước, nhưng lựa chọn chỉ đến từ biến môi trường.
+            self.custom, self.selected = {}, {}
+            for task, model_id in (overrides or {}).items():
+                if model_id in self.specs and self.specs[model_id].task == task:
+                    self.selected[task] = model_id
+                else:
+                    log.error("MODEL_%s=%s không phải model dựng sẵn của tác vụ này, dùng mặc định.", task.upper(), model_id)
+            for model_id in self.specs:
+                source = bundled / f"{model_id}.onnx" if bundled else None
+                if source and source.is_file() and not self.path(model_id).exists():
+                    self.path(model_id).unlink(missing_ok=True)  # liên kết hỏng
+                    self.path(model_id).symlink_to(source)
+
+    def _require_writable(self) -> None:
+        if self.serverless:
+            raise ApiError(409, READONLY)
+
+    def _fetch_if_missing(self, model_id: str) -> None:
+        """Serverless: model không kèm trong gói thì tải vào /tmp ở lần dùng đầu."""
+        with self.fetch_lock:
+            if not self.installed(model_id):
+                with self.lock:
+                    self.progress[model_id] = 0.0
+                    self.errors.pop(model_id, None)
+                self._download(self.specs[model_id])
 
     # ---- truy vấn ----
     def path(self, model_id: str) -> Path:
@@ -105,12 +136,13 @@ class Registry:
                     "active": installed and self.active_id(task) == model_id,
                     "builtin": builtin, "downloading": downloading,
                     "progress": round(self.progress[model_id], 3) if downloading else (1.0 if installed else 0.0),
-                    "error": self.errors.get(model_id),
+                    "error": self.errors.get(model_id), "locked": self.serverless,
                 })
             return out
 
     # ---- tải về ----
     def download(self, model_id: str) -> None:
+        self._require_writable()
         with self.lock:
             self.task_of(model_id)
             if self.installed(model_id) or model_id in self.progress:
@@ -167,6 +199,7 @@ class Registry:
 
     # ---- chọn / xoá / tải lên ----
     def activate(self, model_id: str) -> None:
+        self._require_writable()
         with self.lock:
             task = self.task_of(model_id)
             if not self.installed(model_id):
@@ -179,6 +212,7 @@ class Registry:
             _write_json(self.root / "active.json", self.selected)
 
     def delete(self, model_id: str) -> None:
+        self._require_writable()
         with self.lock:
             task = self.task_of(model_id)
             if model_id in self.progress:
@@ -196,6 +230,7 @@ class Registry:
                     _write_json(self.root / "active.json", self.selected)
 
     def upload(self, stream: BinaryIO, filename: str, task: str, name: str) -> str:
+        self._require_writable()
         if task not in TASKS:
             raise ApiError(422, "Tác vụ không hợp lệ.")
         name = clean_name(name)
@@ -255,6 +290,8 @@ class Registry:
 
     def engine(self, task: str):
         """(model_id, engine) đang dùng, hoặc None nếu chưa cài hay nạp lỗi."""
+        if self.serverless and (wanted := self.active_id(task)):
+            self._fetch_if_missing(wanted)
         with self.lock:
             model_id = self.active_id(task)
             if not model_id or not self.installed(model_id):

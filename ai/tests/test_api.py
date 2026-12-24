@@ -103,6 +103,37 @@ def test_upload_rejects_external_data(empty, tmp_path):
     assert res.status_code == 422 and "ngoài" in res.json()["detail"]
 
 
+# ---- tiếng Anh và chế độ serverless ----
+
+def test_errors_follow_locale(empty):
+    en = {**H, "X-Locale": "en"}
+    assert empty.post("/models/nope/activate", headers=en).json()["detail"] == "Model not found."
+    assert empty.post("/models/nope/activate", headers=H).json()["detail"] == "Không tìm thấy model."
+    assert empty.get("/models", headers={"X-Locale": "en"}).json()["detail"] == "Missing or wrong internal token."
+    assert "features" in empty.post("/analyze", headers=en).json()["detail"]
+    assert analyze(empty, b"not an image", headers=en).json()["detail"].startswith("The file is not")
+    descriptions = [m["description"] for m in empty.get("/models", headers=en).json()["models"]]
+    assert "Face detection, small and fast." in descriptions
+
+
+def test_serverless_is_read_only_and_uses_bundled_models(tmp_path):
+    bundled, root = tmp_path / "bundled", tmp_path / "tmp"
+    bundled.mkdir()
+    spec = next(s for s in BUILTIN if s.id == "yunet-2023mar")
+    (bundled / f"{spec.id}.onnx").write_bytes(b"0" * spec.size)
+    registry = Registry(root, serverless=True, bundled=bundled, overrides={"face_embed": "sface-2021dec-int8", "plate_ocr": "nope"})
+    assert registry.installed(spec.id)
+    assert registry.active_id("face_embed") == "sface-2021dec-int8"
+    assert registry.active_id("plate_ocr") == "cct-s-v2-ocr"
+    with TestClient(create_app(registry, token="secret", auto_download=True)) as c:
+        assert all(m["locked"] for m in c.get("/models", headers=H).json()["models"])
+        assert not registry.progress  # không tải nền khi serverless
+        assert c.post("/models/yolox-s/download", headers=H).status_code == 409
+        assert c.post(f"/models/{spec.id}/activate", headers=H).status_code == 409
+        assert c.delete(f"/models/{spec.id}", headers=H).status_code == 409
+        assert upload(c, b"x").status_code == 409
+
+
 # ---- tích hợp với model thật ----
 
 @pytest.fixture(scope="module")

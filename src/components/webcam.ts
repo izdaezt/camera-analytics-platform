@@ -1,22 +1,28 @@
 "use client";
 
+import { useT } from "@/i18n/client";
+import type { Locale } from "@/i18n/core";
+import { translateError } from "@/i18n/messages/errors";
+import { views } from "@/i18n/messages/views";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 
 export type WebcamState = "off" | "starting" | "on" | "hidden";
 
-function cameraError(e: unknown) {
+type CameraError = "cameraError.denied" | "cameraError.notFound" | "cameraError.busy" | "cameraError.generic" | "cameraError.ended";
+
+function cameraError(e: unknown): CameraError {
   const name = e instanceof DOMException ? e.name : "";
-  if (name === "NotAllowedError" || name === "SecurityError")
-    return "Chưa được cấp quyền camera. Cho phép camera trong cài đặt trình duyệt rồi bật lại, hoặc tải ảnh lên.";
-  if (name === "NotFoundError" || name === "OverconstrainedError") return "Không tìm thấy camera. Cắm camera hoặc tải ảnh lên.";
-  if (name === "NotReadableError") return "Camera đang được ứng dụng khác sử dụng.";
-  return "Không mở được camera. Trình duyệt chỉ cho phép camera trên localhost hoặc HTTPS.";
+  if (name === "NotAllowedError" || name === "SecurityError") return "cameraError.denied";
+  if (name === "NotFoundError" || name === "OverconstrainedError") return "cameraError.notFound";
+  if (name === "NotReadableError") return "cameraError.busy";
+  return "cameraError.generic";
 }
 
 // Mở, đổi và dừng webcam. Luôn dừng khi rời trang hoặc ẩn tab.
 export function useWebcam(videoRef: RefObject<HTMLVideoElement | null>) {
   const [state, setState] = useState<WebcamState>("off");
-  const [error, setError] = useState("");
+  const t = useT(views);
+  const [error, setError] = useState<CameraError | "">("");
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [deviceId, setDeviceId] = useState("");
   const stream = useRef<MediaStream | null>(null);
@@ -57,7 +63,7 @@ export function useWebcam(videoRef: RefObject<HTMLVideoElement | null>) {
         track.addEventListener("ended", () => {
           if (mine !== generation.current) return;
           stop();
-          setError("Camera đã ngắt kết nối.");
+          setError("cameraError.ended");
         });
         setDeviceId(track.getSettings().deviceId ?? wanted ?? "");
         videoRef.current.srcObject = next;
@@ -101,7 +107,7 @@ export function useWebcam(videoRef: RefObject<HTMLVideoElement | null>) {
     };
   }, [listDevices, release]);
 
-  return { state, error, devices, deviceId, start, stop, select };
+  return { state, error: error && t(error), devices, deviceId, start, stop, select };
 }
 
 // Khung JPEG đúng chiều của nguồn (không lật), cạnh dài tối đa 960.
@@ -123,8 +129,23 @@ export function toJpeg(source: HTMLVideoElement | ImageBitmap, max = 960): Promi
 
 export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
-export function imageFileError(file: File) {
-  if (!IMAGE_TYPES.includes(file.type)) return "Chỉ nhận ảnh JPEG, PNG hoặc WebP.";
-  if (file.size > MAX_IMAGE_BYTES) return "Ảnh quá lớn (tối đa 8 MB).";
+export function imageFileError(file: File, locale: Locale = "vi") {
+  // Cùng câu với server nên dùng chung từ điển lỗi.
+  if (!IMAGE_TYPES.includes(file.type)) return `${translateError("Chỉ nhận ảnh JPEG, PNG hoặc WebP", locale)}.`;
+  if (file.size > MAX_IMAGE_BYTES) return locale === "en" ? "The image is too large (8 MB maximum)." : "Ảnh quá lớn (tối đa 8 MB).";
   return "";
+}
+
+/**
+ * Thu nhỏ ảnh ở trình duyệt trước khi gửi (cạnh dài <= max, JPEG) để thân request không vượt giới hạn 4 MB.
+ * Ném lỗi nếu trình duyệt không đọc được ảnh.
+ */
+export async function shrinkImage(file: File, max = 960): Promise<File> {
+  const bitmap = await createImageBitmap(file); // đã xoay theo EXIF
+  try {
+    const blob = await toJpeg(bitmap, max);
+    return new File([blob], `${file.name.replace(/\.[^.]*$/, "") || "photo"}.jpg`, { type: "image/jpeg" });
+  } finally {
+    bitmap.close();
+  }
 }

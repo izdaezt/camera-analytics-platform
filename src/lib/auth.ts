@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import type { Permission } from "./permissions";
 import { SESSION_COOKIE } from "./app";
 import { db } from "./db";
+import { tr } from "./errors-server";
 
 const TTL_MS = 7 * 24 * 60 * 60 * 1000;
 // So mật khẩu cả khi không có user, để thời gian trả lời không lộ email nào tồn tại.
@@ -26,7 +27,7 @@ export async function createSession(userId: string) {
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.COOKIE_SECURE === "true",
+    secure: process.env.COOKIE_SECURE === "true" || Boolean(process.env.VERCEL), // Vercel luôn là HTTPS
     path: "/",
     expires: expiresAt,
   });
@@ -71,7 +72,7 @@ export async function requirePermission(permission: Permission) {
 // Dùng ở route API: trả Response 401/403 thay vì redirect.
 export async function apiUser(permission?: Permission): Promise<CurrentUser | Response> {
   const user = await getUser();
-  if (!user) return Response.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (permission && !can(user, permission)) return Response.json({ error: "Không đủ quyền" }, { status: 403 });
+  if (!user) return Response.json({ error: await tr("Chưa đăng nhập") }, { status: 401 });
+  if (permission && !can(user, permission)) return Response.json({ error: await tr("Không đủ quyền") }, { status: 403 });
   return user;
 }

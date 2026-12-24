@@ -1,3 +1,6 @@
+import { common } from "@/i18n/messages/common";
+import { views } from "@/i18n/messages/views";
+import { getLocale, getT } from "@/i18n/server";
 import { ScanFace, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { ActiveBadge } from "@/components/badges";
@@ -14,26 +17,29 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
   const user = await requirePermission("faces.view");
   const { q, page } = await searchParams;
   const data = await listPeople({ q, page: Math.max(1, Number(page) || 1) });
+  const locale = await getLocale();
+  const t = await getT(views);
+  const c = await getT(common);
 
   return (
     <>
-      <PageHeader title="Khuôn mặt" description="Người đã đăng ký cho kiểm soát ra vào">
+      <PageHeader title={t("people.title")} description={t("people.description")}>
         {can(user, "faces.manage") && <PersonDialog />}
       </PageHeader>
-      <SearchBar q={q} path="/people" label="Tìm theo mã hoặc tên" />
+      <SearchBar q={q} path="/people" label={t("people.search")} />
       {data.items.length === 0 ? (
-        <EmptyState icon={ScanFace} title={q ? "Không có người khớp" : "Chưa đăng ký ai"} description={q ? "Thử từ khoá khác." : "Đăng ký người đầu tiên kèm ảnh khuôn mặt để hệ thống nhận ra."} />
+        <EmptyState icon={ScanFace} title={t(q ? "people.noMatch" : "people.empty")} description={t(q ? "people.tryOther" : "people.emptyHint")} />
       ) : (
         <div className="rounded-xl border bg-card">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Mã</TableHead>
-                <TableHead>Họ tên</TableHead>
-                <TableHead>Phòng ban</TableHead>
-                <TableHead>Ảnh mẫu</TableHead>
-                <TableHead>Trạng thái</TableHead>
-                <TableHead>Hiệu lực đến</TableHead>
+                <TableHead>{t("people.code")}</TableHead>
+                <TableHead>{t("people.name")}</TableHead>
+                <TableHead>{t("people.department")}</TableHead>
+                <TableHead>{t("people.samples")}</TableHead>
+                <TableHead>{c("status")}</TableHead>
+                <TableHead>{t("people.validUntil")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -49,12 +55,12 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                     {p.staleFaces && p.faceCount > 0 && (
                       <Badge variant="outline" className="ml-2 border-warning/40 text-warning">
                         <TriangleAlert aria-hidden />
-                        Cần đăng ký lại
+                        {t("people.stale")}
                       </Badge>
                     )}
                   </TableCell>
                   <TableCell><ActiveBadge active={p.active} /></TableCell>
-                  <TableCell>{p.validUntil ? formatDate(p.validUntil) : "Không giới hạn"}</TableCell>
+                  <TableCell>{p.validUntil ? formatDate(p.validUntil, locale) : c("unlimited")}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

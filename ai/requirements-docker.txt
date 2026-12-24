@@ -1,0 +1,3 @@
+# Chạy bằng Docker: thêm onnx để kiểm tra model tải lên. Bản serverless không nhận tải lên nên không cần.
+-r requirements.txt
+onnx==1.24.0

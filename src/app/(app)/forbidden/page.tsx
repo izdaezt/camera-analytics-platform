@@ -1,8 +1,11 @@
+import { getT } from "@/i18n/server";
+import { views } from "@/i18n/messages/views";
 import { ShieldX } from "lucide-react";
 import { EmptyState } from "@/components/page";
 
-export default function ForbiddenPage() {
+export default async function ForbiddenPage() {
+  const t = await getT(views);
   return (
-    <EmptyState icon={ShieldX} title="Không đủ quyền" description="Tài khoản của bạn không được dùng chức năng này. Chọn mục khác trên menu hoặc liên hệ quản trị viên." />
+    <EmptyState icon={ShieldX} title={t("forbidden.title")} description={t("forbidden.description")} />
   );
 }

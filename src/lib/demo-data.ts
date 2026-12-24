@@ -16,7 +16,7 @@ export async function seedDemo(db: PrismaClient, now = new Date()) {
     create: { name: "Sảnh lễ tân", location: "Sảnh toà A", crowdThreshold: 8, linePosition: 0.4 },
   });
 
-  const people = [];
+  const people: { id: string; name: string; active: boolean }[] = [];
   for (const [code, name, department, active] of [
     ["NV001", "Nguyễn Văn An", "Kỹ thuật", true],
     ["NV002", "Trần Thị Bình", "Nhân sự", true],
@@ -103,6 +103,37 @@ export async function seedDemo(db: PrismaClient, now = new Date()) {
       }
     }
   }
+  // Cửa demo và vài ngày vào ra cho bảng công. Không có webhook nên không mở thiết bị nào.
+  const door = await db.door.upsert({
+    where: { name: "Cửa chính (demo)" },
+    update: {},
+    create: { name: "Cửa chính (demo)", location: "Tầng 1" },
+  });
+  for (let back = 4; back >= 0; back--) {
+    const day = addDays(today, -back);
+    const dayNumber = Math.floor(Date.parse(day) / 86_400_000);
+    const start = startOfDay(day).getTime();
+    const pass = (key: string, minutes: number, index: number, decision: "GRANTED" | "DENIED" = "GRANTED") => ({
+      id: `demo-door-${day}-${key}`,
+      type: "DOOR" as const,
+      source: "KIOSK" as const,
+      decision,
+      reasonCode: decision === "DENIED" ? "INACTIVE" : null,
+      liveness: "PASS" as const,
+      doorId: door.id,
+      personId: people[index].id,
+      label: people[index].name,
+      createdAt: new Date(start + minutes * 60_000),
+    });
+    for (const index of [0, 1]) {
+      const n = dayNumber + index;
+      events.push(pass(`${index}-in`, 7 * 60 + 45 + (n % 4) * 12, index));
+      // Thỉnh thoảng quên chấm giờ ra để bảng công có dòng "thiếu".
+      if (n % 5 !== 0) events.push(pass(`${index}-out`, 17 * 60 + 15 + (n % 3) * 20, index));
+    }
+    if (dayNumber % 2) events.push(pass("denied", 9 * 60 + 5, 2, "DENIED"));
+  }
+
   const past = <T extends { createdAt: Date }>(rows: T[]) => rows.filter((r) => r.createdAt <= now);
   await db.event.createMany({ data: past(events), skipDuplicates: true });
   await db.crowdSample.createMany({ data: past(samples), skipDuplicates: true });

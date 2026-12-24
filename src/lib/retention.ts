@@ -9,7 +9,11 @@ export function retentionCutoff(now = new Date(), days = Number(process.env.EVEN
 
 export async function purgeOld(now = new Date()) {
   const createdAt = { lt: retentionCutoff(now) };
-  await db.event.deleteMany({ where: { createdAt } });
+  // Sự kiện vào cửa là dữ liệu chấm công nên giữ lâu hơn; ảnh chụp vẫn xoá theo hạn chung.
+  const doorCreatedAt = { lt: retentionCutoff(now, Number(process.env.ATTENDANCE_RETENTION_DAYS || 365)) };
+  await db.event.deleteMany({ where: { createdAt, type: { not: "DOOR" } } });
+  await db.event.deleteMany({ where: { createdAt: doorCreatedAt, type: "DOOR" } });
+  await db.event.updateMany({ where: { createdAt, type: "DOOR", snapshot: { not: null } }, data: { snapshot: null } });
   await db.crowdSample.deleteMany({ where: { createdAt } });
   await db.session.deleteMany({ where: { expiresAt: { lt: now } } });
   await db.livenessChallenge.deleteMany({ where: { expiresAt: { lt: now } } });

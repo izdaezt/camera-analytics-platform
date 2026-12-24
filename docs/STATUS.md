@@ -33,6 +33,10 @@ Sổ chính của dự án. Mở lại dự án thì đọc file này trước.
 |---|----------------------|-----|----------|------------|
 | 1 | Tham số URL sai dạng làm trang lỗi / API 500 (đăng nhập admin): `/events?page=999999999999999999999`; `/events?cameraId=%00` và `/api/events/export?cameraId=%00`; `/events?cameraId=a&cameraId=b`; `/people?q=%00`, `/vehicles?q=%00`; `/people?q=a&q=b`, `/vehicles?q=a&q=b` (`q?.trim is not a function`). Mong đợi: bỏ qua giá trị lạ. Test: `e2e/qa-access.spec.ts` AC15/AC19 | Nhẹ | 0 | Đã sửa |
 | 2 | Email phân biệt hoa/thường: tạo `QA-Hoa@Example.com` thì đăng nhập `qa-hoa@example.com` bị báo sai; tạo thêm được tài khoản thứ hai chỉ khác hoa/thường. Mong đợi: chuẩn hoá chữ thường khi lưu và đăng nhập | Nhẹ | 0 | Đã sửa |
+| 3 | AC52: người lạ bị từ chối 3 lần liền ở kiosk không sinh cảnh báo "Bị từ chối nhiều lần": kiosk gộp sự kiện trùng 30 giây (`src/lib/kiosk.ts` conclude), còn `src/lib/door-hooks.ts` đếm theo sự kiện. Phải đứng khoảng 60-90 giây mới đủ 3 sự kiện; `onDoorEvent` không được gọi cho lượt bị gộp. Tái hiện: gửi 3 khung face_b vào `/api/kiosk/frame`, bảng Alert rỗng. Test: qa-v2 AC52 | Nhẹ | 0 | Mở |
+| 4 | AC20: chọn EN, trang Cảnh báo cột Đối tượng hiện "Không xác định" (`src/app/(app)/alerts/page.tsx:56` in thẳng `event.label`, cần `eventLabel`). Test: qa-v2 AC20/AC21 | Nhẹ | 0 | Mở |
+| 5 | AC20: chọn EN, trang Model còn tên "YOLOv9-T 384 biển số", "YOLOv9-S 608 biển số" (`ai/app/catalog.py:64,70`; `ai/app/main.py` không dịch trường name). Test: qa-v2 AC20/AC21 | Nhẹ | 0 | Mở |
+| 6 | Lượt Cho vào lặp trong 30 giây bị gộp nên không gửi lại lệnh mở; nếu lần đầu webhook thất bại thì lần thử lại hiện "Mời vào" không kèm "cửa không phản hồi" dù cửa vẫn đóng (`src/lib/kiosk.ts` conclude: `eventId` null thì `unlock: "none"`). Đúng chữ AC35, cần PM quyết | Nhẹ | 0 | Mở |
 
 ## Chờ chủ dự án
 - **Rà bảo mật độc lập cho v2 CHƯA làm:** agent Security bị bộ lọc an toàn của model chặn (req_011CiLtSjc4Jj8WiaMQszTXr). Không lách và không tự làm thay. Cần người rà hoặc công cụ khác trước khi dùng cho cửa thật hay đưa lên internet.

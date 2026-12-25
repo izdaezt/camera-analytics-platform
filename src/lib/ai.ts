@@ -8,31 +8,33 @@ export type AiAnalyze = {
   height: number;
   faces: { box: Box; score: number; embedding: number[]; modelId: string; threshold?: number | null; landmarks: [number, number][]; liveness?: number | null }[];
   plates: { box: Box; text: string; score: number; ocrScore: number }[];
-  persons: null | { count: number; boxes: { box: Box; score: number; trackId: number }[]; in: number; out: number };
+  persons: null | { count: number; boxes: { box: Box; score: number; trackId: number }[]; in: number; out: number; newPeople?: number };
   unavailable: Feature[];
   tookMs: number;
 };
 
-async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 10_000): Promise<T> {
+const endpoint = () => (process.env.AI_URL || "http://localhost:8000").replace(/\/+$/, "");
+
+// quiet: thân yêu cầu có mật khẩu camera, không ghi gì của phản hồi hay lỗi vào log.
+async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 10_000, quiet = false): Promise<T> {
   let response: Response;
-  const base = (process.env.AI_URL || "http://localhost:8000").replace(/\/+$/, "");
   const locale = await requestLocale(); // lỗi của dịch vụ AI trả đúng ngôn ngữ đang chọn
   try {
-    response = await fetch(`${base}${path}`, {
+    response = await fetch(`${endpoint()}${path}`, {
       ...init,
-      headers: { "X-AI-Token": process.env.AI_TOKEN ?? "", "X-Locale": locale },
+      headers: { ...(init.headers as Record<string, string> | undefined), "X-AI-Token": process.env.AI_TOKEN ?? "", "X-Locale": locale },
       cache: "no-store",
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
-    console.error(`ai ${path}:`, error);
+    if (!quiet) console.error(`ai ${path}:`, error);
     throw new UserError("Dịch vụ AI không phản hồi", 503);
   }
   const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
   if (!response.ok) {
     const detail = body?.detail;
-    if (typeof detail === "string" && [400, 404, 409, 422].includes(response.status)) throw new UserError(detail, response.status);
-    console.error(`ai ${path}: ${response.status}`, body);
+    if (!quiet && typeof detail === "string" && [400, 404, 409, 422].includes(response.status)) throw new UserError(detail, response.status);
+    if (!quiet) console.error(`ai ${path}: ${response.status}`, body);
     throw new UserError("Dịch vụ AI trả lỗi", 502);
   }
   return body as T;
@@ -92,4 +94,34 @@ export async function aiUploadModel(file: Blob, filename: string, task: ModelTas
   form.set("task", task);
   form.set("name", name);
   return call<{ id: string }>("/models/upload", { method: "POST", body: form }, 300_000);
+}
+
+export type AiSource = { id: string; url: string; username: string; password: string };
+export type AiSourceStatus = { id: string; state: "connecting" | "running" | "error"; error: string | null; count: number; newPeople: number };
+
+/** Trạng thái mong muốn của mọi nguồn RTSP (nguồn thiếu thì AI dừng). */
+export async function aiPutSources(sources: AiSource[]) {
+  const init = { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sources }) };
+  return (await call<{ sources: AiSourceStatus[] }>("/sources", init, 10_000, true)).sources;
+}
+
+/** Khung mới nhất của một nguồn; null nếu chưa có. */
+export async function aiSourceFrame(id: string) {
+  let response: Response;
+  try {
+    response = await fetch(`${endpoint()}/sources/${encodeURIComponent(id)}/frame`, {
+      headers: { "X-AI-Token": process.env.AI_TOKEN ?? "" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return {
+      image: Buffer.from(await response.arrayBuffer()),
+      boxes: response.headers.get("x-boxes") ?? "[]",
+      count: response.headers.get("x-count") ?? "0",
+    };
+  } catch {
+    throw new UserError("Dịch vụ AI không phản hồi", 503);
+  }
 }

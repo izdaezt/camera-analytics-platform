@@ -27,6 +27,7 @@ function fakes(similarity: number) {
     recordDetection: async (d) => (recorded.push(d), true),
     recordLine: async () => void recorded.push({ type: "LINE", decision: "INFO" }),
     sampleCrowd: async () => {},
+    addPeople: async (_id, n) => void recorded.push({ type: "PEOPLE", decision: String(n) }),
     thumbnail: async () => null,
     now: () => new Date(),
   };
@@ -88,4 +89,16 @@ test("ảnh: thu nhỏ, từ chối file lạ, thumbnail <= 40KB", async () => {
   assert.ok((await thumbnail(read))!.length <= MAX_SNAPSHOT_BYTES);
   assert.ok((await thumbnail(read, [0.9, 0.9, 0.3, 0.3]))!.length <= MAX_SNAPSHOT_BYTES);
   await assert.rejects(readImage(file(Buffer.from("<svg/>"))), /JPEG/);
+});
+
+test("lượt người mới của webcam được cộng; ảnh tải lên và camera RTSP thì không", async () => {
+  const withNew = { ...ai, persons: { ...ai.persons!, in: 0, newPeople: 2 } };
+  const run = async (extra: { source?: "UPLOAD" }, source: "BROWSER" | "RTSP" = "BROWSER") => {
+    const { recorded, deps } = fakes(0.8);
+    await analyzeFrame({ ...input, camera: { ...input.camera, source }, features: ["crowd"], ...extra }, { ...deps, infer: async () => withNew });
+    return recorded.filter((r) => r.type === "PEOPLE").map((r) => r.decision);
+  };
+  assert.deepEqual(await run({}), ["2"]);
+  assert.deepEqual(await run({ source: "UPLOAD" }), []);
+  assert.deepEqual(await run({}, "RTSP"), []);
 });

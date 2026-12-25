@@ -29,6 +29,16 @@ export type ActionResult = { ok: true; id?: string } | { ok: false; error: strin
 export type Page<T> = { items: T[]; total: number; page: number; pageSize: number };
 
 export type CameraRow = { id: string; name: string; location: string; crowdThreshold: number; linePosition: number | null; active: boolean };
+export type MonitorCamera = { id: string; name: string; location: string; crowdThreshold: number; source: "BROWSER" | "RTSP" };
+export type MonitorStatus = {
+  cameras: (MonitorCamera & {
+    total: number; // lượt người hôm nay
+    state: "connecting" | "running" | "error" | null; // null = camera webcam, máy chủ không đọc
+    error: string | null;
+    count: number | null; // số người máy chủ đang thấy; null = không biết
+  })[];
+  alerts: { id: string; cameraName: string; label: string; time: string; hasSnapshot: boolean }[];
+};
 export type PersonRow = {
   id: string; code: string; name: string; department: string; active: boolean;
   validFrom: Date | null; validUntil: Date | null; accessStart: string | null; accessEnd: string | null;

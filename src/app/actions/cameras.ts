@@ -4,9 +4,12 @@ import { revalidatePath } from "next/cache";
 import { runAction } from "@/lib/action";
 import { audit } from "@/lib/audit";
 import { requirePermission } from "@/lib/auth";
+import { encryptSecret } from "@/lib/camera-secret";
 import type { ActionResult } from "@/lib/contracts";
 import { db } from "@/lib/db";
-import { cameraSchema, idSchema, parse } from "@/lib/forms";
+import { UserError } from "@/lib/errors";
+import { cameraGroupSchema, cameraSchema, idSchema, parse } from "@/lib/forms";
+import { sameRtspHost } from "@/lib/rtsp-url";
 
 const refresh = () => {
   revalidatePath("/cameras");
@@ -14,11 +17,35 @@ const refresh = () => {
   revalidatePath("/live-demo");
 };
 
+function encrypt(password: string) {
+  try {
+    return encryptSecret(password);
+  } catch (error) {
+    console.error("camera:", (error as Error).message);
+    throw new UserError("Máy chủ chưa cấu hình CAMERA_SECRET nên chưa lưu được mật khẩu camera");
+  }
+}
+
 export async function saveCamera(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
   const user = await requirePermission("cameras.manage");
   return runAction(async () => {
-    const { id, ...data } = parse(cameraSchema, Object.fromEntries(form));
-    const camera = id ? await db.camera.update({ where: { id }, data }) : await db.camera.create({ data });
+    const { id, rtspPassword, clearPassword, ...data } = parse(cameraSchema, Object.fromEntries(form));
+    // undefined = giữ mật khẩu đang lưu
+    const rtspSecret = rtspPassword ? encrypt(rtspPassword) : clearPassword ? null : undefined;
+    const camera = id
+      ? await db.$transaction(async (tx) => {
+          // Khoá dòng để địa chỉ và mật khẩu không bị hai lần sửa đồng thời ghép lệch nhau.
+          await tx.$queryRaw`SELECT 1 FROM "Camera" WHERE "id" = ${id} FOR UPDATE`;
+          if (rtspSecret === undefined) {
+            const old = await tx.camera.findUnique({ where: { id }, select: { rtspUrl: true, rtspSecret: true } });
+            // Không bao giờ gửi mật khẩu cũ sang máy khác.
+            if (old?.rtspSecret && !sameRtspHost(old.rtspUrl, data.rtspUrl)) {
+              throw new UserError("Địa chỉ máy đã đổi: nhập lại mật khẩu camera hoặc chọn xoá mật khẩu đã lưu");
+            }
+          }
+          return tx.camera.update({ where: { id }, data: { ...data, rtspSecret }, select: { id: true, name: true } });
+        })
+      : await db.camera.create({ data: { ...data, rtspSecret }, select: { id: true, name: true } });
     await audit(user.id, id ? "camera.update" : "camera.create", camera.name);
     refresh();
     return camera.id;
@@ -30,6 +57,29 @@ export async function deleteCamera(id: string): Promise<ActionResult> {
   return runAction(async () => {
     const camera = await db.camera.delete({ where: { id: parse(idSchema, id) } });
     await audit(user.id, "camera.delete", camera.name);
+    refresh();
+  });
+}
+
+export async function saveCameraGroup(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  const user = await requirePermission("cameras.manage");
+  return runAction(async () => {
+    const { id, name, cameraIds } = parse(cameraGroupSchema, { ...Object.fromEntries(form), cameraIds: form.getAll("cameraIds") });
+    const cameras = cameraIds.map((cameraId) => ({ id: cameraId }));
+    const group = id
+      ? await db.cameraGroup.update({ where: { id }, data: { name, cameras: { set: cameras } } })
+      : await db.cameraGroup.create({ data: { name, cameras: { connect: cameras } } });
+    await audit(user.id, id ? "cameraGroup.update" : "cameraGroup.create", group.name);
+    refresh();
+    return group.id;
+  }, "Tên nhóm đã tồn tại");
+}
+
+export async function deleteCameraGroup(id: string): Promise<ActionResult> {
+  const user = await requirePermission("cameras.manage");
+  return runAction(async () => {
+    const group = await db.cameraGroup.delete({ where: { id: parse(idSchema, id) } });
+    await audit(user.id, "cameraGroup.delete", group.name);
     refresh();
   });
 }

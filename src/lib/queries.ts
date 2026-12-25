@@ -28,6 +28,40 @@ export function listCameras(opts: { activeOnly?: boolean } = {}): Promise<Camera
   });
 }
 
+export type CameraSetupRow = CameraRow & {
+  source: "BROWSER" | "RTSP";
+  rtspUrl: string | null;
+  rtspUser: string | null;
+  hasPassword: boolean;
+  groups: { id: string; name: string }[];
+};
+
+/** Cho trang Camera. Mật khẩu (kể cả bản mã hoá) không được đọc ra: chỉ hỏi camera nào đang có. */
+export async function listCameraSetup(): Promise<CameraSetupRow[]> {
+  const [cameras, withPassword] = await Promise.all([
+    db.camera.findMany({
+      select: {
+        id: true, name: true, location: true, crowdThreshold: true, linePosition: true, active: true,
+        source: true, rtspUrl: true, rtspUser: true,
+        groups: { select: { id: true, name: true }, orderBy: { name: "asc" } },
+      },
+      orderBy: { name: "asc" },
+    }),
+    db.camera.findMany({ where: { rtspSecret: { not: null } }, select: { id: true } }),
+  ]);
+  const secured = new Set(withPassword.map((c) => c.id));
+  return cameras.map((c) => ({ ...c, hasPassword: secured.has(c.id) }));
+}
+
+export type CameraGroupRow = { id: string; name: string; cameras: { id: string; name: string }[] };
+
+export function listCameraGroups(): Promise<CameraGroupRow[]> {
+  return db.cameraGroup.findMany({
+    select: { id: true, name: true, cameras: { select: { id: true, name: true }, orderBy: { name: "asc" } } },
+    orderBy: { name: "asc" },
+  });
+}
+
 const personSelect = {
   id: true, code: true, name: true, department: true, active: true, validFrom: true, validUntil: true,
   accessStart: true, accessEnd: true, consentAt: true,

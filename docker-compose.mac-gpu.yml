@@ -1,0 +1,17 @@
+# Dịch vụ AI chạy trực tiếp trên macOS (CoreML, VideoToolbox); web và db vẫn trong Docker.
+# Đừng gọi tay: dùng scripts/gpu.sh start | stop.
+services:
+  web:
+    environment:
+      AI_URL: http://host.docker.internal:${AI_PORT:-8010}
+    depends_on: !override
+      db:
+        condition: service_healthy
+
+  ai:
+    profiles: [docker-ai] # không chạy bản AI trong Docker
+
+  # Dịch vụ AI ở ngoài Docker không thấy tên rtsp-demo: mở cổng camera giả, chỉ trên máy này.
+  rtsp-demo:
+    ports:
+      - "127.0.0.1:${RTSP_PORT:-8554}:8554"

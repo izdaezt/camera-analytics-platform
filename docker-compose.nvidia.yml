@@ -1,0 +1,19 @@
+# Linux có GPU NVIDIA (CUDA + NVDEC). CHƯA CHẠY THỬ trên GPU thật. Cần driver NVIDIA và NVIDIA Container Toolkit:
+#   docker compose -f docker-compose.yml -f docker-compose.nvidia.yml up -d --build --wait
+services:
+  ai:
+    build:
+      context: ./ai
+      dockerfile: Dockerfile.nvidia
+    image: ${COMPOSE_PROJECT_NAME:-izp-app}-ai-nvidia
+    environment:
+      AI_DEVICE: ${AI_DEVICE:-auto}
+      AI_DECODE: ${AI_DECODE:-auto}
+      NVIDIA_DRIVER_CAPABILITIES: compute,video,utility # "video" cần cho NVDEC
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

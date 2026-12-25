@@ -39,7 +39,9 @@ def analyze(c, data, features="face,plate,crowd", headers=H, **extra):
 
 
 def test_health_is_open(empty):
-    assert empty.get("/health").json() == {"status": "ok"}
+    body = empty.get("/health").json()
+    assert body["status"] == "ok" and body["device"] in ("cpu", "coreml", "cuda")
+    assert body["decode"] in ("cpu", "videotoolbox", "cuda")
 
 
 @pytest.mark.parametrize("headers", [{}, {"X-AI-Token": "wrong"}])

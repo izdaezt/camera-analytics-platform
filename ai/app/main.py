@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException
 
-from . import config, pipeline
+from . import config, decode, device, pipeline
 from .errors import ApiError, translate
 from .images import decode_image
 from .registry import Registry
@@ -54,6 +54,7 @@ def create_app(registry: Registry | None = None, token: str | None = None, auto_
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        log.info("Suy luận: %s, giải mã video: %s", device.DEVICE, decode.DECODE)
         app.state.registry = registry or Registry(
             config.MODELS_DIR, serverless=config.SERVERLESS, bundled=config.BUNDLED_DIR, overrides=config.MODEL_OVERRIDES,
         )
@@ -89,7 +90,8 @@ def create_app(registry: Registry | None = None, token: str | None = None, auto_
 
     @app.get("/health")
     async def health():
-        return {"status": "ok"}
+        # models: thiết bị thật của từng model đã nạp.
+        return {"status": "ok", "device": device.DEVICE, "decode": decode.DECODE, "models": dict(device.Session.used)}
 
     # Các handler dưới đây khai báo "def" để FastAPI chạy trong threadpool, không chặn event loop.
     @app.get("/models")

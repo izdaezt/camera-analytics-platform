@@ -22,6 +22,91 @@ Cần Docker Desktop đang chạy. Lần đầu cần mạng (build, tải font 
 | `AI_MAX_PARALLEL` | 3 | số khung suy luận đồng thời; máy yếu đặt 2 |
 | `COMPOSE_PROFILES` | trống | `rtsp-demo` bật camera giả `rtsp://rtsp-demo:8554/walk` (tài khoản demo trong `.env.example`) |
 
+## Chạy bằng GPU
+
+Docker CPU ở trên vẫn là mặc định và không đổi. Dịch vụ AI chọn thiết bị bằng biến môi trường; thiếu phần cứng hay thư viện thì tự lùi về CPU và ghi cảnh báo.
+
+| Biến | Giá trị | Ý nghĩa |
+|---|---|---|
+| `AI_DEVICE` | `auto` (mặc định), `cpu`, `coreml`, `cuda` | thiết bị suy luận. YuNet và SFace chạy bằng OpenCV nên luôn ở CPU |
+| `AI_DECODE` | `auto` (mặc định), `cpu`, `videotoolbox`, `cuda` | giải mã video RTSP; `auto` đi theo `AI_DEVICE` |
+
+Đang chạy trên gì: `GET /health` của dịch vụ AI trả `device`, `decode` và `models` (thiết bị thật của từng model đã nạp); log có dòng `Suy luận: ..., giải mã video: ...` và `Model <id> chạy trên <thiết bị>`.
+
+### macOS Apple Silicon (AI chạy ngoài Docker)
+Docker trên Mac không dùng được GPU, nên chỉ web và database ở trong Docker. Cần Docker Desktop, `python3.12` (đã có thì không cài gì toàn hệ thống; thư viện nằm trong `ai/.venv`) và `.env` như bản Docker.
+
+    scripts/gpu.sh start    # tạo venv, chạy AI trên 127.0.0.1:8010, chạy web + db (+ camera giả)
+    scripts/gpu.sh status
+    scripts/gpu.sh logs
+    scripts/gpu.sh stop
+    scripts/gpu.sh stop && docker compose up -d --wait   # quay về bản Docker CPU
+
+- Dịch vụ AI chỉ nghe `127.0.0.1` (web trong Docker gọi qua `host.docker.internal`) và vẫn đòi `AI_TOKEN`. Đổi cổng: `AI_PORT`, `RTSP_PORT` trong `.env`.
+- Camera giả `rtsp://rtsp-demo:8554/walk`: cấu hình GPU mở cổng ở `127.0.0.1` và dịch vụ AI đổi tên đó sang `127.0.0.1` (`AI_HOST_ALIASES`), nên không phải sửa camera đã lưu.
+- **Model nằm riêng ở `ai/.models`.** Lần đầu, nếu container `ai` của bản Docker đang có thì model và lựa chọn model được chép sang; sau đó hai bên độc lập (đổi model ở bên này không đổi bên kia; đổi model nhúng mặt thì phải tạo lại đặc trưng).
+- Không tự chạy lại sau khi khởi động lại máy: gọi lại `scripts/gpu.sh start`.
+- `docker compose up` thường (và `verify.py`) đưa web về dùng AI trong Docker. Chạy `scripts/gpu.sh stop` trước, không thì dịch vụ AI trên máy vẫn đọc các camera đã nhận.
+- Bộ E2E viết cho cấu hình Docker: các test gọi `docker compose exec/logs ai` không chạy được ở chế độ GPU.
+- Log khởi động có cảnh báo `objc ... AVFFrameReceiver is implemented in both`: OpenCV và PyAV cùng mang một bản FFmpeg; chỉ liên quan thu hình từ thiết bị (AVFoundation), dịch vụ không dùng.
+- Giải mã VideoToolbox đi qua PyAV (FFmpeg): OpenCV cài bằng pip chỉ hỗ trợ VAAPI. PyAV đóng kèm x264/x265 (GPL): xem lại giấy phép nếu phân phối kèm sản phẩm.
+
+Model nào lên GPU (`COREML_MODELS` trong `ai/app/device.py`) là theo số đo. Đo lại trên máy khác:
+
+    cd ai && MODELS_DIR=$PWD/.models .venv/bin/python scripts/bench_device.py
+
+#### Số đo (26/12/2026, Mac Apple Silicon 10 CPU)
+Cùng máy, cùng nguồn; stack khác vẫn chạy nền (tải máy 4-5) nên coi là số gần đúng. "Trước" = dịch vụ AI trong Docker CPU. "Sau" = chạy trên macOS.
+
+Từng model (trung vị 100 lượt, cùng tiến trình trên macOS, ảnh thật; `scripts/bench_device.py`):
+
+| Model | CPU ms | CoreML ms | Chạy trên |
+|---|---|---|---|
+| yolox-tiny (người, mặc định) | 12,3 | 4,4 | CoreML |
+| yolox-s | 39,7 | 12,3 | CoreML |
+| youtureid (nhận lại người) | 12,7 | 4,5 | CoreML |
+| w600k-r50 (mặt) | 28,7 | 6,8 | CoreML |
+| adaface-ir101 (mặt) | 45,6 | 11,9 | CoreML |
+| lpd-yunet (biển số) | 3,9 | 2,3 | CoreML |
+| yolov9-t-384 / s-608 (biển số) | 8,9 / 48,8 | 6,3 / 13,1 khi có biển | **CPU**: CoreML lỗi khi khung không có biển số |
+| cct-s / cct-xs OCR | 5,7 / 1,1 | không biên dịch được | CPU |
+| MiniFASNet (người thật) | 1,4 | 2,0, điểm lệch tới 0,19 | CPU |
+| YuNet, SFace (OpenCV) | 6,8 / 4,0 | không chạy qua ONNX Runtime | CPU (SFace thử qua ONNX Runtime: CoreML chậm hơn) |
+
+`/analyze` (trung vị 30 lượt, ms):
+
+| Ảnh | Docker CPU | macOS CPU | macOS CoreML |
+|---|---|---|---|
+| 1 mặt (SFace) | 23 | 16 | 16 |
+| 7 mặt | 55 | 46 | 41 |
+| biển số | 32 | 22 | 21 |
+| đếm người (7 người) | 224 | 109 | 44 |
+
+Camera RTSP giả, đặt nhận diện 10 và hình 25 khung/giây (nguồn 15 khung/giây), đo 30 giây. Ô ghi: hình / nhận diện mỗi giây mỗi camera; CPU của dịch vụ AI (100% = 1 nhân; VideoToolbox gồm cả tiến trình giải mã của macOS):
+
+| Nguồn | Docker CPU | macOS CPU | CoreML, giải mã CPU | CoreML + VideoToolbox |
+|---|---|---|---|---|
+| 960x540 x1 | 15 / 10; 114% | 15 / 10; 86% | 15 / 10; 19% | 15 / 10; 21% |
+| 960x540 x4 | 15 / 9,8; 455% | 15 / 10; 185% | 15 / 10; 58% | 15 / 10; 58% |
+| 960x540 x8 | 14,0 / **4,3**; 479% | 14,2 / 9,4; 345% | 14,1 / 9,5; 69% | 15 / 10; 66% |
+| 1920x1080 x1 | 15 / 10; 135% | 15 / 10; 94% | 15 / 10; 79% | 15 / 10; 74% |
+| 1920x1080 x4 | 15 / 9,1; 543% | 15 / 10; 253% | 15 / 10; 127% | 15 / 10; 119% |
+
+- Một phần lợi ích đến từ việc ra khỏi Docker (cột macOS CPU), phần còn lại từ CoreML.
+- VideoToolbox chỉ tiết kiệm ít (vài % một nhân) ở các nguồn đã đo; muốn bỏ thì đặt `AI_DECODE=cpu`.
+- Kết quả khớp: số mặt, số người, chữ biển số giống nhau ở cả ba cấu hình; vector khuôn mặt SFace, w600k-r50, adaface-ir101 giữa CPU và GPU có cosine 1,0000, không phải đăng ký lại.
+- Chưa đo: camera IP thật, H.265, chạy nhiều giờ (bộ nhớ, nhiệt), webcam thật.
+
+### Linux có GPU NVIDIA (CUDA + NVDEC): CHƯA CHẠY THỬ
+Không có máy để thử. Mới kiểm: cấu hình compose hợp lệ, pip phân giải được thư viện cho linux/amd64, bản PyAV cho Linux được build với `--enable-nvdec`. **Chưa** build image, chưa chạy CUDA hay NVDEC, chưa đo.
+
+Cần driver NVIDIA đủ mới cho CUDA 13 và NVIDIA Container Toolkit.
+
+    docker compose -f docker-compose.yml -f docker-compose.nvidia.yml up -d --build --wait
+    docker compose exec ai python -c "import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8000/health').read().decode())"
+
+`/health` phải trả `"device":"cuda"`. `models` chỉ có sau khi đã phân tích ít nhất một khung; `cpu` ở đó nghĩa là model đã lùi về CPU. Quay lại CPU: bỏ `-f docker-compose.nvidia.yml`.
+
 ## Nâng cấp sang ID UUID v7 (migration `20261225200000_uuid_v7`)
 Migration đổi **mọi** ID bản ghi đang có sang UUID v7, giữ nguyên liên kết; chạy tự động khi container web khởi động (`prisma migrate deploy`).
 1. Sao lưu trước (xem "Sao lưu và khôi phục"). Muốn quay lại mã cũ thì phải khôi phục bản sao lưu này.
@@ -169,7 +254,7 @@ Cách này giữ được quản lý model trong app (trừ tải file lớn hơ
 5. Dọn dữ liệu quá hạn tự chạy mỗi giờ trong tiến trình web (không cần cron).
 
 ### Mở rộng cho hệ thống lớn
-- `ai` tách sang máy GPU (đổi `AI_URL`, dùng onnxruntime-gpu), nhân bản nhiều bản; bộ đếm vào/ra giữ trong bộ nhớ nên phải định tuyến dính theo camera hoặc chuyển sang Redis.
+- `ai` tách sang máy GPU (đổi `AI_URL`, xem "Chạy bằng GPU"), nhân bản nhiều bản; bộ đếm vào/ra giữ trong bộ nhớ nên phải định tuyến dính theo camera hoặc chuyển sang Redis.
 - PostgreSQL dùng dịch vụ quản lý có pgvector; thêm index HNSW khi mẫu khuôn mặt lên hàng chục nghìn.
 - Camera RTSP: worker riêng gọi cùng API `/analyze`.
 - Ảnh sự kiện chuyển từ DB sang object storage.

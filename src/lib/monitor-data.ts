@@ -20,7 +20,7 @@ export async function monitorStatus(groupId: string, locale: Locale): Promise<Mo
   const cameras = await db.camera.findMany({
     where: { active: true, groups: { some: { id: groupId } } },
     select: {
-      id: true, name: true, location: true, crowdThreshold: true, source: true,
+      id: true, name: true, location: true, crowdThreshold: true, source: true, detect: true,
       peopleDaily: { where: { day }, select: { total: true } },
     },
     orderBy: { name: "asc" },
@@ -46,7 +46,7 @@ export async function monitorStatus(groupId: string, locale: Locale): Promise<Mo
         total: peopleDaily[0]?.total ?? 0,
         state: live?.state ?? null,
         error: live?.error ? sourceError(live.error) : null,
-        count: live?.state === "running" ? live.count : null,
+        count: camera.detect && live?.state === "running" ? live.count : null,
       };
     }),
     alerts: events.map((e) => ({

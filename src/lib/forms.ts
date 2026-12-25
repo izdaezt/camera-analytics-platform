@@ -58,6 +58,7 @@ export const cameraSchema = z
     crowdThreshold: z.coerce.number("Ngưỡng không hợp lệ").int("Ngưỡng phải là số nguyên").min(1, "Ngưỡng tối thiểu là 1").max(10000, "Ngưỡng quá lớn"),
     linePosition: optional(z.coerce.number("Vị trí vạch không hợp lệ").min(0, "Vạch trong khoảng 0..1").max(1, "Vạch trong khoảng 0..1")),
     active: checkbox,
+    detect: checkbox,
     source: z.enum(["BROWSER", "RTSP"], "Loại nguồn không hợp lệ").default("BROWSER"),
     rtspUrl: z.string().trim().max(500, "Địa chỉ RTSP quá dài").default(""),
     rtspUser: z.string().trim().max(100, "Tên đăng nhập camera quá dài").default(""),

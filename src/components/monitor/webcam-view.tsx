@@ -20,13 +20,13 @@ export function WebcamView({ camera, onCount }: { camera: MonitorStatus["cameras
   const webcam = useWebcam(video);
   const [crowd, setCrowd] = useState<AnalyzeResult["crowd"]>(null);
   const [problem, setProblem] = useState("");
-  const id = camera.id;
+  const { id, detect } = camera;
   const live = webcam.state === "on";
   const stop = webcam.stop;
 
   // Cùng cách gửi khung như màn demo: chờ kết quả rồi mới gửi khung kế.
   useEffect(() => {
-    if (!live) return;
+    if (!live || !detect) return; // tắt nhận diện: chỉ xem hình, không gửi khung đi
     const controller = new AbortController();
     const { signal } = controller;
     const streamId = Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -73,7 +73,7 @@ export function WebcamView({ camera, onCount }: { camera: MonitorStatus["cameras
       setCrowd(null);
       onCount(id, null);
     };
-  }, [live, id, onCount, stop, t]);
+  }, [live, detect, id, onCount, stop, t]);
 
   const active = live || webcam.state === "starting";
   return (
@@ -90,16 +90,16 @@ export function WebcamView({ camera, onCount }: { camera: MonitorStatus["cameras
           <Button size="sm" onClick={() => { setProblem(""); void webcam.start(webcam.deviceId || undefined); }}><Video aria-hidden />{t("startWebcam")}</Button>
         )}
       </div>
-      {(webcam.error || problem) && <p role="alert" className="text-sm text-danger">{webcam.error || problem}</p>}
+      {(webcam.error || (detect && problem)) && <p role="alert" className="text-sm text-danger">{webcam.error || problem}</p>}
       <div className="relative overflow-hidden rounded-lg bg-black">
         {/* Video cao theo đúng tỉ lệ nguồn nên khung người khớp. */}
         <video ref={video} muted playsInline aria-label={t("frameAlt", { name: camera.name })} className={cn("block h-auto w-full", !live && "invisible absolute")} />
         {!live && (
           <div className="flex aspect-video items-center justify-center p-4 text-center text-sm text-neutral-300">
-            {t(webcam.state === "hidden" ? "hidden" : "webcamHint")}
+            {t(webcam.state === "hidden" ? "hidden" : detect ? "webcamHint" : "webcamHintOff")}
           </div>
         )}
-        {live && <Boxes boxes={crowd?.boxes ?? []} />}
+        {live && detect && <Boxes boxes={crowd?.boxes ?? []} />}
       </div>
     </div>
   );

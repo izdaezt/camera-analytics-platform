@@ -60,3 +60,8 @@ test("AC64: kiểm tra form nhóm", () => {
   assert.deepEqual(parse(cameraGroupSchema, { id: "", name: " Sảnh " }), { id: null, name: "Sảnh", cameraIds: [] });
   assert.throws(() => parse(cameraGroupSchema, { name: " " }), /tên nhóm/);
 });
+
+test("AC79: ô Nhận diện được đọc từ form, bỏ tích là tắt", () => {
+  assert.equal(form({ source: "BROWSER", detect: "on" }).detect, true);
+  assert.equal(form({ source: "BROWSER" }).detect, false);
+});

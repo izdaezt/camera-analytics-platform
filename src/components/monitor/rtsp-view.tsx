@@ -74,12 +74,12 @@ export function RtspView({ camera, feed, serverless, onCount }: {
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant={state === "error" ? "destructive" : state === "running" ? "default" : "secondary"} data-testid="source-state">{t(state)}</Badge>
         <span className="text-xs text-muted-foreground">RTSP</span>
-        {live && <span className="text-xs text-muted-foreground tabular-nums" data-testid="rate">{t("rate", { video: rate.video, analyzed: rate.analyzed })}</span>}
+        {live && <span className="text-xs text-muted-foreground tabular-nums" data-testid="rate">{camera.detect ? t("rate", { video: rate.video, analyzed: rate.analyzed }) : t("rateVideo", { video: rate.video })}</span>}
         {camera.error && <span className="min-w-0 text-xs text-danger [overflow-wrap:anywhere]">{camera.error}</span>}
       </div>
       <div className={cn("relative overflow-hidden rounded-lg bg-black", !live && "hidden")}>
         <canvas ref={canvas} role="img" aria-label={t("frameAlt", { name: camera.name })} className="block h-auto w-full" />
-        <Boxes boxes={boxes} />
+        {camera.detect && <Boxes boxes={boxes} />}
       </div>
       {!live && <div className="flex aspect-video items-center justify-center rounded-lg bg-black p-4 text-center text-sm text-neutral-300">{t("waiting")}</div>}
     </div>

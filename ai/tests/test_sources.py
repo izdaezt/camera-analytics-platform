@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -147,6 +148,86 @@ def test_stream_and_rate_change(client, monkeypatch):
     put(client, src("a", fps=5, liveFps=30))  # đổi tốc độ không nối lại camera
     assert len(opened) == 1
     assert put(client, src("a", fps=99)).status_code == 422
+
+
+def test_detect_off_keeps_video_without_running_model(monkeypatch):
+    picture = scene.background()
+
+    class Capture:
+        def isOpened(self):
+            return True
+
+        def grab(self):
+            time.sleep(1 / 30)
+            return True
+
+        def retrieve(self):
+            return True, picture
+
+        def release(self):
+            pass
+
+    opened, calls = [], []
+
+    def infer(image, state, now):
+        calls.append(now)
+        boxes = [(0.4, 0.3, 0.2, 0.5)]  # một người đứng yên
+        state, ids, _, _ = tracking.update(state, boxes, None, now)
+        return state, boxes, ids
+
+    def config(detect):
+        return sources.Config("a", "rtsp://h/x", fps=15, live_fps=25, detect=detect)
+
+    def wait(done):
+        deadline = time.time() + 10
+        while not done() and time.time() < deadline:
+            time.sleep(0.05)
+        assert done()
+
+    monkeypatch.setattr(sources, "open_capture", lambda url: opened.append(url) or Capture())
+    monkeypatch.setattr(tracking, "TRACK_TTL", 1.5)  # tắt lâu hơn thời gian nhớ người
+    group = sources.Sources(lambda: None, threading.Semaphore(2), 4, 5, 2)
+    group.infer = infer
+    try:
+        group.sync([config(True)])
+        source = group.get("a")
+        wait(lambda: source.new == 1)
+        assert group.sync([config(True)])[0]["newPeople"] == 1
+
+        off = group.sync([config(False)])[0]
+        assert group.get("a") is source and (off["state"], off["count"]) == ("running", 0)
+        assert source.latest() is None
+        time.sleep(0.3)
+        ran = len(calls)
+        time.sleep(2.0)
+        assert len(calls) == ran  # không chạy model
+        seq, data, boxes, analyzed = source.live(None)
+        assert data[:2] == b"\xff\xd8" and boxes == [] and analyzed == 0
+        wait(lambda: source.live(seq) is not None)  # hình vẫn chạy tiếp
+
+        group.sync([config(True)])
+        wait(lambda: len(calls) > ran + 10)
+        state = group.sync([config(True)])[0]
+        assert (state["count"], state["newPeople"]) == (1, 0)  # người còn đứng đó không bị đếm lại
+        assert len(opened) == 1  # không nối lại camera
+    finally:
+        group.close()
+
+
+def test_resume_counts_a_different_looking_person():
+    class Vector(tuple):
+        def __matmul__(self, other):
+            return sum(a * b for a, b in zip(self, other))
+
+    box, state = [(0.4, 0.3, 0.2, 0.5)], tracking.State()
+    for i in range(5):
+        state = tracking.update(state, box, None, i * 0.2, lambda _: Vector((1, 0)))[0]
+    state = tracking.resume(state, 100.0)
+    for i in range(20):
+        state = tracking.update(state, box, None, 100.0 + i * 0.2, lambda _: Vector((0, 1)))[0]
+        if state.new:
+            return
+    pytest.fail("người khác hẳn phải được đếm")
 
 
 # ---- model thật ----

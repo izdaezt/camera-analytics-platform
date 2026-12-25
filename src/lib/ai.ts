@@ -96,7 +96,7 @@ export async function aiUploadModel(file: Blob, filename: string, task: ModelTas
   return call<{ id: string }>("/models/upload", { method: "POST", body: form }, 300_000);
 }
 
-export type AiSource = { id: string; url: string; username: string; password: string; fps: number; liveFps: number };
+export type AiSource = { id: string; url: string; username: string; password: string; fps: number; liveFps: number; detect: boolean };
 export type AiSourceStatus = { id: string; state: "connecting" | "running" | "error"; error: string | null; count: number; newPeople: number };
 
 /** Trạng thái mong muốn của mọi nguồn RTSP (nguồn thiếu thì AI dừng). */

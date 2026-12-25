@@ -52,6 +52,8 @@ export function CameraDialog({ camera, copyOf, groups, serverless }: {
             ))}
           </fieldset>
           <CheckField id="active" name="active" label={t("cameras.activeLabel")} defaultChecked={from?.active ?? true} />
+          <CheckField id="detect" name="detect" label={m("detectLabel")} defaultChecked={from?.detect ?? true} />
+          <p className="text-xs text-muted-foreground">{m("detectHint")}</p>
         </ActionForm>
       )}
     </FormDialog>

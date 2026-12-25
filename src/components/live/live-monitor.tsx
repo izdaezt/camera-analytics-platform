@@ -60,13 +60,14 @@ export function LiveMonitor({ cameras, permitted, canModels }: { cameras: Camera
   const [stage, setStage] = useState(0); // đổi kích thước thì vẽ lại
 
   // Vòng lặp webcam đọc giá trị mới nhất mà không khởi động lại.
-  const settings = useRef({ cameraId, features });
+  const camera = cameras.find((c) => c.id === cameraId) ?? cameras[0];
+  const detect = camera.detect;
+  const settings = useRef({ cameraId, features, detect });
   useEffect(() => {
-    settings.current = { cameraId, features };
-  }, [cameraId, features]);
+    settings.current = { cameraId, features, detect };
+  }, [cameraId, features, detect]);
   const imageRequest = useRef<AbortController | null>(null);
 
-  const camera = cameras.find((c) => c.id === cameraId) ?? cameras[0];
   const live = webcam.state === "on";
   const view = live ? "webcam" : image ? "image" : "none";
   const size = view === "image" && image ? image : videoSize;
@@ -92,12 +93,12 @@ export function LiveMonitor({ cameras, permitted, canModels }: { cameras: Camera
       while (!signal.aborted) {
         let delay = 200;
         const element = video.current;
-        const { cameraId, features } = settings.current;
-        if (element?.videoWidth && features.length) {
+        const { cameraId, features, detect } = settings.current;
+        if (element?.videoWidth && features.length && detect) {
           try {
             const next = await analyze(await toJpeg(element), cameraId, features, streamId, signal, "LIVE");
             if (signal.aborted) break;
-            apply(next);
+            if (settings.current.cameraId === cameraId) apply(next); // đã đổi camera thì bỏ kết quả cũ
           } catch (e) {
             if (signal.aborted) break;
             const failed = toProblem(e);
@@ -194,7 +195,7 @@ export function LiveMonitor({ cameras, permitted, canModels }: { cameras: Camera
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="camera">{t("live.point")}</Label>
-                <NativeSelect id="camera" className="w-full" value={cameraId} onChange={(e) => { setCameraId(e.target.value); setResult(null); setTotals({ in: 0, out: 0 }); }}>
+                <NativeSelect id="camera" className="w-full" value={cameraId} onChange={(e) => { setCameraId(e.target.value); setResult(null); setProblem(null); imageRequest.current?.abort(); setBusy(false); setTotals({ in: 0, out: 0 }); }}>
                   {cameras.map((c) => <NativeSelectOption key={c.id} value={c.id}>{c.name}</NativeSelectOption>)}
                 </NativeSelect>
               </div>
@@ -231,7 +232,7 @@ export function LiveMonitor({ cameras, permitted, canModels }: { cameras: Camera
                   id="still"
                   type="file"
                   accept={IMAGE_TYPES.join(",")}
-                  disabled={!features.length}
+                  disabled={!features.length || !detect}
                   className="block max-w-full text-sm file:mr-3 file:h-8 file:cursor-pointer file:rounded-lg file:border file:border-input file:bg-background file:px-3 file:text-sm file:font-medium file:text-foreground"
                   onChange={(e) => {
                     const file = e.target.files?.[0];
@@ -241,13 +242,14 @@ export function LiveMonitor({ cameras, permitted, canModels }: { cameras: Camera
                 />
               </div>
               {view === "image" && image && (
-                <Button variant="outline" disabled={busy || !features.length} onClick={() => sendImage(image.blob)}><RefreshCw aria-hidden />{t("live.again")}</Button>
+                <Button variant="outline" disabled={busy || !features.length || !detect} onClick={() => sendImage(image.blob)}><RefreshCw aria-hidden />{t("live.again")}</Button>
               )}
             </div>
             {fileError && <p role="alert" className="text-sm text-danger">{fileError}</p>}
           </CardContent>
         </Card>
 
+        {!detect && <Alert><AlertDescription>{t("live.detectOff")}</AlertDescription></Alert>}
         {!features.length && <Alert><AlertDescription>{t("live.enableOne")}</AlertDescription></Alert>}
         {webcam.error && (
           <Alert variant="destructive"><TriangleAlert aria-hidden /><AlertTitle>{t("live.cameraUnusable")}</AlertTitle><AlertDescription>{webcam.error}</AlertDescription></Alert>

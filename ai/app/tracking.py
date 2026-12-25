@@ -30,6 +30,7 @@ SIM_FAR = 0.65  # nối lại ở bất kỳ đâu
 GALLERY_SIZE = 6
 GALLERY_EVERY = 2.0
 GALLERY_BUDGET = 2  # số người làm mới đặc trưng tối đa mỗi khung
+RESUME_GAP = 1.0  # đủ lâu để ghép có xét ngoại hình, vẫn trong ACTIVE_GAP để còn ghép theo vị trí
 
 Box = tuple[float, float, float, float]
 Describe = Callable[[int], "object | None"]  # chỉ số box -> vector đã chuẩn hoá (hỗ trợ @) hoặc None
@@ -124,6 +125,20 @@ def exited(t: Track) -> bool:
 def expired(t: Track, now: float) -> bool:
     ttl = TENTATIVE_TTL if not t.confirmed else EXIT_TTL if exited(t) else TRACK_TTL
     return now - t.seen > ttl
+
+
+def resume(state: State, now: float) -> State:
+    """Chạy tiếp sau khi tạm ngưng nhận diện: nhớ những người có mặt ở khung cuối, coi như vừa thấy.
+
+    Người vẫn đứng đó giữ nguyên track nên không bị đếm thêm; người khác hẳn ở cùng chỗ bị ngoại hình loại.
+    """
+    last = max((t.seen for t in state.tracks), default=0.0)
+    kept = tuple(
+        replace(t, seen=now - RESUME_GAP, velocity=(0.0, 0.0))
+        for t in state.tracks
+        if t.confirmed and t.seen == last
+    )
+    return replace(state, tracks=kept, new=0)
 
 
 def similarity(vector, gallery: tuple) -> float | None:

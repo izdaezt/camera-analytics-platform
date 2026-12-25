@@ -24,7 +24,7 @@ const contains = (value: string) => ({ contains: likeEscape(value), mode: "insen
 export function listCameras(opts: { activeOnly?: boolean } = {}): Promise<CameraRow[]> {
   return db.camera.findMany({
     where: opts.activeOnly ? { active: true } : undefined,
-    select: { id: true, name: true, location: true, crowdThreshold: true, linePosition: true, active: true },
+    select: { id: true, name: true, location: true, crowdThreshold: true, linePosition: true, active: true, detect: true },
     orderBy: { name: "asc" },
   });
 }
@@ -43,7 +43,7 @@ export async function listCameraSetup(): Promise<CameraSetupRow[]> {
   const [cameras, withPassword] = await Promise.all([
     db.camera.findMany({
       select: {
-        id: true, name: true, location: true, crowdThreshold: true, linePosition: true, active: true,
+        id: true, name: true, location: true, crowdThreshold: true, linePosition: true, active: true, detect: true,
         source: true, rtspUrl: true, rtspUser: true, analyzeFps: true, liveFps: true,
         groups: { select: { id: true, name: true }, orderBy: { name: "asc" } },
       },

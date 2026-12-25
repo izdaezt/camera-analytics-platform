@@ -13,7 +13,7 @@ export async function makeCamera(page: Page, name: string, opts: { threshold?: n
   await dialog.getByRole("textbox", { name: "Tên", exact: true }).fill(name);
   await dialog.getByLabel("Ngưỡng cảnh báo đông").fill(String(opts.threshold ?? 50));
   if (opts.line !== undefined) await dialog.getByLabel("Vạch đếm").fill(String(opts.line));
-  if (opts.active === false) await dialog.getByRole("checkbox").first().uncheck();
+  if (opts.active === false) await dialog.getByRole("checkbox", { name: "Đang sử dụng" }).uncheck();
   await dialog.getByRole("button", { name: "Lưu" }).click();
   await expect(dialog).toBeHidden();
 }

@@ -28,8 +28,8 @@ export type ActionResult = { ok: true; id?: string } | { ok: false; error: strin
 
 export type Page<T> = { items: T[]; total: number; page: number; pageSize: number };
 
-export type CameraRow = { id: string; name: string; location: string; crowdThreshold: number; linePosition: number | null; active: boolean };
-export type MonitorCamera = { id: string; name: string; location: string; crowdThreshold: number; source: "BROWSER" | "RTSP" };
+export type CameraRow = { id: string; name: string; location: string; crowdThreshold: number; linePosition: number | null; active: boolean; detect: boolean };
+export type MonitorCamera = { id: string; name: string; location: string; crowdThreshold: number; source: "BROWSER" | "RTSP"; detect: boolean };
 export type MonitorStatus = {
   cameras: (MonitorCamera & {
     total: number; // lượt người hôm nay
@@ -87,7 +87,7 @@ Checkbox gửi "on"; ô trống nghĩa là null.
                                deleteFace(id: string): Promise<ActionResult>
                                deletePerson(id: string): Promise<ActionResult>
   src/app/actions/vehicles.ts: saveVehicle (plate,ownerName,personId,type,status,validUntil), deleteVehicle(id)
-  src/app/actions/cameras.ts:  saveCamera (name,location,crowdThreshold,linePosition (0..1, trống = tắt),active), deleteCamera(id)
+  src/app/actions/cameras.ts:  saveCamera (name,location,crowdThreshold,linePosition (0..1, trống = tắt),active,detect), deleteCamera(id)
   src/app/actions/users.ts:    saveUser (email,name,roleId,active,password: bắt buộc khi tạo, ≥ 8 ký tự; trống khi sửa = giữ nguyên), deleteUser(id)
   src/app/actions/roles.ts:    saveRole (name, permissions: nhiều giá trị), deleteRole(id)
   src/app/actions/models.ts:   downloadModel(id), activateModel(id), deleteModel(id)

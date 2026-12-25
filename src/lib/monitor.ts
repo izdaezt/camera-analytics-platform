@@ -7,13 +7,13 @@ import { thumbnail } from "./images";
 import { addPeople } from "./monitor-people";
 import { sourceStates } from "./monitor-state";
 
-export type RtspCamera = { id: string; rtspUrl: string | null; rtspUser: string | null; rtspSecret: string | null; crowdThreshold: number; analyzeFps: number; liveFps: number };
+export type RtspCamera = { id: string; rtspUrl: string | null; rtspUser: string | null; rtspSecret: string | null; crowdThreshold: number; analyzeFps: number; liveFps: number; detect: boolean };
 
 export const defaultMonitorDeps = {
   cameras: (): Promise<RtspCamera[]> =>
     db.camera.findMany({
       where: { active: true, source: "RTSP" },
-      select: { id: true, rtspUrl: true, rtspUser: true, rtspSecret: true, crowdThreshold: true, analyzeFps: true, liveFps: true },
+      select: { id: true, rtspUrl: true, rtspUser: true, rtspSecret: true, crowdThreshold: true, analyzeFps: true, liveFps: true, detect: true },
     }),
   putSources: aiPutSources,
   frame: async (id: string) => (await aiSourceFrame(id))?.image ?? null,
@@ -59,7 +59,7 @@ export function createMonitor(deps: MonitorDeps = defaultMonitorDeps) {
         }
         try {
           const password = camera.rtspSecret ? deps.decrypt(camera.rtspSecret) : "";
-          sources.push({ id: camera.id, url: camera.rtspUrl, username: camera.rtspUser ?? "", password, fps: camera.analyzeFps, liveFps: camera.liveFps });
+          sources.push({ id: camera.id, url: camera.rtspUrl, username: camera.rtspUser ?? "", password, fps: camera.analyzeFps, liveFps: camera.liveFps, detect: camera.detect });
         } catch (error) {
           setState(camera.id, "error", "errorSecret");
           report("giải mã mật khẩu camera", error);
@@ -79,7 +79,9 @@ export function createMonitor(deps: MonitorDeps = defaultMonitorDeps) {
         statuses.map(async (status) => {
           const camera = byId.get(status.id);
           if (!camera) return;
-          setState(camera.id, status.state, status.error, status.count);
+          // Tắt nhận diện: camera vẫn được đọc để xem hình, nhưng không đếm, không ghi mẫu, không cảnh báo.
+          setState(camera.id, status.state, status.error, camera.detect ? status.count : 0);
+          if (!camera.detect) return;
           if (status.newPeople > 0) pending.set(camera.id, (pending.get(camera.id) ?? 0) + status.newPeople);
           if (status.state !== "running") return;
           try {

@@ -26,10 +26,21 @@ function encrypt(password: string) {
   }
 }
 
+/** Mật khẩu đã mã hoá của camera gốc, chỉ cho bản sao trỏ cùng máy. */
+async function secretOf(id: string, url: string | null) {
+  const source = await db.camera.findUnique({ where: { id }, select: { rtspUrl: true, rtspSecret: true } });
+  if (!source) throw new UserError("Không tìm thấy bản ghi");
+  if (source.rtspSecret && !sameRtspHost(source.rtspUrl, url)) {
+    throw new UserError("Địa chỉ máy đã đổi: nhập lại mật khẩu camera hoặc chọn xoá mật khẩu đã lưu");
+  }
+  return source.rtspSecret;
+}
+
 export async function saveCamera(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
   const user = await requirePermission("cameras.manage");
   return runAction(async () => {
-    const { id, rtspPassword, clearPassword, ...data } = parse(cameraSchema, Object.fromEntries(form));
+    const { id, rtspPassword, clearPassword, groupIds, cloneFrom, ...data } = parse(cameraSchema, { ...Object.fromEntries(form), groupIds: form.getAll("groupIds") });
+    const groups = groupIds.map((groupId) => ({ id: groupId }));
     // undefined = giữ mật khẩu đang lưu
     const rtspSecret = rtspPassword ? encrypt(rtspPassword) : clearPassword ? null : undefined;
     const camera = id
@@ -43,9 +54,12 @@ export async function saveCamera(_prev: ActionResult | null, form: FormData): Pr
               throw new UserError("Địa chỉ máy đã đổi: nhập lại mật khẩu camera hoặc chọn xoá mật khẩu đã lưu");
             }
           }
-          return tx.camera.update({ where: { id }, data: { ...data, rtspSecret }, select: { id: true, name: true } });
+          return tx.camera.update({ where: { id }, data: { ...data, rtspSecret, groups: { set: groups } }, select: { id: true, name: true } });
         })
-      : await db.camera.create({ data: { ...data, rtspSecret }, select: { id: true, name: true } });
+      : await db.camera.create({
+          data: { ...data, rtspSecret: rtspSecret === undefined && cloneFrom ? await secretOf(cloneFrom, data.rtspUrl) : rtspSecret, groups: { connect: groups } },
+          select: { id: true, name: true },
+        });
     await audit(user.id, id ? "camera.update" : "camera.create", camera.name);
     refresh();
     return camera.id;

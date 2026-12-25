@@ -30,6 +30,7 @@ export function listCameras(opts: { activeOnly?: boolean } = {}): Promise<Camera
 }
 
 export type CameraSetupRow = CameraRow & {
+  analyzeFps: number; liveFps: number;
   source: "BROWSER" | "RTSP";
   rtspUrl: string | null;
   rtspUser: string | null;
@@ -43,7 +44,7 @@ export async function listCameraSetup(): Promise<CameraSetupRow[]> {
     db.camera.findMany({
       select: {
         id: true, name: true, location: true, crowdThreshold: true, linePosition: true, active: true,
-        source: true, rtspUrl: true, rtspUser: true,
+        source: true, rtspUrl: true, rtspUser: true, analyzeFps: true, liveFps: true,
         groups: { select: { id: true, name: true }, orderBy: { name: "asc" } },
       },
       orderBy: { name: "asc" },

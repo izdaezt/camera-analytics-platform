@@ -58,6 +58,13 @@ export const ERRORS_EN: Record<string, string> = {
   "tên nhóm quá dài": "Group name is too long",
   "Tên nhóm đã tồn tại": "Group name already exists",
   "Quá nhiều camera trong một nhóm": "Too many cameras in one group",
+  "Quá nhiều nhóm": "Too many groups",
+  "Tốc độ nhận diện không hợp lệ": "Invalid detection rate",
+  "Tốc độ nhận diện phải là số nguyên": "Detection rate must be a whole number",
+  "Tốc độ nhận diện từ 1 đến 15": "Detection rate must be between 1 and 15",
+  "Tốc độ hiển thị không hợp lệ": "Invalid display rate",
+  "Tốc độ hiển thị phải là số nguyên": "Display rate must be a whole number",
+  "Tốc độ hiển thị từ 5 đến 30": "Display rate must be between 5 and 30",
 
   "Dữ liệu đã tồn tại": "This record already exists",
   "Không tìm thấy bản ghi": "Record not found",

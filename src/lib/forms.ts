@@ -63,6 +63,10 @@ export const cameraSchema = z
     rtspUser: z.string().trim().max(100, "Tên đăng nhập camera quá dài").default(""),
     rtspPassword: z.string().max(200, "Mật khẩu camera quá dài").default(""), // không trim: dấu cách là một phần mật khẩu
     clearPassword: checkbox,
+    groupIds: z.array(idSchema).max(100, "Quá nhiều nhóm").default([]),
+    cloneFrom: optionalId, // camera gốc khi nhân bản
+    analyzeFps: z.coerce.number("Tốc độ nhận diện không hợp lệ").int("Tốc độ nhận diện phải là số nguyên").min(1, "Tốc độ nhận diện từ 1 đến 15").max(15, "Tốc độ nhận diện từ 1 đến 15").default(10),
+    liveFps: z.coerce.number("Tốc độ hiển thị không hợp lệ").int("Tốc độ hiển thị phải là số nguyên").min(5, "Tốc độ hiển thị từ 5 đến 30").max(30, "Tốc độ hiển thị từ 5 đến 30").default(25),
   })
   .transform(({ rtspUrl, rtspUser, rtspPassword, clearPassword, ...camera }, ctx) => {
     // Đổi về Webcam thì bỏ hết thông tin kết nối.

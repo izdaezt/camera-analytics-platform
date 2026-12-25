@@ -7,13 +7,13 @@ import { thumbnail } from "./images";
 import { addPeople } from "./monitor-people";
 import { sourceStates } from "./monitor-state";
 
-export type RtspCamera = { id: string; rtspUrl: string | null; rtspUser: string | null; rtspSecret: string | null; crowdThreshold: number };
+export type RtspCamera = { id: string; rtspUrl: string | null; rtspUser: string | null; rtspSecret: string | null; crowdThreshold: number; analyzeFps: number; liveFps: number };
 
 export const defaultMonitorDeps = {
   cameras: (): Promise<RtspCamera[]> =>
     db.camera.findMany({
       where: { active: true, source: "RTSP" },
-      select: { id: true, rtspUrl: true, rtspUser: true, rtspSecret: true, crowdThreshold: true },
+      select: { id: true, rtspUrl: true, rtspUser: true, rtspSecret: true, crowdThreshold: true, analyzeFps: true, liveFps: true },
     }),
   putSources: aiPutSources,
   frame: async (id: string) => (await aiSourceFrame(id))?.image ?? null,
@@ -59,7 +59,7 @@ export function createMonitor(deps: MonitorDeps = defaultMonitorDeps) {
         }
         try {
           const password = camera.rtspSecret ? deps.decrypt(camera.rtspSecret) : "";
-          sources.push({ id: camera.id, url: camera.rtspUrl, username: camera.rtspUser ?? "", password });
+          sources.push({ id: camera.id, url: camera.rtspUrl, username: camera.rtspUser ?? "", password, fps: camera.analyzeFps, liveFps: camera.liveFps });
         } catch (error) {
           setState(camera.id, "error", "errorSecret");
           report("giải mã mật khẩu camera", error);

@@ -112,6 +112,43 @@ def test_missing_person_model_is_reported(client, monkeypatch):
     assert client.get("/sources/a/frame", headers=H).status_code == 404
 
 
+def test_stream_and_rate_change(client, monkeypatch):
+    picture = scene.background()  # dựng một lần: vẽ mỗi khung thì camera giả không đạt nổi 30 khung/giây
+
+    class Capture:
+        def isOpened(self):
+            return True
+
+        def grab(self):
+            time.sleep(1 / 30)
+            return True
+
+        def retrieve(self):
+            return True, picture
+
+        def release(self):
+            pass
+
+    opened = []
+    monkeypatch.setattr(sources, "open_capture", lambda url: opened.append(url) or Capture())
+    monkeypatch.setattr(sources, "STREAM_SECONDS", 2.0)
+    assert client.get("/sources/stream?ids=a").status_code == 401
+    put(client, src("a", fps=10, liveFps=25))
+    time.sleep(0.5)
+    data = client.get("/sources/stream?ids=a,missing", headers=H).content
+    frames, at = 0, 0
+    while at < len(data):
+        end = data.index(b"\n", at)
+        head = json.loads(data[at:end])
+        assert head["id"] == "a" and data[end + 1 : end + 3] == b"\xff\xd8"
+        at = end + 1 + head["size"]
+        frames += 1
+    assert 30 <= frames <= 55, frames  # 2 giây ở 25 khung/giây, chừa sai số máy
+    put(client, src("a", fps=5, liveFps=30))  # đổi tốc độ không nối lại camera
+    assert len(opened) == 1
+    assert put(client, src("a", fps=99)).status_code == 422
+
+
 # ---- model thật ----
 def counted(registry, frames, fps):
     state, total = tracking.State(), 0

@@ -2,7 +2,7 @@
 
 import { useT } from "@/i18n/client";
 import { views } from "@/i18n/messages/views";
-import { Pencil, Plus } from "lucide-react";
+import { Copy, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { deleteCamera, saveCamera } from "@/app/actions/cameras";
 import { ActionForm, CheckField, ConfirmButton, Field, FormDialog } from "@/components/forms";
@@ -14,14 +14,22 @@ import { cameraMessages } from "@/i18n/messages/cameras";
 import type { CameraSetupRow } from "@/lib/queries";
 import { splitRtspUrl } from "@/lib/rtsp-url";
 
-export function CameraDialog({ camera, serverless }: { camera?: CameraSetupRow; serverless: boolean }) {
+export function CameraDialog({ camera, copyOf, groups, serverless }: {
+  camera?: CameraSetupRow; copyOf?: CameraSetupRow; groups: CameraSetupRow["groups"]; serverless: boolean;
+}) {
   const t = useT(views);
+  const m = useT(cameraMessages);
+  const from = camera ?? copyOf; // giá trị điền sẵn
+  const member = new Set(from?.groups.map((g) => g.id));
+  const copyLabel = copyOf ? m("cameraCopy", { name: copyOf.name }) : "";
   return (
     <FormDialog
-      title={camera ? t("cameras.editTitle", { name: camera.name }) : t("cameras.add")}
+      title={camera ? t("cameras.editTitle", { name: camera.name }) : copyOf ? copyLabel : t("cameras.add")}
       trigger={
         camera ? (
           <Button variant="outline" size="icon-sm" aria-label={t("cameras.editTitle", { name: camera.name })}><Pencil aria-hidden /></Button>
+        ) : copyOf ? (
+          <Button variant="outline" size="icon-sm" aria-label={copyLabel}><Copy aria-hidden /></Button>
         ) : (
           <Button><Plus aria-hidden />{t("cameras.add")}</Button>
         )
@@ -30,12 +38,20 @@ export function CameraDialog({ camera, serverless }: { camera?: CameraSetupRow; 
       {(close) => (
         <ActionForm action={saveCamera} onSuccess={close}>
           {camera && <input type="hidden" name="id" value={camera.id} />}
-          <Field id="name" name="name" label={t("cameras.name")} required maxLength={100} defaultValue={camera?.name} autoFocus />
-          <Field id="location" name="location" label={t("cameras.location")} maxLength={200} defaultValue={camera?.location} />
-          <Field id="crowdThreshold" name="crowdThreshold" type="number" min={1} max={10000} step={1} required label={t("cameras.thresholdLabel")} defaultValue={camera?.crowdThreshold ?? 5} />
-          <Field id="linePosition" name="linePosition" type="number" min={0} max={1} step={0.01} label={t("cameras.lineLabel")} defaultValue={camera?.linePosition ?? ""} hint={t("cameras.lineHint")} />
-          <SourceFields camera={camera} serverless={serverless} />
-          <CheckField id="active" name="active" label={t("cameras.activeLabel")} defaultChecked={camera?.active ?? true} />
+          {copyOf && <input type="hidden" name="cloneFrom" value={copyOf.id} />}
+          <Field id="name" name="name" label={t("cameras.name")} required maxLength={100} defaultValue={copyOf ? m("copyName", { name: copyOf.name }).slice(0, 100) : camera?.name} autoFocus />
+          <Field id="location" name="location" label={t("cameras.location")} maxLength={200} defaultValue={from?.location} />
+          <Field id="crowdThreshold" name="crowdThreshold" type="number" min={1} max={10000} step={1} required label={t("cameras.thresholdLabel")} defaultValue={from?.crowdThreshold ?? 5} />
+          <Field id="linePosition" name="linePosition" type="number" min={0} max={1} step={0.01} label={t("cameras.lineLabel")} defaultValue={from?.linePosition ?? ""} hint={t("cameras.lineHint")} />
+          <SourceFields camera={from} copy={Boolean(copyOf)} serverless={serverless} />
+          <fieldset className="min-w-0 space-y-2">
+            <legend className="mb-2 text-sm font-medium">{m("groups")}</legend>
+            {groups.length === 0 && <p className="text-sm text-muted-foreground">{m("cameraNoGroupsYet")}</p>}
+            {groups.map((g) => (
+              <CheckField key={g.id} id={`camera-group-${g.id}`} name="groupIds" value={g.id} label={g.name} defaultChecked={member.has(g.id)} />
+            ))}
+          </fieldset>
+          <CheckField id="active" name="active" label={t("cameras.activeLabel")} defaultChecked={from?.active ?? true} />
         </ActionForm>
       )}
     </FormDialog>
@@ -43,7 +59,7 @@ export function CameraDialog({ camera, serverless }: { camera?: CameraSetupRow; 
 }
 
 // Ô riêng cho từng lần mở hộp thoại: mật khẩu luôn trống, không nhận từ máy chủ.
-function SourceFields({ camera, serverless }: { camera?: CameraSetupRow; serverless: boolean }) {
+function SourceFields({ camera, copy, serverless }: { camera?: CameraSetupRow; copy: boolean; serverless: boolean }) {
   const t = useT(cameraMessages);
   const [source, setSource] = useState(camera?.source ?? "BROWSER");
 
@@ -81,9 +97,13 @@ function SourceFields({ camera, serverless }: { camera?: CameraSetupRow; serverl
           <Field id="rtspUser" name="rtspUser" label={t("user")} maxLength={100} defaultValue={camera?.rtspUser ?? ""} autoComplete="off" />
           <Field
             id="rtspPassword" name="rtspPassword" type="password" label={t("password")} maxLength={200} autoComplete="new-password"
-            hint={camera?.hasPassword ? t("passwordKeep") : undefined}
+            hint={camera?.hasPassword ? t(copy ? "passwordFromSource" : "passwordKeep") : undefined}
           />
           {camera?.hasPassword && <CheckField id="clearPassword" name="clearPassword" label={t("passwordClear")} />}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="liveFps" name="liveFps" type="number" min={5} max={30} step={1} required label={t("liveFps")} defaultValue={camera?.liveFps ?? 25} />
+            <Field id="analyzeFps" name="analyzeFps" type="number" min={1} max={15} step={1} required label={t("analyzeFps")} defaultValue={camera?.analyzeFps ?? 10} />
+          </div>
         </>
       )}
     </>

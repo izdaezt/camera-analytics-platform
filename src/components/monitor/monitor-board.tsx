@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { useLiveFeed } from "@/components/monitor/live-feed";
 import { RtspView } from "@/components/monitor/rtsp-view";
 import { Tile } from "@/components/monitor/tile";
 import { WebcamView } from "@/components/monitor/webcam-view";
@@ -49,6 +50,9 @@ export function MonitorBoard({ groupId, initial, serverless, canViewImages }: {
     };
   }, [groupId]);
 
+  const rtsp = status.cameras.filter((c) => c.source === "RTSP").map((c) => c.id).join();
+  const feed = useLiveFeed(groupId, rtsp, !serverless);
+
   const countOf = (camera: MonitorStatus["cameras"][number]) =>
     camera.source === "RTSP" && camera.state !== "running" ? null : (seen[camera.id] ?? camera.count);
 
@@ -67,7 +71,7 @@ export function MonitorBoard({ groupId, initial, serverless, canViewImages }: {
             <li key={camera.id} className="min-w-0">
               <Tile camera={camera} count={countOf(camera)}>
                 {camera.source === "RTSP" ? (
-                  <RtspView camera={camera} serverless={serverless} onCount={report} />
+                  <RtspView camera={camera} feed={feed} serverless={serverless} onCount={report} />
                 ) : (
                   <WebcamView camera={camera} onCount={report} />
                 )}

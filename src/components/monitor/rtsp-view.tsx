@@ -1,79 +1,87 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { LiveFeed, LiveFrame } from "@/components/monitor/live-feed";
 import { Boxes } from "@/components/monitor/tile";
 import { Badge } from "@/components/ui/badge";
 import { useT } from "@/i18n/client";
 import { monitor } from "@/i18n/messages/monitor";
-import type { Box, MonitorStatus } from "@/lib/contracts";
+import type { MonitorStatus } from "@/lib/contracts";
+import { cn } from "@/lib/utils";
 
-type Frame = { url: string; boxes: { box: Box; trackId: number }[] };
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-export function RtspView({ camera, serverless, onCount }: {
-  camera: MonitorStatus["cameras"][number]; serverless: boolean; onCount: (id: string, count: number | null) => void;
+export function RtspView({ camera, feed, serverless, onCount }: {
+  camera: MonitorStatus["cameras"][number]; feed: LiveFeed; serverless: boolean; onCount: (id: string, count: number | null) => void;
 }) {
   const t = useT(monitor);
-  const [frame, setFrame] = useState<Frame | null>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [boxes, setBoxes] = useState<LiveFrame["boxes"]>([]);
+  const [rate, setRate] = useState<{ video: number; analyzed: number } | null>(null);
   const id = camera.id;
+  const state = camera.state ?? "connecting";
 
-  // Lấy khung kế tiếp khi khung trước đã về.
   useEffect(() => {
-    if (serverless) return;
-    const controller = new AbortController();
-    let url = "";
-    void (async () => {
-      while (!controller.signal.aborted) {
-        let delay = 2000;
-        if (!document.hidden) {
-          try {
-            const response = await fetch(`/api/cameras/${encodeURIComponent(id)}/frame`, {
-              signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
-            });
-            if (response.status === 401 || response.status === 403) break;
-            if (!response.ok) throw new Error();
-            const boxes = JSON.parse(response.headers.get("x-boxes") || "[]") as Frame["boxes"];
-            const count = Number(response.headers.get("x-count"));
-            const blob = await response.blob();
-            if (controller.signal.aborted) break;
-            if (url) URL.revokeObjectURL(url);
-            url = URL.createObjectURL(blob);
-            setFrame({ url, boxes });
-            onCount(id, Number.isFinite(count) ? count : null);
-            delay = 500;
-          } catch {
-            if (controller.signal.aborted) break;
-            setFrame(null);
-            onCount(id, null);
+    let busy = false;
+    let shown = 0;
+    let last = "";
+    const analyzed = new Set<number>();
+    let started = performance.now();
+    const unsubscribe = feed.subscribe(id, async (frame) => {
+      if (frame.analyzed) analyzed.add(frame.analyzed);
+      if (busy) return; // máy chậm thì bỏ khung, không dồn hàng
+      busy = true;
+      try {
+        const bitmap = await createImageBitmap(frame.image);
+        const view = canvas.current;
+        if (view) {
+          if (view.width !== bitmap.width || view.height !== bitmap.height) {
+            view.width = bitmap.width;
+            view.height = bitmap.height;
           }
+          view.getContext("2d")?.drawImage(bitmap, 0, 0);
+          shown += 1;
         }
-        await sleep(delay);
+        bitmap.close();
+        const key = JSON.stringify(frame.boxes);
+        if (key !== last) {
+          last = key;
+          setBoxes(frame.boxes);
+        }
+        onCount(id, frame.analyzed ? frame.boxes.length : null);
+      } catch {
+        // khung hỏng: chờ khung sau
+      } finally {
+        busy = false;
       }
-    })();
+    });
+    // Số đo thật trên trình duyệt, tính mỗi 2 giây.
+    const timer = setInterval(() => {
+      const seconds = (performance.now() - started) / 1000;
+      setRate(shown ? { video: Math.round(shown / seconds), analyzed: Math.round(analyzed.size / seconds) } : null);
+      shown = 0;
+      analyzed.clear();
+      started = performance.now();
+    }, 2000);
     return () => {
-      controller.abort();
-      if (url) URL.revokeObjectURL(url);
+      unsubscribe();
+      clearInterval(timer);
     };
-  }, [id, serverless, onCount]);
+  }, [id, feed, onCount]);
 
   if (serverless) return <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{t("serverless")}</p>;
-  const state = camera.state ?? "connecting";
+  const live = state === "running" && rate !== null;
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant={state === "error" ? "destructive" : state === "running" ? "default" : "secondary"} data-testid="source-state">{t(state)}</Badge>
         <span className="text-xs text-muted-foreground">RTSP</span>
+        {live && <span className="text-xs text-muted-foreground tabular-nums" data-testid="rate">{t("rate", { video: rate.video, analyzed: rate.analyzed })}</span>}
         {camera.error && <span className="min-w-0 text-xs text-danger [overflow-wrap:anywhere]">{camera.error}</span>}
       </div>
-      {frame ? (
-        <div className="relative overflow-hidden rounded-lg bg-black">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={frame.url} alt={t("frameAlt", { name: camera.name })} className="block h-auto w-full" />
-          <Boxes boxes={frame.boxes} />
-        </div>
-      ) : (
-        <div className="flex aspect-video items-center justify-center rounded-lg bg-black p-4 text-center text-sm text-neutral-300">{t("waiting")}</div>
-      )}
+      <div className={cn("relative overflow-hidden rounded-lg bg-black", !live && "hidden")}>
+        <canvas ref={canvas} role="img" aria-label={t("frameAlt", { name: camera.name })} className="block h-auto w-full" />
+        <Boxes boxes={boxes} />
+      </div>
+      {!live && <div className="flex aspect-video items-center justify-center rounded-lg bg-black p-4 text-center text-sm text-neutral-300">{t("waiting")}</div>}
     </div>
   );
 }

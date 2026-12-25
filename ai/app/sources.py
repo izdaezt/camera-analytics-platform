@@ -3,12 +3,13 @@
 Địa chỉ có mật khẩu chỉ nằm trong bộ nhớ: không ghi log, không đưa vào thông báo lỗi.
 """
 
+import asyncio
 import json
 import logging
 import os
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import quote, urlsplit
 
 # Đặt trước khi OpenCV mở nguồn đầu tiên. Danh sách giao thức chặn FFmpeg bị dẫn sang file/http;
@@ -17,6 +18,8 @@ os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp|protocol_white
 os.environ["OPENCV_FFMPEG_LOGLEVEL"] = "-8"
 
 import cv2  # noqa: E402
+
+from starlette.concurrency import run_in_threadpool  # noqa: E402
 
 from . import pipeline, tracking  # noqa: E402
 
@@ -27,6 +30,8 @@ READ_TIMEOUT_MS = 8000
 MAX_BACKOFF = 30.0
 MAX_WIDTH = 1280  # khung lớn hơn được thu lại trước khi đếm
 JPEG_WIDTH = 960
+STREAM_SECONDS = 60.0  # hết giờ thì trình duyệt nối lại, nhờ đó quyền được kiểm tra lại
+WATCHED_SECONDS = 3.0  # không ai xem thì chỉ giải mã đủ khung để đếm
 
 E_CONNECT = "Không kết nối được camera, đang thử lại."
 E_SCHEME = "Địa chỉ camera phải là rtsp:// hoặc rtsps://."
@@ -41,6 +46,9 @@ class Config:
     url: str
     username: str = ""
     password: str = ""
+    # Đổi tốc độ không nối lại camera (so sánh bỏ qua), để không mất dấu người đang đứng.
+    fps: float | None = field(default=None, compare=False)
+    live_fps: float | None = field(default=None, compare=False)
 
     def __repr__(self) -> str:  # không bao giờ in địa chỉ hay mật khẩu
         return f"Config(id={self.id!r})"
@@ -64,6 +72,14 @@ def build_url(url: str, username: str = "", password: str = "") -> str | None:
     return f"{parts.scheme}://{userinfo + '@' if userinfo else ''}{host}{rest}"
 
 
+def encode(image) -> bytes | None:
+    h, w = image.shape[:2]
+    if w > JPEG_WIDTH:
+        image = cv2.resize(image, (JPEG_WIDTH, round(h * JPEG_WIDTH / w)), interpolation=cv2.INTER_AREA)
+    ok, data = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 75])
+    return data.tobytes() if ok else None
+
+
 def open_capture(url: str):
     # Chỉ backend FFmpeg: không để OpenCV thử backend khác (đọc file, chuỗi ảnh, gstreamer...).
     return cv2.VideoCapture(
@@ -76,7 +92,9 @@ class Source:
     def __init__(self, config: Config, infer, fps: float, pending: int = 0, error: str | None = None):
         self.config = config
         self.infer = infer  # (ảnh, state, now) -> (state, boxes, ids) hoặc None khi chưa có model
-        self.interval = 1.0 / fps
+        self.default_fps = fps
+        self.watched = float("-inf")  # lần cuối có người xem hình trực tiếp
+        self.live_jpeg = None  # (seq, bytes)
         self.cond = threading.Condition()
         self.stopped = threading.Event()
         self.state, self.error = ("error", error) if error else ("connecting", None)
@@ -97,6 +115,30 @@ class Source:
                 thread = threading.Thread(target=target, args=args, daemon=True, name=f"source-{config.id}")
                 thread.start()
                 self.threads.append(thread)
+
+    @property
+    def fps(self) -> float:
+        return self.config.fps or self.default_fps
+
+    def read_fps(self, now: float) -> float:
+        watched = now - self.watched < WATCHED_SECONDS
+        return max(self.fps, self.config.live_fps or self.fps) if watched else self.fps
+
+    def live(self, after: int | None) -> tuple[int, bytes, list, int] | None:
+        """Khung mới nhất kèm khung bao của lượt đếm gần nhất; None nếu chưa có khung mới hơn `after`."""
+        with self.cond:
+            self.watched = time.monotonic()
+            if self.state != "running" or self.frame is None or self.frame[0] == after:
+                return None
+            seq, _, image = self.frame
+            analyzed, boxes = (self.result[0], self.result[2]) if self.result else (0, [])
+            cached = self.live_jpeg
+        if not cached or cached[0] != seq:
+            data = encode(image)
+            if data is None:
+                return None
+            self.live_jpeg = cached = (seq, data)
+        return seq, cached[1], boxes, analyzed
 
     def stop(self) -> None:
         self.stopped.set()
@@ -125,12 +167,13 @@ class Source:
                     if not capture.grab():  # đọc hết mọi khung để luôn ở khung mới nhất
                         break
                     now = time.monotonic()
-                    if now < due:
+                    if now < due - 0.005:
                         continue
                     ok, image = capture.retrieve()
                     if not ok:
                         break
-                    due = now + self.interval * 0.9
+                    # cộng dồn: camera 30 khung/giây vẫn lấy được đúng 25, không bị tụt còn 15
+                    due = max(due + 1.0 / self.read_fps(now), now)
                     h, w = image.shape[:2]
                     if w > MAX_WIDTH:
                         image = cv2.resize(image, (MAX_WIDTH, round(h * MAX_WIDTH / w)), interpolation=cv2.INTER_AREA)
@@ -168,7 +211,7 @@ class Source:
                 if self.stopped.is_set():
                     return
                 done, read_at, image = self.frame
-            next_at = time.monotonic() + self.interval
+            next_at = max(next_at + 1.0 / self.fps, time.monotonic())
             try:
                 found = self.infer(image, tracks, read_at)
             except Exception as exc:
@@ -208,13 +251,10 @@ class Source:
                 return None
             seq, image, boxes, _ = self.result
             if self.jpeg is None or self.jpeg[0] != seq:
-                h, w = image.shape[:2]
-                if w > JPEG_WIDTH:
-                    image = cv2.resize(image, (JPEG_WIDTH, round(h * JPEG_WIDTH / w)), interpolation=cv2.INTER_AREA)
-                ok, data = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 75])
-                if not ok:
+                data = encode(image)
+                if data is None:
                     return None
-                self.jpeg = (seq, data.tobytes())
+                self.jpeg = (seq, data)
             return self.jpeg[1], json.dumps(boxes, separators=(",", ":")), len(boxes)
 
 
@@ -229,6 +269,7 @@ class Sources:
         self.max_sources, self.fps = max_sources, fps
         self.lock = threading.Lock()
         self.items: dict[str, Source] = {}
+        self.closed = False
 
     def infer(self, image, state: tracking.State, now: float):
         registry = self.registry()
@@ -249,6 +290,7 @@ class Sources:
             for config in wanted:
                 old = self.items.get(config.id)
                 if old and old.config == config and old.error != E_LIMIT:
+                    old.config = config  # nhận tốc độ mới
                     continue
                 if old:
                     old.stop()
@@ -264,7 +306,23 @@ class Sources:
         with self.lock:
             return self.items.get(source_id)
 
+    async def stream(self, ids: list[str]):
+        """Nhiều camera chung một luồng: mỗi gói là một dòng JSON {id, size, boxes, analyzed} rồi tới ảnh JPEG."""
+        sent: dict[str, int] = {}
+        end = time.monotonic() + STREAM_SECONDS
+        while time.monotonic() < end and not self.closed:
+            for source_id in ids:
+                source = self.get(source_id)
+                packet = source and await run_in_threadpool(source.live, sent.get(source_id))
+                if not packet:
+                    continue
+                sent[source_id], data, boxes, analyzed = packet
+                head = {"id": source_id, "size": len(data), "boxes": boxes, "analyzed": analyzed}
+                yield json.dumps(head, separators=(",", ":")).encode() + b"\n" + data
+            await asyncio.sleep(0.008)
+
     def close(self) -> None:
+        self.closed = True
         with self.lock:
             items, self.items = list(self.items.values()), {}
         for source in items:

@@ -16,3 +16,14 @@ Quyết định của chủ dự án (2026-12-25): "một người chỉ đếm 
 | AC72 | Should | Bản Vercel: nói rõ RTSP không chạy trên serverless thay vì lỗi |
 
 Giới hạn chấp nhận: rời khung hình lâu hơn thời gian nhớ rồi quay lại thì tính người mới; che khuất dày đặc vẫn có thể đếm trùng hoặc sót.
+
+## Bổ sung 25/12/2026 (sau bàn giao v4)
+
+| AC | Mức | Tiêu chí |
+|---|---|---|
+| AC73 | Must | Thêm hoặc sửa camera chọn được nhiều nhóm; bỏ tích thì gỡ khỏi nhóm; chưa có nhóm thì hộp thoại chỉ cách tạo. |
+| AC74 | Must | Nút Nhân bản mở hộp thoại điền sẵn (tên "… (bản sao)", vị trí, ngưỡng, vạch, nguồn, nhóm, tốc độ). Mật khẩu để trống thì chép của camera gốc ở máy chủ, chỉ khi cùng giao thức, máy, cổng; khác thì báo lỗi. Mật khẩu không xuống trình duyệt. |
+| AC75 | Must | Camera RTSP đặt được tốc độ hình trực tiếp (5-30, mặc định 25) và nhận diện (1-15, mặc định 10) trên trang Camera; đổi có hiệu lực không cần khởi động lại, không nối lại camera, không đếm lại người đang đứng. |
+| AC76 | Must | Trang Giám sát phát hình liên tục của mọi camera RTSP trong nhóm qua một kết nối, kèm khung nhận diện và số khung đo được; không đăng nhập hoặc thiếu quyền thì không xem được. |
+| AC77 | Must | Tốc độ đạt được: hình bằng min(cấu hình, tốc độ camera), nhận diện bằng cấu hình, khi máy đủ tài nguyên. Không đạt thì ghi số đo. |
+| AC78 | Must | Người đi từ đầu đến cuối vẫn chỉ đếm 1 ở 10 khung/giây (và 5). |

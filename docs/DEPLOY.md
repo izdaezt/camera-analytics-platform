@@ -18,7 +18,7 @@ Cần Docker Desktop đang chạy. Lần đầu cần mạng (build, tải font 
 |---|---|---|
 | `CAMERA_SECRET` | bắt buộc | khoá mã hoá mật khẩu camera, ít nhất 16 ký tự ngẫu nhiên; đổi khoá thì nhập lại mật khẩu camera |
 | `MAX_SOURCES` | 8 | số camera RTSP đọc cùng lúc |
-| `STREAM_FPS` | 5 | số khung đếm người mỗi giây cho mỗi camera |
+| `STREAM_FPS` | 5 | mặc định của dịch vụ AI; app đặt tốc độ riêng cho từng camera ở trang Camera (nhận diện 10, hình trực tiếp 25 khung/giây) |
 | `AI_MAX_PARALLEL` | 3 | số khung suy luận đồng thời; máy yếu đặt 2 |
 | `COMPOSE_PROFILES` | trống | `rtsp-demo` bật camera giả `rtsp://rtsp-demo:8554/walk` (tài khoản demo trong `.env.example`) |
 

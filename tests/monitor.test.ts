@@ -5,7 +5,7 @@ import { sourceState, sourceStates } from "../src/lib/monitor-state";
 import type { AiSource, AiSourceStatus } from "../src/lib/ai";
 
 const camera = (id: string, extra: Partial<RtspCamera> = {}): RtspCamera => ({
-  id, rtspUrl: `rtsp://10.0.0.1/${id}`, rtspUser: "admin", rtspSecret: `enc-${id}`, crowdThreshold: 3, ...extra,
+  id, rtspUrl: `rtsp://10.0.0.1/${id}`, rtspUser: "admin", rtspSecret: `enc-${id}`, crowdThreshold: 3, analyzeFps: 10, liveFps: 25, ...extra,
 });
 const status = (id: string, extra: Partial<AiSourceStatus> = {}): AiSourceStatus => ({ id, state: "running", error: null, count: 1, newPeople: 0, ...extra });
 
@@ -37,7 +37,7 @@ test("giám sát: gửi mật khẩu đã giải mã, ghi mẫu, cảnh báo khi
   sourceStates().clear();
   const f = fakes([camera("a"), camera("b")], () => [status("a", { count: 3, newPeople: 2 }), status("b", { state: "error", count: 9, newPeople: 1 })]);
   await createMonitor(f.deps)();
-  assert.deepEqual(f.sent[0][0], { id: "a", url: "rtsp://10.0.0.1/a", username: "admin", password: "mk-enc-a" });
+  assert.deepEqual(f.sent[0][0], { id: "a", url: "rtsp://10.0.0.1/a", username: "admin", password: "mk-enc-a", fps: 10, liveFps: 25 });
   assert.deepEqual(f.samples, [["a", 3]]); // nguồn lỗi không ghi số người
   assert.deepEqual(f.events, ["Đông người: 3/3"]);
   assert.deepEqual(f.added, [["a", 2], ["b", 1]]);

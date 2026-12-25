@@ -18,12 +18,13 @@ export default async function CamerasPage() {
   const serverless = Boolean(process.env.VERCEL);
   const m = await getT(cameraMessages);
   const choices = cameras.map(({ id, name }) => ({ id, name }));
+  const groupChoices = groups.map(({ id, name }) => ({ id, name }));
   const t = await getT(views);
   const c_ = await getT(common);
 
   return (
     <>
-      <PageHeader title={t("cameras.title")} description={t("cameras.description")}><CameraDialog serverless={serverless} /></PageHeader>
+      <PageHeader title={t("cameras.title")} description={t("cameras.description")}><CameraDialog groups={groupChoices} serverless={serverless} /></PageHeader>
       {serverless && <Alert><AlertDescription>{m("serverless")}</AlertDescription></Alert>}
       {cameras.length === 0 ? (
         <EmptyState icon={Cctv} title={t("cameras.empty")} description={t("cameras.emptyHint")} />
@@ -57,7 +58,8 @@ export default async function CamerasPage() {
                   <TableCell><ActiveBadge active={c.active} on={t("cameras.inUse")} off={t("cameras.paused")} /></TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-2">
-                      <CameraDialog camera={c} serverless={serverless} />
+                      <CameraDialog camera={c} groups={groupChoices} serverless={serverless} />
+                      <CameraDialog copyOf={c} groups={groupChoices} serverless={serverless} />
                       <DeleteCameraButton id={c.id} name={c.name} />
                     </div>
                   </TableCell>

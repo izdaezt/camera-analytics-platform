@@ -52,6 +52,8 @@ model Camera {
   rtspUrl        String? // không chứa user/mật khẩu
   rtspUser       String?
   rtspSecret     String? // mật khẩu đã mã hoá, không bao giờ gửi về trình duyệt
+  analyzeFps     Int           @default(10) // số khung nhận diện mỗi giây (RTSP)
+  liveFps        Int           @default(25) // số khung hiển thị trực tiếp mỗi giây (RTSP)
   groups         CameraGroup[]
   peopleDaily    PeopleDaily[]
   events         Event[]

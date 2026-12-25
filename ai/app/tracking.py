@@ -18,6 +18,8 @@ ACTIVE_GAP = 2.0  # còn ghép theo vị trí
 CONFIRM_HITS = 3
 CONFIRM_HITS_NEAR_LOST = 6  # cạnh chỗ vừa mất một người: chờ thêm để kịp nối lại
 CONFIRM_SECONDS = 0.4
+CONFIRM_SECONDS_NEAR_LOST = 1.0  # tính theo giây để tốc độ khung cao không rút ngắn thời gian chờ
+VELOCITY_HALF_LIFE = 0.2  # giây: nửa trọng số vận tốc cũ, không phụ thuộc số khung mỗi giây
 MIN_MARGIN = 0.02  # nửa độ rộng tối thiểu của vùng đệm quanh vạch
 MARGIN_RATIO = 0.15  # vùng đệm theo bề rộng người
 MIN_IOU = 0.2
@@ -193,7 +195,8 @@ def moved(old: Track, box: Box, now: float) -> tuple[float, float]:
     raw = tuple(max(-1.0, min(1.0, (b[i] - a[i]) / dt)) for i in (0, 1))
     if old.hits < 2:
         return raw
-    return tuple(0.5 * old.velocity[i] + 0.5 * raw[i] for i in (0, 1))
+    keep = 0.5 ** (dt / VELOCITY_HALF_LIFE)
+    return tuple(keep * old.velocity[i] + (1 - keep) * raw[i] for i in (0, 1))
 
 
 def update(
@@ -258,11 +261,12 @@ def update(
     for bi, track in enumerate(updated):
         if track.confirmed:
             continue
-        needed = CONFIRM_HITS_NEAR_LOST if any(plausible(track.box, t, now, 2.0) for t in missing) else CONFIRM_HITS
+        near = any(plausible(track.box, t, now, 2.0) for t in missing)
+        needed, age = (CONFIRM_HITS_NEAR_LOST, CONFIRM_SECONDS_NEAR_LOST) if near else (CONFIRM_HITS, CONFIRM_SECONDS)
         duplicate = any(
             other.confirmed and contained(track.box, other.box) > 0.85 for i, other in enumerate(updated) if i != bi
         )
-        if track.hits >= needed and now - track.born >= CONFIRM_SECONDS and not duplicate:
+        if track.hits >= needed and now - track.born >= age - 1e-6 and not duplicate:
             updated[bi] = replace(track, confirmed=True)
             new += 1
 

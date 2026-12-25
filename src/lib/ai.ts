@@ -96,7 +96,7 @@ export async function aiUploadModel(file: Blob, filename: string, task: ModelTas
   return call<{ id: string }>("/models/upload", { method: "POST", body: form }, 300_000);
 }
 
-export type AiSource = { id: string; url: string; username: string; password: string };
+export type AiSource = { id: string; url: string; username: string; password: string; fps: number; liveFps: number };
 export type AiSourceStatus = { id: string; state: "connecting" | "running" | "error"; error: string | null; count: number; newPeople: number };
 
 /** Trạng thái mong muốn của mọi nguồn RTSP (nguồn thiếu thì AI dừng). */
@@ -121,6 +121,21 @@ export async function aiSourceFrame(id: string) {
       boxes: response.headers.get("x-boxes") ?? "[]",
       count: response.headers.get("x-count") ?? "0",
     };
+  } catch {
+    throw new UserError("Dịch vụ AI không phản hồi", 503);
+  }
+}
+
+/** Luồng hình trực tiếp của nhiều camera; AI tự kết thúc sau khoảng một phút. */
+export async function aiSourceStream(ids: string[], signal: AbortSignal) {
+  try {
+    const response = await fetch(`${endpoint()}/sources/stream?ids=${ids.map(encodeURIComponent).join(",")}`, {
+      headers: { "X-AI-Token": process.env.AI_TOKEN ?? "" },
+      cache: "no-store",
+      signal: AbortSignal.any([signal, AbortSignal.timeout(90_000)]),
+    });
+    if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
+    return response.body;
   } catch {
     throw new UserError("Dịch vụ AI không phản hồi", 503);
   }

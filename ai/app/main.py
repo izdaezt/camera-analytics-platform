@@ -4,9 +4,9 @@ import threading
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi import FastAPI, File, Form, Query, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException
 
@@ -34,6 +34,8 @@ class SourceIn(BaseModel):
     url: str = Field(min_length=1, max_length=2048)
     username: str | None = Field("", max_length=256)
     password: str | None = Field("", max_length=256)
+    fps: float | None = Field(None, ge=0.5, le=15)
+    liveFps: float | None = Field(None, ge=1, le=30)
 
 
 class SourcesIn(BaseModel):
@@ -122,10 +124,16 @@ def create_app(registry: Registry | None = None, token: str | None = None, auto_
     def put_sources(request: Request, body: SourcesIn):
         if len({s.id for s in body.sources}) != len(body.sources):
             raise ApiError(422, "Danh sách camera bị trùng mã.")
-        states = sources.sync([Config(s.id, s.url, s.username or "", s.password or "") for s in body.sources])
+        states = sources.sync([Config(s.id, s.url, s.username or "", s.password or "", s.fps, s.liveFps) for s in body.sources])
         for state in states:
             state["error"] = translate(state["error"], locale_of(request))
         return {"sources": states}
+
+    @app.get("/sources/stream")
+    async def stream(ids: str = Query(min_length=1, max_length=4096)):
+        return StreamingResponse(
+            sources.stream(ids.split(",")[:64]), media_type="application/octet-stream", headers={"Cache-Control": "no-store"}
+        )
 
     @app.get("/sources/{source_id}/frame")
     def frame(source_id: str):

@@ -122,3 +122,8 @@ Bug 1 (tham số URL) đạt nhờ E2E của QA. Bug 2 (email hoa/thường) đ�
 ## v3 (2026-12-25): đăng ký bằng video, model mạnh hơn (AC55-AC62)
 `verify.py --fresh`: kiểm kiểu, unit 54/54, build, chạy, health PASS; E2E 94 PASS, 1 bỏ qua (`passive.spec.ts`, chỉ chạy ở enforce). pytest AI 40/40 (dev chạy). Test theo AC: `e2e/enroll-video.spec.ts`, `e2e/face-models.spec.ts`, `tests/`. Không có QA độc lập riêng cho v3.
 Chưa test: người thật và webcam thật, deploy Vercel. Rà bảo mật độc lập chưa làm.
+
+## v4 (2026-12-25): nhóm camera, RTSP, đếm người, UUID v7 (AC63-AC72)
+QA độc lập: AC63-AC72 đạt với camera RTSP giả; 1 lỗi Nhẹ (câu lỗi camera chưa dịch EN), đã sửa. AC70 đo 3 lượt 115 giây, mỗi vòng video tăng đúng 1. AC72 chỉ giả lập `VERCEL=1`.
+`verify.py --fresh` sau khi đổi UUID v7: E2E 110 PASS, 1 bỏ qua. Migration đã chạy thử trên bản sao dữ liệu: số dòng và liên kết khớp.
+Chưa test: camera IP thật, `rtsps`, nhiều người che nhau dày, webcam/điện thoại thật, Vercel. Rà bảo mật độc lập chưa làm.

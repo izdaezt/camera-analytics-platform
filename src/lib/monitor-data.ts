@@ -1,4 +1,5 @@
 // Truy vấn đọc cho trang Giám sát. Không tự kiểm tra quyền; không bao giờ select rtspUser/rtspSecret.
+import { translateError } from "@/i18n/messages/errors";
 import { formatDateTime } from "@/components/labels";
 import { translator, type Locale } from "@/i18n/core";
 import { common, eventLabel } from "@/i18n/messages/common";
@@ -32,9 +33,9 @@ export async function monitorStatus(groupId: string, locale: Locale): Promise<Mo
   const images = await db.event.findMany({ where: { id: { in: events.map((e) => e.id) }, snapshot: { not: null } }, select: { id: true } });
   const withImage = new Set(images.map((e) => e.id));
   const t = translator(common, locale);
-  // Vòng giám sát lưu mã lỗi của web; câu do dịch vụ AI trả thì giữ nguyên.
+  // Vòng giám sát lưu mã lỗi của web; câu do dịch vụ AI trả (tiếng Việt) thì dịch theo bảng lỗi chung.
   const own = translator(monitor, locale);
-  const sourceError = (error: string) => (Object.hasOwn(monitor.vi, error) ? own(error as keyof typeof monitor.vi) : error);
+  const sourceError = (error: string) => (Object.hasOwn(monitor.vi, error) ? own(error as keyof typeof monitor.vi) : translateError(error, locale));
   return {
     cameras: cameras.map(({ peopleDaily, ...camera }) => {
       const live = camera.source === "RTSP" ? sourceState(camera.id) : null;

@@ -3,6 +3,12 @@
 import type { Locale } from "../core";
 
 export const ERRORS_EN: Record<string, string> = {
+  // Câu lỗi camera RTSP do dịch vụ AI trả (ai/app/sources.py).
+  "Không kết nối được camera, đang thử lại.": "Cannot connect to the camera, retrying.",
+  "Địa chỉ camera phải là rtsp:// hoặc rtsps://.": "The camera address must be rtsp:// or rtsps://.",
+  "Đã đạt giới hạn số camera RTSP của dịch vụ AI.": "The AI service has reached its RTSP camera limit.",
+  "Chưa có model đếm người.": "No people counting model yet.",
+  "Không xử lý được hình từ camera.": "Cannot process the camera picture.",
   "Thiếu mã": "Code is required",
   "mã quá dài": "Code is too long",
   "Thiếu họ tên": "Full name is required",

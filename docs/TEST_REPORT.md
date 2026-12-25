@@ -135,8 +135,8 @@ QA độc lập, làn `qa-live` (http://localhost:3101), camera RTSP giả 15 kh
 | AC | Kết quả | Bằng chứng |
 |----|---------|------------|
 | AC73 | PASS | Nhiều nhóm khi thêm/sửa, bỏ tích gỡ đúng nhóm (kiểm database), chỉ dẫn khi chưa có nhóm (VI, EN), hộp thoại 375px |
-| AC74 | PASS (lỗi L1) | Điền sẵn đủ trường; khác máy, cổng, giao thức bị từ chối; cùng máy chép đúng mật khẩu; không thấy mật khẩu rõ hay mã hoá trong phản hồi, yêu cầu, log, nhật ký thao tác; giả mạo `cloneFrom` không lấy được mật khẩu |
-| AC75 | FAIL một phần (lỗi N1) | Mặc định 25/10; 13 giá trị sai bị máy chủ từ chối; đổi tốc độ không nối lại camera, 6 vòng video cộng 6 |
+| AC74 | PASS (L1 đã sửa, xem retest bên dưới) | Điền sẵn đủ trường; khác máy, cổng, giao thức bị từ chối; cùng máy chép đúng mật khẩu; không thấy mật khẩu rõ hay mã hoá trong phản hồi, yêu cầu, log, nhật ký thao tác; giả mạo `cloneFrom` không lấy được mật khẩu |
+| AC75 | PASS sau sửa N1 (retest bên dưới); đợt đầu FAIL một phần | Mặc định 25/10; 13 giá trị sai bị máy chủ từ chối; đổi tốc độ không nối lại camera, 6 vòng video cộng 6 |
 | AC76 | PASS (ghi chú G1) | Stream: 401 / 403 / 404 đúng, chỉ camera của nhóm; một kết nối; nối lại sau 60 giây (khoảng đứng hình lớn nhất 0,2-1,8 giây); đổi nhóm, ẩn tab (giả lập `document.hidden`), tắt camera |
 | AC77 | PASS khi máy đủ tài nguyên (load 8-12); không đạt nhận diện khi tải cao | Bảng dưới |
 | AC78 | PASS | Trong container ai: video mẫu, `walk.mp4`, hai người cắt nhau, nối đuôi sau cột đếm đúng ở 3, 5, 10, 15 khung/giây; người đứng yên đổi tốc độ 10-1-15-5-10 vẫn 1. pytest AI 71 đạt, 2 bỏ qua (chưa tải model lớn), gồm test RTSP thật 3 vòng đếm 3 |
@@ -159,8 +159,8 @@ Tốn CPU nhất là phát hiện người (YOLOX): khoảng 180 ms CPU, 60 ms t
 
 | Mã | Mức | Mô tả | Tái hiện |
 |----|-----|-------|----------|
-| N1 | Nhẹ | Đặt "Hình trực tiếp" thấp hơn "Nhận diện" thì hình chạy theo tốc độ nhận diện: đặt 5 và 10, đo 9,9. Trái AC77 (hình = min(cấu hình, camera)). `ai/app/sources.py` `read_fps` lấy max, `stream` gửi mọi khung đã giải mã | Sửa camera: hình 5, nhận diện 10, mở Giám sát. `qa-live` AC75 đang FAIL vì lỗi này |
-| L1 | Nhẹ | Tên camera từ 91 ký tự: tên bản sao bị cắt mất hậu tố (100 ký tự thì trùng hẳn tên gốc), bấm Lưu báo "Tên camera đã tồn tại". `camera-controls.tsx` `.slice(0, 100)` | Nhân bản camera tên 100 ký tự |
+| N1 | Nhẹ, ĐÃ SỬA (retest 26/12) | Đặt "Hình trực tiếp" thấp hơn "Nhận diện" thì hình chạy theo tốc độ nhận diện: đặt 5 và 10, đo 9,9. Trái AC77 (hình = min(cấu hình, camera)). `ai/app/sources.py` `read_fps` lấy max, `stream` gửi mọi khung đã giải mã | Sửa camera: hình 5, nhận diện 10, mở Giám sát. `qa-live` AC75 đang FAIL vì lỗi này |
+| L1 | Nhẹ, ĐÃ SỬA (retest 26/12) | Tên camera từ 91 ký tự: tên bản sao bị cắt mất hậu tố (100 ký tự thì trùng hẳn tên gốc), bấm Lưu báo "Tên camera đã tồn tại". `camera-controls.tsx` `.slice(0, 100)` | Nhân bản camera tên 100 ký tự |
 | G1 | Ghi chú | Khung nhận diện là của lượt đếm trước nên chậm sau hình khi máy tải nặng. Tải 8-12: IoU trung vị 0,8, chậm 8-9 px trên khung 960; tải 16-28: 0,68-0,79. Một lượt tải nặng với 2 camera: trung vị 0,06, chậm 90-170 px (khoảng 1 giây) | `qa-live` AC76, `docs/evidence/qa-live-boxes.json` |
 
 ### Chưa kiểm
@@ -170,3 +170,33 @@ Camera IP thật, `rtsps`, nguồn độ phân giải cao (1080p trở lên), nh
 `verify.py --stop`: kiểm kiểu, unit, build, chạy, health PASS; E2E 118 đạt, 1 lỗi (AC75, lỗi N1), 2 bỏ qua (`passive.spec.ts`; đo AC77, chạy riêng bằng `QA_MEASURE=1`), 19,7 phút. Log: `docs/evidence/verify-20261225-214734.log`. Bộ E2E đã sát giới hạn 1200 giây của `verify.py`: một lượt lúc máy tải nặng bị hết giờ.
 
 Ba test cũ sai so với hành vi mới, đã sửa: `qa-helpers.makeCamera` bỏ tích "ô đầu tiên" (nay là ô nhóm, AC73); `qa-v2` AC20 chờ `networkidle` ở `/live` (nay giữ luồng mở, AC76); `qa-v4` AC67 đòi khung người bị xoá khỏi DOM (nay chỉ ẩn).
+
+## Công tắc Nhận diện từng camera (AC79-AC82) và retest N1, L1
+
+QA độc lập, làn `qa-detect` (http://localhost:3101), camera RTSP giả và webcam giả của Chromium, commit `a36feba`, đêm 25 sang 26/12/2026. Test mới: `e2e/qa-detect.spec.ts`, chạy cùng `e2e/detect-toggle.spec.ts` của dev.
+
+`verify.py --stop`: kiểm kiểu, unit, build, chạy, health PASS; E2E 126 đạt, 0 lỗi, 2 bỏ qua (`passive.spec.ts`; đo AC77), 18,6 phút trên giới hạn 20 phút (`qa-detect` khoảng 77 giây). Log: `docs/evidence/verify-20261226-001233.log`.
+
+| AC | Kết quả | Bằng chứng |
+|----|---------|------------|
+| AC79 | PASS | Mặc định bật; lưu, nhân bản chép theo, bảng Camera hiện "Tắt" (detect-toggle AC79). Chưa đăng nhập, vai Xem báo cáo, vai chỉ có `live.crowd` gửi lại server action không bật được; admin gửi lại thì bật được. Giá trị lạ không gây lỗi 500. Hộp thoại 375px, EN |
+| AC80 | PASS | Có hình, không khung bao, số người "-", không thêm sự kiện, mẫu, lượt (detect-toggle AC80; đo thêm 40 giây sau khi tắt giữa chừng, camera ngưỡng 1 đã từng cảnh báo). Gói `/api/monitor/stream` của camera tắt có `boxes: []`. Ô ghi "Nhận diện đang tắt", EN, 375px |
+| AC81 | PASS (ghi chú G2) | Webcam giả: xem được hình, không gửi khung (detect-toggle AC81). `/api/analyze` trả 409 cho mọi chức năng, không ghi sự kiện; chưa đăng nhập 401; vai không có quyền 403; id sai 404. Demo nhận diện khoá nút tải ảnh và hiện thông báo (VI, EN, 375px) |
+| AC82 | PASS (lỗi N2) | 20 lần tắt bật cách nhau 1,5 giây rồi 10 lần tắt 2 giây, bật 6 giây (`QA_MEASURE=1`): không nối lại camera, không đếm trùng (cộng 1 trong 5-7 vòng video). Đổi qua database, tắt 2,5 giây bật 5,5 giây: mỗi vòng đúng 1 lượt |
+
+### Retest
+
+| Mã | Kết quả | Bằng chứng |
+|----|---------|------------|
+| N1 | ĐÃ SỬA | Hình 5, nhận diện 10: trang ghi "Hình 5 khung/giây · nhận diện 10 khung/giây" (6 lần đọc, chạy tay). `qa-live` AC75 đạt. Số `detect: 5` ở mục `liveBelowDetect` của `qa-live-fps-change.json` là do cách đo của test (đếm theo khung được phát), không phải tốc độ thật |
+| L1 | ĐÃ SỬA | Tên 91 và 100 ký tự: tên bản sao không quá 100, giữ "(bản sao)" / "(copy)", lưu được (`qa-detect` L1) |
+
+### Lỗi và ghi chú
+
+| Mã | Mức | Mô tả | Tái hiện |
+|----|-----|-------|----------|
+| N2 | Nhẹ | Sau khi bật lại, người rời đi từ lâu rồi mới quay lại không được cộng lượt ở lần đi qua đầu tiên: thời gian tắt như không tính vào thời gian nhớ. Mong đợi: cộng 1. Thực tế: 0, từ lần sau mới cộng (bình thường mỗi vòng video đều cộng) | Camera RTSP giả đang đếm. Ngay sau một lượt được cộng khoảng 5 giây thì tắt; bật lại 2 giây trước khi người vào ở vòng sau nữa (tắt 25 giây) hoặc sau 4 vòng (tắt 57 giây). Khung bao hiện nhưng tổng không tăng. Thử 2/2 lần |
+| G2 | Ghi chú | Demo nhận diện đang bật webcam mà camera bị tắt nhận diện từ nơi khác: trang vẫn gửi khung để thử lại (5 lần trong 12 giây, đều 409, không phân tích), hiện "Camera này đang tắt nhận diện. Đang tự thử lại"; bật lại thì tự chạy. Màn Giám sát thì ngừng gửi hẳn | Mở `/live-demo`, bật webcam, tắt nhận diện camera đó ở tab khác |
+
+### Chưa kiểm
+Người đứng yên thật qua lúc tắt bật (video giả chỉ có người đi qua); người khác (không phải cùng một người lặp lại) vào khung sau khi bật lại; camera IP thật, webcam và điện thoại thật; nhiều camera bật tắt cùng lúc. Bộ E2E còn cách giới hạn 20 phút của `verify.py` khoảng 1,4 phút: máy tải nặng có thể hết giờ.

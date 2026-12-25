@@ -27,3 +27,7 @@ Giới hạn chấp nhận: rời khung hình lâu hơn thời gian nhớ rồi 
 | AC76 | Must | Trang Giám sát phát hình liên tục của mọi camera RTSP trong nhóm qua một kết nối, kèm khung nhận diện và số khung đo được; không đăng nhập hoặc thiếu quyền thì không xem được. |
 | AC77 | Must | Tốc độ đạt được: hình bằng min(cấu hình, tốc độ camera), nhận diện bằng cấu hình, khi máy đủ tài nguyên. Không đạt thì ghi số đo. |
 | AC78 | Must | Người đi từ đầu đến cuối vẫn chỉ đếm 1 ở 10 khung/giây (và 5). |
+| AC79 | Must | Mỗi camera có công tắc Nhận diện (mặc định bật) trong hộp thoại thêm/sửa/nhân bản; bảng Camera thấy được camera nào đang tắt. |
+| AC80 | Must | RTSP tắt nhận diện: hình trực tiếp vẫn chạy; không có khung bao, không chạy model, số người hiện "-", không cộng lượt, không ghi mẫu, không cảnh báo. Trang Giám sát ghi rõ đang tắt. |
+| AC81 | Must | Camera webcam tắt nhận diện: vẫn xem được hình, không gửi khung đi phân tích. |
+| AC82 | Must | Bật/tắt có hiệu lực không cần khởi động lại, không nối lại camera; bật lại thì không đếm lại lượt đã cộng trước khi tắt nhiều hơn một lần cho người đang đứng đó. |

@@ -62,7 +62,7 @@ test("AC02: vai thiếu quyền không thấy menu, URL và API bị chặn", as
   await expect(menu.getByRole("link", { name: "Sự kiện" })).toBeVisible();
   for (const name of ["Giám sát", "Khuôn mặt", "Biển số", "Camera", "Model", "Người dùng", "Vai trò"])
     await expect(menu.getByRole("link", { name })).toHaveCount(0);
-  for (const url of ["/live", "/people", "/vehicles", "/cameras", "/models", "/users", "/roles"]) {
+  for (const url of ["/live", "/live-demo", "/people", "/vehicles", "/cameras", "/models", "/users", "/roles"]) {
     await viewer.goto(url);
     await expect(viewer).toHaveURL(/\/forbidden$/);
     await expect(viewer.getByRole("heading", { name: "Không đủ quyền" })).toBeVisible();

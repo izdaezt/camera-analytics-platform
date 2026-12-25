@@ -30,7 +30,7 @@ test("webcam: gửi từng khung một, dừng camera khi ẩn tab hoặc rời 
 
   await loginAsAdmin(page);
   await waitForModels(page);
-  await page.goto("/live");
+  await page.goto("/live-demo");
   await page.getByRole("button", { name: "Bật webcam" }).click();
   await expect(page.getByRole("button", { name: "Tắt webcam" })).toBeVisible();
   await expect.poll(() => answered, { timeout: 60_000 }).toBeGreaterThanOrEqual(3);

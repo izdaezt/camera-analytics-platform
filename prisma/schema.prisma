@@ -48,8 +48,36 @@ model Camera {
   linePosition   Float? // vạch dọc 0..1, null = không đếm vào/ra
   active         Boolean       @default(true)
   createdAt      DateTime      @default(now())
+  source         CameraSource  @default(BROWSER)
+  rtspUrl        String? // không chứa user/mật khẩu
+  rtspUser       String?
+  rtspSecret     String? // mật khẩu đã mã hoá, không bao giờ gửi về trình duyệt
+  groups         CameraGroup[]
+  peopleDaily    PeopleDaily[]
   events         Event[]
   samples        CrowdSample[]
+}
+
+enum CameraSource {
+  BROWSER
+  RTSP
+}
+
+model CameraGroup {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  cameras   Camera[]
+  createdAt DateTime @default(now())
+}
+
+// Lượt người (mỗi người một lần trong một camera) cộng theo ngày địa phương.
+model PeopleDaily {
+  cameraId String
+  camera   Camera @relation(fields: [cameraId], references: [id], onDelete: Cascade)
+  day      String
+  total    Int    @default(0)
+
+  @@id([cameraId, day])
 }
 
 model Person {

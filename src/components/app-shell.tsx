@@ -3,7 +3,7 @@
 import { LanguageSwitch, useT } from "@/i18n/client";
 import { common, roleLabel, userNameLabel } from "@/i18n/messages/common";
 import {
-  Bell, Boxes, Car, Cctv, ClipboardCheck, Clock, DoorOpen, History, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, ScanEye, ScanFace, ShieldCheck, Users, Video,
+  Bell, Boxes, Car, Cctv, ClipboardCheck, Clock, DoorOpen, History, LayoutDashboard, LogOut, Menu, MonitorPlay, PanelLeftClose, PanelLeftOpen, ScanEye, ScanFace, ShieldCheck, Users, Video,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -18,7 +18,8 @@ import { cn } from "@/lib/utils";
 
 const NAV = [
   { href: "/", label: "nav.dashboard", icon: LayoutDashboard, any: ["dashboard.view"] },
-  { href: "/live", label: "nav.live", icon: Video, any: ["live.face", "live.plate", "live.crowd"] },
+  { href: "/live", label: "nav.live", icon: MonitorPlay, any: ["live.crowd"] },
+  { href: "/live-demo", label: "nav.demo", icon: Video, any: ["live.face", "live.plate", "live.crowd"] },
   { href: "/people", label: "nav.people", icon: ScanFace, any: ["faces.view"] },
   { href: "/vehicles", label: "nav.vehicles", icon: Car, any: ["plates.view"] },
   { href: "/events", label: "nav.events", icon: History, any: ["events.view"] },

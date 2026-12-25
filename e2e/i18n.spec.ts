@@ -35,7 +35,7 @@ test("AC20: trong app menu, tiêu đề, quyền, ngày giờ đổi theo và c�
     await expect(menu.getByRole("link", { name, exact: true })).toBeVisible();
   expect(await menu.innerText()).not.toMatch(VIETNAMESE);
 
-  for (const [url, title] of [["/", "Dashboard"], ["/live", "Live monitor"], ["/people", "Faces"], ["/vehicles", "Plates"], ["/events", "Events"], ["/cameras", "Cameras"], ["/models", "Models"], ["/users", "Users"], ["/roles", "Roles"]]) {
+  for (const [url, title] of [["/", "Dashboard"], ["/live-demo", "Recognition demo"], ["/people", "Faces"], ["/vehicles", "Plates"], ["/events", "Events"], ["/cameras", "Cameras"], ["/models", "Models"], ["/users", "Users"], ["/roles", "Roles"]]) {
     await page.goto(url);
     await expect(page.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
     for (const text of await page.getByRole("main").getByRole("button").allInnerTexts()) expect(text, `nút ở ${url}`).not.toMatch(VIETNAMESE);
@@ -118,7 +118,7 @@ test("sự kiện cửa hiện tên cửa và lý do dịch được; ảnh tả
 
     const camera = `E2E up ${id}`;
     await db.query('INSERT INTO "Camera" (id, name) VALUES ($1, $2)', [`cam-${id}`, camera]);
-    await page.goto("/live");
+    await page.goto("/live-demo");
     await page.getByLabel("Monitoring point").selectOption({ label: camera });
     const response = page.waitForResponse((r) => r.url().endsWith("/api/analyze"), { timeout: 90_000 });
     await page.getByLabel("Upload an image to recognise").setInputFiles(fixture("plate_car.jpg"));

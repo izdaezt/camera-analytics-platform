@@ -8,6 +8,7 @@ export const common = defineMessages({
   vi: {
     "nav.dashboard": "Dashboard",
     "nav.live": "Giám sát",
+    "nav.demo": "Demo nhận diện",
     "nav.people": "Khuôn mặt",
     "nav.vehicles": "Biển số",
     "nav.events": "Sự kiện",
@@ -95,6 +96,7 @@ export const common = defineMessages({
   en: {
     "nav.dashboard": "Dashboard",
     "nav.live": "Live monitor",
+    "nav.demo": "Recognition demo",
     "nav.people": "Faces",
     "nav.vehicles": "Plates",
     "nav.events": "Events",

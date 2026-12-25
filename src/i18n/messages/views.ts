@@ -275,6 +275,7 @@ export const views = defineMessages({
     "models.readonlyTitle": "Model cố định trên bản serverless",
     "models.readonlyHint": "Dịch vụ AI chạy serverless không giữ được thay đổi. Đổi model bằng biến môi trường MODEL_... rồi deploy lại.",
 
+    "demo.title": "Demo nhận diện",
     "live.title": "Giám sát",
     "live.description": "Nhận diện trực tiếp từ webcam hoặc ảnh tải lên",
     "live.noCamera": "Chưa có camera đang dùng",
@@ -603,6 +604,7 @@ export const views = defineMessages({
     "models.readonlyTitle": "Models are fixed on the serverless deployment",
     "models.readonlyHint": "A serverless AI service cannot keep changes. Change models with the MODEL_... environment variables and redeploy.",
 
+    "demo.title": "Recognition demo",
     "live.title": "Live monitor",
     "live.description": "Recognise live from a webcam or from an uploaded image",
     "live.noCamera": "No camera in use",

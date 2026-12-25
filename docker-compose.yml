@@ -26,6 +26,7 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       SEED_DEMO: ${SEED_DEMO:-false}
       AI_URL: http://ai:8000
+      CAMERA_SECRET: ${CAMERA_SECRET:?thiếu CAMERA_SECRET trong .env}
       AI_TOKEN: ${AI_TOKEN:?thiếu AI_TOKEN trong .env}
       APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Ho_Chi_Minh}
       FACE_MATCH_THRESHOLD: ${FACE_MATCH_THRESHOLD:-}

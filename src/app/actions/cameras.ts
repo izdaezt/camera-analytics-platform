@@ -11,6 +11,7 @@ import { cameraSchema, idSchema, parse } from "@/lib/forms";
 const refresh = () => {
   revalidatePath("/cameras");
   revalidatePath("/live");
+  revalidatePath("/live-demo");
 };
 
 export async function saveCamera(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {

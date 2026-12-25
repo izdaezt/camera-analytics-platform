@@ -401,7 +401,7 @@ test("AC20/AC21: chọn EN rồi đi hết mọi màn và thông báo lỗi, kh�
     if (left.length) bad[where] = left;
   };
 
-  for (const url of ["/", "/live", "/people", "/vehicles", "/events", "/events?type=DOOR", "/cameras", "/models", "/users", "/roles", "/doors",
+  for (const url of ["/", "/live", "/live-demo", "/people", "/vehicles", "/events", "/events?type=DOOR", "/cameras", "/models", "/users", "/roles", "/doors",
     "/enrollments", "/attendance", "/alerts", `/doors/${doorId}/access`, `/doors/${doorId}/webhook`, "/forbidden", "/khong-co-trang"]) {
     await page.goto(url);
     await page.waitForLoadState("networkidle");
@@ -511,7 +511,7 @@ test("AC24/AC36: AI dừng thì kiosk không mở cửa, app vẫn dùng đượ
     expect(reply.status).toBeGreaterThanOrEqual(500);
     expect(reply.body.state).toBeUndefined();
     expect(await rows(`SELECT 1 FROM "Event" WHERE "doorId" = $1`, [doorId])).toHaveLength(0);
-    for (const url of ["/", "/live", "/people", "/events", "/models", "/enrollments", "/doors", "/attendance", "/alerts"]) {
+    for (const url of ["/", "/live", "/live-demo", "/people", "/events", "/models", "/enrollments", "/doors", "/attendance", "/alerts"]) {
       const response = await page.goto(url);
       expect.soft(response!.status(), url).toBeLessThan(500);
       await expect.soft(page.getByRole("heading", { level: 1 }), url).toBeVisible();

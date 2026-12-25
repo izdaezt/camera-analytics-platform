@@ -143,7 +143,7 @@ export async function removePlate(page: Page, plate: string) {
 export const results = (page: Page) => page.getByRole("region", { name: "Kết quả nhận diện" });
 
 export async function openLive(page: Page, camera: string) {
-  await page.goto("/live");
+  await page.goto("/live-demo");
   await page.getByLabel("Điểm giám sát").selectOption({ label: camera });
 }
 

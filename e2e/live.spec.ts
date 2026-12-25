@@ -40,7 +40,7 @@ test("AC12: đếm người, vượt ngưỡng thì cảnh báo và ghi sự ki�
 
 test("AC18: tải ảnh tĩnh nhận kết quả, file không phải ảnh bị từ chối", async ({ page }) => {
   await waitForModels(page);
-  await page.goto("/live");
+  await page.goto("/live-demo");
   await page.getByLabel("Tải ảnh để nhận diện").setInputFiles({ name: "a.txt", mimeType: "text/plain", buffer: Buffer.from("khong phai anh") });
   await expect(page.getByText("Chỉ nhận ảnh JPEG, PNG hoặc WebP.")).toBeVisible();
   await recognize(page, "face_a.jpg");

@@ -56,7 +56,7 @@ test("AC16: dashboard có số liệu, biểu đồ, sự kiện mới và trạ
 
 test("giao diện ở 375px: mở menu, không tràn ngang, đổi sáng/tối", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 740 });
-  for (const url of ["/", "/live", "/people", "/vehicles", "/events", "/cameras", "/models", "/users", "/roles"]) {
+  for (const url of ["/", "/live", "/live-demo", "/people", "/vehicles", "/events", "/cameras", "/models", "/users", "/roles"]) {
     await page.goto(url);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `tràn ngang ở ${url}`).toBeLessThanOrEqual(0);

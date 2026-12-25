@@ -115,7 +115,7 @@ test("AC02/AC03: quyền lẻ, ID tài nguyên, khoá và xoá phiên đang mở
   await expect(other).not.toHaveURL(/login/);
   const menu = other.getByRole("navigation", { name: "Menu chính" });
   await expect(menu.getByRole("link")).toHaveCount(1);
-  await other.goto("/live");
+  await other.goto("/live-demo");
   await expect(other.getByRole("switch", { name: "Khuôn mặt" })).toBeVisible();
   await expect(other.getByRole("switch", { name: "Biển số" })).toHaveCount(0);
   const image = await jpeg("plate_car.jpg");

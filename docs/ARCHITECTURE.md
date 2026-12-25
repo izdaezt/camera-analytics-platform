@@ -84,3 +84,14 @@ Trang cửa (M2) chỉ link tới `/doors/[id]/access` và `/doors/[id]/webhook`
 
 ### Triển khai Vercel
 Một repo, `vercel.json` kiểu Services: `web` (Next.js, gốc repo) và `ai` (FastAPI, `ai/`, không mở ra ngoài, gọi qua binding đặt vào `AI_URL`). Postgres: Neon (pgvector).
+
+## v4: camera RTSP, nhóm, đếm lượt người
+
+**Dữ liệu:** `Camera.source` (BROWSER | RTSP), `rtspUrl` (không chứa user/mật khẩu), `rtspUser`, `rtspSecret` (AES-256-GCM, khoá suy từ env `CAMERA_SECRET`, dạng `v1.<iv>.<tag>.<cipher>` base64url; hàm ở `src/lib/camera-secret.ts`). `CameraGroup` n-n `Camera`. `PeopleDaily(cameraId, day "YYYY-MM-DD" theo APP_TIMEZONE, total)`.
+
+**AI service (một tiến trình, trạng thái trong bộ nhớ):**
+- `PUT /sources` JSON `{"sources":[{"id","url","username","password"}]}` = trạng thái mong muốn: mở nguồn mới, dừng nguồn thiếu, mở lại nguồn đổi cấu hình; rỗng = dừng hết. Trả `{"sources":[{"id","state":"connecting|running|error","error":str|null,"count":int,"newPeople":int,"width","height","updatedAt":epoch_giây}]}`. `newPeople` = số người mới xác nhận kể từ lần gọi trước (đọc xong về 0). `error` là câu chung, không chứa URL hay mật khẩu. Chỉ nhận scheme rtsp/rtsps.
+- `GET /sources/{id}/frame` → 200 `image/jpeg` khung mới nhất, header `X-Boxes` = JSON `[{"box":[x,y,w,h],"trackId":n}]` (toạ độ 0..1), `X-Count`; 404 nếu chưa có khung.
+- `/analyze` với `crowd`: `persons` thêm `newPeople` cho stream đó.
+
+**Web:** `src/instrumentation.ts` chạy vòng 1 giây (chỉ Docker/Node, không chạy khi có `VERCEL`): gửi camera RTSP đang dùng vào `PUT /sources`, ghi `CrowdSample`, sự kiện CROWD khi đạt ngưỡng (chống lặp như cũ), cộng `PeopleDaily`. Trình duyệt chỉ gọi web: `GET /api/cameras/[id]/frame` (quyền `live.crowd`) chuyển tiếp khung.

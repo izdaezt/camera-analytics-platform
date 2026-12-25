@@ -54,3 +54,9 @@ Sổ chính của dự án. Mở lại dự án thì đọc file này trước.
 - **Rà bảo mật độc lập cho v2, v3, v4 CHƯA làm:** agent Security bị bộ lọc an toàn của model chặn (req_011CiLtSjc4Jj8WiaMQszTXr). Không lách và không tự làm thay. Cần người rà hoặc công cụ khác trước khi dùng cho cửa thật hay đưa lên internet.
 - Thử webcam thật.
 - Quyết định model biển số (S9) nếu định bán sản phẩm.
+
+## Hàng chờ (25/12/2026)
+- **Chạy dịch vụ AI bằng GPU** (user yêu cầu). Làm sau khi gộp xong công tắc Nhận diện vì cùng sửa `ai/app/sources.py`.
+  - Mac: chạy dịch vụ AI trực tiếp trên macOS (không qua Docker): onnxruntime CoreML, giải mã VideoToolbox (cần kiểm OpenCV có hỗ trợ không). Web và database giữ trong Docker, `AI_URL` trỏ về máy chủ.
+  - Server Linux NVIDIA: cấu hình CUDA/NVDEC (chạy được cả trong Docker); chưa thử được vì chưa có máy.
+  - Phải đo trước và sau (khung/giây, CPU). Giữ cách chạy Docker CPU làm mặc định.

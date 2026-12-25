@@ -54,7 +54,7 @@ export function MonitorBoard({ groupId, initial, serverless, canViewImages }: {
   const feed = useLiveFeed(groupId, rtsp, !serverless);
 
   const countOf = (camera: MonitorStatus["cameras"][number]) =>
-    camera.source === "RTSP" && camera.state !== "running" ? null : (seen[camera.id] ?? camera.count);
+    !camera.detect || (camera.source === "RTSP" && camera.state !== "running") ? null : (seen[camera.id] ?? camera.count);
 
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
@@ -92,7 +92,7 @@ export function MonitorBoard({ groupId, initial, serverless, canViewImages }: {
                   const crowded = count !== null && count >= camera.crowdThreshold;
                   return (
                     <li key={camera.id} className={cn("flex items-center justify-between gap-3 text-sm", crowded && "font-medium text-danger")}>
-                      <span className="min-w-0 [overflow-wrap:anywhere]">{camera.name}{crowded && ` · ${t("crowded")}`}</span>
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{camera.name}{crowded && ` · ${t("crowded")}`}{!camera.detect && ` · ${t("detectOff")}`}</span>
                       <span className="text-lg tabular-nums">{count ?? "-"}</span>
                     </li>
                   );

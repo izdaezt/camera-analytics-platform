@@ -49,6 +49,7 @@ class Config:
     # Đổi tốc độ không nối lại camera (so sánh bỏ qua), để không mất dấu người đang đứng.
     fps: float | None = field(default=None, compare=False)
     live_fps: float | None = field(default=None, compare=False)
+    detect: bool = field(default=True, compare=False)  # False: chỉ phát hình, không chạy model
 
     def __repr__(self) -> str:  # không bao giờ in địa chỉ hay mật khẩu
         return f"Config(id={self.id!r})"
@@ -131,7 +132,7 @@ class Source:
             if self.state != "running" or self.frame is None or self.frame[0] == after:
                 return None
             seq, _, image = self.frame
-            analyzed, boxes = (self.result[0], self.result[2]) if self.result else (0, [])
+            analyzed, boxes = (self.result[0], self.result[2]) if self.result and self.config.detect else (0, [])
             cached = self.live_jpeg
         if not cached or cached[0] != seq:
             data = encode(image)
@@ -201,10 +202,16 @@ class Source:
 
     def _process(self) -> None:
         tracks = tracking.State()
-        done, next_at = 0, 0.0
+        done, next_at, paused = 0, 0.0, False
         while not self.stopped.is_set():
             if self.stopped.wait(max(0.0, next_at - time.monotonic())):
                 return
+            if not self.config.detect:
+                with self.cond:
+                    self.count, self.result, self.jpeg, self.problem = 0, None, None, None
+                paused = True
+                self.stopped.wait(0.1)
+                continue
             with self.cond:
                 while not self.stopped.is_set() and (self.frame is None or self.frame[0] == done):
                     self.cond.wait(1.0)
@@ -212,6 +219,8 @@ class Source:
                     return
                 done, read_at, image = self.frame
             next_at = max(next_at + 1.0 / self.fps, time.monotonic())
+            if paused:  # bật lại: người còn đứng đó không bị đếm thêm lượt
+                tracks, paused = tracking.resume(tracks, read_at), False
             try:
                 found = self.infer(image, tracks, read_at)
             except Exception as exc:
@@ -222,6 +231,8 @@ class Source:
             if found is None:
                 self._fail(E_MODEL)
                 self.stopped.wait(5)
+                continue
+            if not self.config.detect:  # tắt trong lúc đang đếm: bỏ cả kết quả lẫn lượt
                 continue
             tracks, boxes, ids = found
             with self.cond:
@@ -238,16 +249,17 @@ class Source:
         """Đọc newPeople xong thì về 0."""
         with self.cond:
             new, self.new = self.new, 0
-            failed = self.state == "running" and self.problem
+            detect = self.config.detect
+            failed = detect and self.state == "running" and self.problem
             return {
                 "id": self.config.id, "state": "error" if failed else self.state,
-                "error": self.problem if failed else self.error, "count": self.count,
+                "error": self.problem if failed else self.error, "count": self.count if detect else 0,
                 "newPeople": new, "width": self.width, "height": self.height, "updatedAt": self.updated,
             }
 
     def latest(self) -> tuple[bytes, str, int] | None:
         with self.cond:
-            if self.result is None:
+            if self.result is None or not self.config.detect:
                 return None
             seq, image, boxes, _ = self.result
             if self.jpeg is None or self.jpeg[0] != seq:

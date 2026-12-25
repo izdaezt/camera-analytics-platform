@@ -20,6 +20,7 @@ export function Tile({ camera, count, children }: { camera: MonitorStatus["camer
               <h2 className="font-medium">{camera.name}</h2>
               <p className="text-xs text-muted-foreground">{[camera.location, t("threshold", { n: camera.crowdThreshold })].filter(Boolean).join(" · ")}</p>
             </div>
+            {!camera.detect && <Badge variant="secondary" data-testid="detect-off">{t("detectOff")}</Badge>}
             {crowded && (
               <Badge variant="destructive" role="alert"><TriangleAlert aria-hidden />{t("crowded")}</Badge>
             )}

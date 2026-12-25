@@ -130,6 +130,7 @@ export const ERRORS_EN: Record<string, string> = {
   "Dữ liệu gửi lên không hợp lệ": "Invalid request data",
   "Không đủ quyền cho chức năng đã chọn": "You do not have permission for the selected feature",
   "Camera không tồn tại hoặc đang tắt": "Camera does not exist or is disabled",
+  "Camera này đang tắt nhận diện": "Detection is turned off for this camera",
   "Email hoặc mật khẩu không đúng": "Incorrect email or password",
   "Thử sai quá nhiều lần, đợi một phút": "Too many attempts, wait a minute",
 

@@ -39,6 +39,7 @@ export default async function CamerasPage() {
                 <TableHead>{m("groups")}</TableHead>
                 <TableHead>{t("cameras.threshold")}</TableHead>
                 <TableHead>{t("cameras.line")}</TableHead>
+                <TableHead>{m("detect")}</TableHead>
                 <TableHead>{c_("status")}</TableHead>
                 <TableHead className="text-right">{c_("actions")}</TableHead>
               </TableRow>
@@ -55,6 +56,7 @@ export default async function CamerasPage() {
                   <TableCell>{c.groups.map((g) => g.name).join(", ") || "-"}</TableCell>
                   <TableCell>{c.crowdThreshold}</TableCell>
                   <TableCell>{c.linePosition ?? t("cameras.off")}</TableCell>
+                  <TableCell><ActiveBadge active={c.detect} on={m("detectOn")} off={m("detectOff")} /></TableCell>
                   <TableCell><ActiveBadge active={c.active} on={t("cameras.inUse")} off={t("cameras.paused")} /></TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-2">

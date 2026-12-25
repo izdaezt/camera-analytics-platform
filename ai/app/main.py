@@ -36,6 +36,7 @@ class SourceIn(BaseModel):
     password: str | None = Field("", max_length=256)
     fps: float | None = Field(None, ge=0.5, le=15)
     liveFps: float | None = Field(None, ge=1, le=30)
+    detect: bool = True
 
 
 class SourcesIn(BaseModel):
@@ -124,7 +125,7 @@ def create_app(registry: Registry | None = None, token: str | None = None, auto_
     def put_sources(request: Request, body: SourcesIn):
         if len({s.id for s in body.sources}) != len(body.sources):
             raise ApiError(422, "Danh sách camera bị trùng mã.")
-        states = sources.sync([Config(s.id, s.url, s.username or "", s.password or "", s.fps, s.liveFps) for s in body.sources])
+        states = sources.sync([Config(s.id, s.url, s.username or "", s.password or "", s.fps, s.liveFps, s.detect) for s in body.sources])
         for state in states:
             state["error"] = translate(state["error"], locale_of(request))
         return {"sources": states}

@@ -26,6 +26,7 @@ export async function POST(request: Request) {
     const cameraId = form.get("cameraId");
     const camera = isUuid(cameraId) ? await db.camera.findFirst({ where: { id: cameraId, active: true } }) : null;
     if (!camera) return jsonError(await tr("Camera không tồn tại hoặc đang tắt"), 404);
+    if (!camera.detect) return jsonError(await tr("Camera này đang tắt nhận diện"), 409);
     const image = await readImage(form.get("image"));
     const stream = String(form.get("streamId") ?? "").replace(/[^\w-]/g, "").slice(0, 64);
     maybePurge();

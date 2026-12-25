@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ERRORS_EN } from "../src/i18n/messages/errors";
+import { copyName } from "../src/lib/copy-name";
 import { decryptSecret, encryptSecret } from "../src/lib/camera-secret";
 import { cameraGroupSchema, cameraSchema, parse } from "../src/lib/forms";
 import { sameRtspHost, splitRtspUrl } from "../src/lib/rtsp-url";
@@ -64,4 +65,16 @@ test("AC64: kiểm tra form nhóm", () => {
 test("AC79: ô Nhận diện được đọc từ form, bỏ tích là tắt", () => {
   assert.equal(form({ source: "BROWSER", detect: "on" }).detect, true);
   assert.equal(form({ source: "BROWSER" }).detect, false);
+});
+
+test("AC74: tên bản sao giữ hậu tố và không quá 100 ký tự, kể cả khi tên gốc dài", () => {
+  const vi = (name: string) => `${name} (bản sao)`;
+  assert.equal(copyName("Cổng", vi), "Cổng (bản sao)");
+  for (const length of [90, 91, 99, 100]) {
+    const name = "a".repeat(length);
+    const copy = copyName(name, vi);
+    assert.ok(copy.endsWith(" (bản sao)") && copy.length <= 100 && copy !== name, `${length}: ${copy}`);
+  }
+  // cắt đúng giữa emoji thì bỏ cả ký tự
+  assert.equal(copyName(`${"a".repeat(89)}😀xyz`, vi), vi("a".repeat(89)));
 });

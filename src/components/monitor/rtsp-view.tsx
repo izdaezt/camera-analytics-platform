@@ -23,10 +23,13 @@ export function RtspView({ camera, feed, serverless, onCount }: {
     let busy = false;
     let shown = 0;
     let last = "";
-    const analyzed = new Set<number>();
+    // Đếm theo số lượt của máy chủ: hình có thể chậm hơn nhận diện nên không đếm theo gói nhận được.
+    let runs: number | null = null;
+    let counted: number | null = null;
     let started = performance.now();
     const unsubscribe = feed.subscribe(id, async (frame) => {
-      if (frame.analyzed) analyzed.add(frame.analyzed);
+      runs = frame.runs;
+      counted ??= runs;
       if (busy) return; // máy chậm thì bỏ khung, không dồn hàng
       busy = true;
       try {
@@ -56,9 +59,10 @@ export function RtspView({ camera, feed, serverless, onCount }: {
     // Số đo thật trên trình duyệt, tính mỗi 2 giây.
     const timer = setInterval(() => {
       const seconds = (performance.now() - started) / 1000;
-      setRate(shown ? { video: Math.round(shown / seconds), analyzed: Math.round(analyzed.size / seconds) } : null);
+      const done = Math.max(0, (runs ?? 0) - (counted ?? 0)); // nguồn mở lại thì số lượt về 0
+      setRate(shown ? { video: Math.round(shown / seconds), analyzed: Math.round(done / seconds) } : null);
       shown = 0;
-      analyzed.clear();
+      counted = runs;
       started = performance.now();
     }, 2000);
     return () => {

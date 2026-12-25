@@ -1,5 +1,6 @@
 // QA v4 (AC63-AC72): luồng xuyên suốt với camera RTSP thật của profile rtsp-demo.
 // Cần COMPOSE_PROFILES=rtsp-demo. Ảnh chụp và số đo lưu ở docs/evidence/qa-v4-*.
+// Mặc định đo ít vòng video hơn cho nhanh; đo dài: QA_MEASURE=1.
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -15,6 +16,7 @@ const GROUP = "QAv4 group";
 const WEBCAM = "QAv4 webcam";
 const DEMO_URL = "rtsp://rtsp-demo:8554/walk";
 const DEMO_PASSWORD = "demo-pass123"; // tài khoản demo công khai trong ai/demo/mediamtx.yml
+const LONG = Boolean(process.env.QA_MEASURE);
 const VIETNAMESE = /[ăâđêôơưàáảãạầấẩẫậằắẳẵặèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i;
 const evidence = path.join(process.cwd(), "docs/evidence");
 const shot = (page: Page, name: string) => page.screenshot({ path: path.join(evidence, `qa-v4-${name}.png`), fullPage: true });
@@ -168,8 +170,9 @@ test("AC67/70: không mở trang vẫn đếm, mỗi vòng video đúng 1 lượ
   const startTotal = await total(CAM);
   const increments: { atSec: number; delta: number; total: number }[] = [];
   let last = startTotal;
-  // 7 vòng x 16 giây.
-  while (Date.now() - start < 115_000) {
+  // Vòng video 16 giây: 4 vòng (đo dài: 7 vòng).
+  const seconds = LONG ? 115 : 67;
+  while (Date.now() - start < seconds * 1000) {
     await sleep(500);
     const now = await total(CAM);
     if (now !== last) increments.push({ atSec: +((Date.now() - start) / 1000).toFixed(1), delta: now - last, total: now });
@@ -178,13 +181,13 @@ test("AC67/70: không mở trang vẫn đếm, mỗi vòng video đúng 1 lượ
   const gaps = increments.slice(1).map((x, i) => +(x.atSec - increments[i].atSec).toFixed(1));
   const samples = await one<{ n: string }>(`SELECT count(*) n FROM "CrowdSample" WHERE "cameraId" = $1`, [await cameraId(CAM)]);
   const events = await one<{ n: string }>(`SELECT count(*) n FROM "Event" WHERE "cameraId" = $1 AND type = 'CROWD'`, [await cameraId(CAM)]);
-  note("counting", { seconds: 115, startTotal, endTotal: last, increments, gaps, crowdSamples: +samples!.n, crowdEvents: +events!.n });
+  note("counting", { seconds, startTotal, endTotal: last, increments, gaps, crowdSamples: +samples!.n, crowdEvents: +events!.n });
   for (const x of increments) expect(x.delta).toBe(1);
   for (const gap of gaps) {
     expect(gap).toBeGreaterThan(12);
     expect(gap).toBeLessThan(20);
   }
-  expect(increments.length).toBeGreaterThanOrEqual(6);
+  expect(increments.length).toBeGreaterThanOrEqual(LONG ? 6 : 3);
   expect(+samples!.n).toBeGreaterThan(5);
 
   const viewer = await (await page.context().browser()!.newContext()).newPage();
@@ -213,7 +216,7 @@ test("AC67: dừng rtsp-demo thì báo lỗi, chạy lại thì tự nối", asy
     await expect(tile(page).getByTestId("person-box").filter({ visible: true })).toHaveCount(0);
     expect((await page.request.get(`/api/cameras/${await cameraId(CAM)}/frame`)).status()).toBe(404);
     await shot(page, "live-source-down");
-    await sleep(45_000); // để thời gian chờ thử lại lên mức tối đa
+    await sleep(LONG ? 45_000 : 10_000); // mất nguồn một lúc (đo dài: tới khi nhịp thử lại lên mức tối đa)
     const down = await total(CAM);
     at = Date.now();
     compose("start", "rtsp-demo");
@@ -312,7 +315,7 @@ test("AC67/68: tạm ngưng và xoá camera thì máy chủ ngừng đọc", asy
   await openMonitor(page);
   await expect(page.getByText("Nhóm này chưa có camera đang dùng").filter({ visible: true })).toBeVisible();
   const paused = await total(CAM);
-  await sleep(35_000);
+  await sleep(LONG ? 35_000 : 20_000); // hơn một vòng video 16 giây
   expect(await total(CAM)).toBe(paused);
 
   // Dùng lại: mật khẩu vẫn giữ (ô để trống).
@@ -468,12 +471,13 @@ test("AC71: camera Webcam trong nhóm đếm bằng webcam (video giả = walk.m
     await expect(camera.getByTestId("now")).toHaveText("1");
     await shot(viewer, "live-webcam-1440");
     const start = await total(WEBCAM);
-    await sleep(80_000); // 5 vòng
+    const loops = LONG ? 5 : 3;
+    await sleep(loops * 16_000);
     const end = await total(WEBCAM);
-    note("webcam", { seconds: 80, startTotal: start, endTotal: end, added: end - start });
+    note("webcam", { seconds: loops * 16, startTotal: start, endTotal: end, added: end - start });
     await expect(camera.getByTestId("total")).toHaveText(/^[1-9]\d*$/);
-    expect(end - start).toBeGreaterThanOrEqual(4);
-    expect(end - start).toBeLessThanOrEqual(6);
+    expect(end - start).toBeGreaterThanOrEqual(loops - 1);
+    expect(end - start).toBeLessThanOrEqual(loops + 1);
   } finally {
     await browser.close();
     rmSync(video, { force: true });

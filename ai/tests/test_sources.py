@@ -214,6 +214,49 @@ def test_detect_off_keeps_video_without_running_model(monkeypatch):
         group.close()
 
 
+def test_live_and_detect_rates_are_independent(monkeypatch):
+    import numpy as np
+
+    picture = np.zeros((90, 160, 3), dtype=np.uint8)
+
+    class Capture:
+        def isOpened(self):
+            return True
+
+        def grab(self):
+            time.sleep(1 / 30)
+            return True
+
+        def retrieve(self):
+            return True, picture
+
+        def release(self):
+            pass
+
+    monkeypatch.setattr(sources, "open_capture", lambda url: Capture())
+
+    def rates(live_fps, fps, seconds=3.0):
+        source = sources.Source(sources.Config("a", "rtsp://h/x", fps=fps, live_fps=live_fps), lambda i, s, n: (s, [], []), 5)
+        try:
+            source.live(None)
+            time.sleep(0.5)
+            seen, runs, seq = 0, source.runs, None
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                packet = source.live(seq)
+                if packet:
+                    seq, seen = packet[0], seen + 1
+                time.sleep(0.005)
+            return seen / seconds, (source.runs - runs) / seconds
+        finally:
+            source.stop()
+
+    video, detect = rates(5, 10)  # hình đặt thấp hơn nhận diện
+    assert 4 <= video <= 6 and 8 <= detect <= 11
+    video, detect = rates(15, 5)
+    assert 12 <= video <= 16 and 4 <= detect <= 6
+
+
 def test_resume_counts_a_different_looking_person():
     class Vector(tuple):
         def __matmul__(self, other):

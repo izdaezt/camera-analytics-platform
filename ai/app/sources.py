@@ -100,6 +100,8 @@ class Source:
         self.stopped = threading.Event()
         self.state, self.error = ("error", error) if error else ("connecting", None)
         self.frame = None  # (seq, lúc đọc, ảnh) mới nhất
+        self.shown = None  # (seq, ảnh) cho hình trực tiếp, theo tốc độ hình
+        self.runs = 0  # số lượt nhận diện đã xong: trang tính tốc độ nhận diện thật
         self.result = None  # (seq, ảnh, [{"box","trackId"}], lúc đọc)
         self.jpeg = None  # (seq, bytes)
         self.count = 0
@@ -129,9 +131,9 @@ class Source:
         """Khung mới nhất kèm khung bao của lượt đếm gần nhất; None nếu chưa có khung mới hơn `after`."""
         with self.cond:
             self.watched = time.monotonic()
-            if self.state != "running" or self.frame is None or self.frame[0] == after:
+            if self.state != "running" or self.shown is None or self.shown[0] == after:
                 return None
-            seq, _, image = self.frame
+            seq, image = self.shown
             analyzed, boxes = (self.result[0], self.result[2]) if self.result and self.config.detect else (0, [])
             cached = self.live_jpeg
         if not cached or cached[0] != seq:
@@ -150,7 +152,7 @@ class Source:
         with self.cond:
             self.state, self.error, self.updated = state, error, time.time()
             if state != "running":
-                self.count, self.result, self.frame = 0, None, None
+                self.count, self.result, self.frame, self.shown = 0, None, None, None
 
     def _fail(self, problem: str) -> None:
         with self.cond:
@@ -159,6 +161,7 @@ class Source:
     def _read(self, url: str) -> None:
         delay = 1.0
         seq = 0
+        show_at = 0.0
         while not self.stopped.is_set():
             capture = None
             try:
@@ -180,12 +183,19 @@ class Source:
                         image = cv2.resize(image, (MAX_WIDTH, round(h * MAX_WIDTH / w)), interpolation=cv2.INTER_AREA)
                     delay = 1.0
                     seq += 1
+                    # Nhận diện nhanh hơn hình thì khung đọc cho nhận diện không được lên hình hết.
+                    live = self.config.live_fps or self.fps
+                    show = live >= self.fps or now >= show_at - 0.005
+                    if show:
+                        show_at = max(show_at + 1.0 / live, now)
                     with self.cond:
                         if self.state != "running":
                             self.state, self.error = "running", None
                             log.info("Camera %s: đã kết nối", self.config.id)
                         self.height, self.width = h, w
                         self.frame = (seq, now, image)
+                        if show:
+                            self.shown = (seq, image)
                         self.cond.notify_all()
             except Exception as exc:  # không log nội dung lỗi: có thể chứa địa chỉ
                 log.warning("Camera %s: lỗi đọc (%s)", self.config.id, type(exc).__name__)
@@ -242,6 +252,7 @@ class Source:
                 self.problem = None
                 self.count = len(boxes)
                 self.new += tracks.new
+                self.runs += 1
                 self.result = (done, image, [{"box": list(b), "trackId": i} for b, i in zip(boxes, ids)], read_at)
                 self.updated = time.time()
 
@@ -319,7 +330,7 @@ class Sources:
             return self.items.get(source_id)
 
     async def stream(self, ids: list[str]):
-        """Nhiều camera chung một luồng: mỗi gói là một dòng JSON {id, size, boxes, analyzed} rồi tới ảnh JPEG."""
+        """Nhiều camera chung một luồng: mỗi gói là một dòng JSON {id, size, boxes, analyzed, runs} rồi tới ảnh JPEG."""
         sent: dict[str, int] = {}
         end = time.monotonic() + STREAM_SECONDS
         while time.monotonic() < end and not self.closed:
@@ -329,7 +340,7 @@ class Sources:
                 if not packet:
                     continue
                 sent[source_id], data, boxes, analyzed = packet
-                head = {"id": source_id, "size": len(data), "boxes": boxes, "analyzed": analyzed}
+                head = {"id": source_id, "size": len(data), "boxes": boxes, "analyzed": analyzed, "runs": source.runs}
                 yield json.dumps(head, separators=(",", ":")).encode() + b"\n" + data
             await asyncio.sleep(0.008)
 

@@ -200,3 +200,32 @@ QA độc lập, làn `qa-detect` (http://localhost:3101), camera RTSP giả và
 
 ### Chưa kiểm
 Người đứng yên thật qua lúc tắt bật (video giả chỉ có người đi qua); người khác (không phải cùng một người lặp lại) vào khung sau khi bật lại; camera IP thật, webcam và điện thoại thật; nhiều camera bật tắt cùng lúc. Bộ E2E còn cách giới hạn 20 phút của `verify.py` khoảng 1,4 phút: máy tải nặng có thể hết giờ.
+
+## Retest N2 và chế độ GPU (2026-12-26)
+
+QA độc lập, làn `qa-gpu` (http://localhost:3101), Mac Apple Silicon, commit `7c6fa0e`, camera RTSP giả, Playwright chạy ngầm bằng script tạm (không thêm E2E, không chạy `verify.py`).
+
+| Case | Kết quả | Bằng chứng |
+|------|---------|------------|
+| N2: người đã đi trước lúc tắt, bật lại 2 giây trước khi quay lại (tắt khoảng 25 và 57 giây) | PASS | Cộng ngay lần đầu: Docker CPU 6/6, GPU 3/3 (ghi chú G3) |
+| N2: người đang đi trong khung lúc tắt bật (tắt 0,7-2,5 giây) | PASS | Không cộng thêm: CPU 6/6, GPU 6/6 |
+| N2: người đứng yên lúc tắt 1, 3, 12, 30 giây (nguồn RTSP phát một khung đứng) | PASS | Tổng giữ 1, cả CPU và GPU |
+| GPU: `start` khi chưa có `ai/.venv`, `ai/.models` (chép từ container Docker) | PASS | 35 giây (pip đã có cache) |
+| GPU: `start` khi không có model lẫn container `ai` (tự tải) | PASS | |
+| GPU: `status`, `logs`, `stop`, `stop` hai lần, `start` hai lần, start sau stop, sau `kill -9`, khởi động lại container web; `AI_PORT`/`RTSP_PORT` khác mặc định; cổng bị chiếm | PASS | Không còn tiến trình AI cũ; cổng bị chiếm thì báo và thoát 1 |
+| GPU: health báo đúng thiết bị | PASS | `coreml`, `videotoolbox`; từng model: người, ReID, AdaFace trên coreml; biển số, OCR trên cpu |
+| GPU: xem và nhận diện camera RTSP đã lưu ở chế độ Docker (`rtsp-demo:8554`) | PASS | Hình 15, nhận diện 10 khung/giây, khung bao đúng người |
+| GPU: nhận mặt người đăng ký ở CPU; đăng ký ở GPU rồi nhận lại; biển số | PASS | Giống 84-98% |
+| GPU: đổi model trên trang Model (YOLOX-S, AdaFace IR101) | PASS | Đếm và nhận mặt vẫn chạy, đặc trưng được tạo lại |
+| GPU: AI chỉ nghe `127.0.0.1`, thiếu hoặc sai token thì 401 | PASS | lsof; IP LAN và `::1` không kết nối được |
+| GPU: log và dòng lệnh tiến trình không có token, mật khẩu camera, mật khẩu trong `.env`; `.env` không đổi | PASS | So chuỗi; sha256 `.env` trước và sau |
+| Quay về Docker CPU (`stop` rồi `docker compose up -d --wait`) | PASS (ghi chú G4) | Cổng AI đã đóng, health `cpu`, camera đếm tiếp |
+
+### Ghi chú
+| Mã | Mức | Mô tả |
+|----|-----|-------|
+| G3 | Ghi chú | Người CÓ trong khung lúc tắt (kể cả vừa ló ra trong khoảng 1 giây lệnh tắt chưa tới dịch vụ AI), rồi đi và quay lại đúng trong khoảng 2,5 giây sau khi bật thì không được cộng. Kịch bản cũ "tắt 5 giây sau lượt cộng" rơi vào đúng trường hợp này (người ló ra sau cột lúc đó): vẫn cộng 0. Tắt sau 2, 3, 4, 11 giây hoặc bật sớm 6 giây thì theo đúng quy tắc trên. Là đánh đổi để không đếm trùng người đứng yên |
+| G4 | Nhẹ | Đổi model nhúng mặt ở GPU (AdaFace) rồi quay về Docker CPU (SFace): mọi người thành "Không xác định" tới khi bấm Model > Tạo lại đặc trưng. Trang Khuôn mặt có ghi "Cần tạo lại đặc trưng", Dashboard không nhắc; mục "quay về bản Docker CPU" trong DEPLOY.md không nói |
+
+### Chưa kiểm
+Khởi động lại cả máy; webcam thật, camera IP thật, H.265; chạy nhiều giờ; đo tốc độ (chưa được chủ dự án đồng ý); kiosk và chống giả mạo thụ động ở GPU; `AI_DEVICE=cpu` và lùi về CPU khi GPU lỗi; Linux NVIDIA; bộ E2E và `verify.py`.

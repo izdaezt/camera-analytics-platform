@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { cameraMessages } from "@/i18n/messages/cameras";
 import type { CameraSetupRow } from "@/lib/queries";
+import { copyName } from "@/lib/copy-name";
 import { splitRtspUrl } from "@/lib/rtsp-url";
 
 export function CameraDialog({ camera, copyOf, groups, serverless }: {
@@ -39,7 +40,7 @@ export function CameraDialog({ camera, copyOf, groups, serverless }: {
         <ActionForm action={saveCamera} onSuccess={close}>
           {camera && <input type="hidden" name="id" value={camera.id} />}
           {copyOf && <input type="hidden" name="cloneFrom" value={copyOf.id} />}
-          <Field id="name" name="name" label={t("cameras.name")} required maxLength={100} defaultValue={copyOf ? m("copyName", { name: copyOf.name }).slice(0, 100) : camera?.name} autoFocus />
+          <Field id="name" name="name" label={t("cameras.name")} required maxLength={100} defaultValue={copyOf ? copyName(copyOf.name, (name) => m("copyName", { name })) : camera?.name} autoFocus />
           <Field id="location" name="location" label={t("cameras.location")} maxLength={200} defaultValue={from?.location} />
           <Field id="crowdThreshold" name="crowdThreshold" type="number" min={1} max={10000} step={1} required label={t("cameras.thresholdLabel")} defaultValue={from?.crowdThreshold ?? 5} />
           <Field id="linePosition" name="linePosition" type="number" min={0} max={1} step={0.01} label={t("cameras.lineLabel")} defaultValue={from?.linePosition ?? ""} hint={t("cameras.lineHint")} />

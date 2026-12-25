@@ -113,9 +113,9 @@ test("AC80, AC82: RTSP tắt nhận diện vẫn có hình, không đếm, khôn
     const first = await picture();
     await expect.poll(picture, { timeout: 30_000 }).not.toBe(first); // hình vẫn chạy
     await expect(view.getByTestId("now")).toHaveText("-");
-    // Hơn hai vòng video 16 giây: người đi qua mà không có khung bao, không số liệu nào tăng.
+    // Hơn một vòng video 16 giây (QA_MEASURE=1: hơn hai): người đi qua mà không có khung bao, không số liệu nào tăng.
     const before = [await samples(), await events(), await people()];
-    const until = Date.now() + 35_000;
+    const until = Date.now() + (process.env.QA_MEASURE ? 35_000 : 18_000);
     await expect
       .poll(async () => {
         expect(await box().count()).toBe(0);

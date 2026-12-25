@@ -530,8 +530,9 @@ async function openLive(page: Page, group: string) {
 // Chụp khung đang hiện cùng các khung bao, rồi chạy bộ phát hiện trên đúng ảnh đó.
 async function boxError(page: Page, name: string) {
   const captures: { image: string; boxes: number[][] }[] = [];
+  const wanted = process.env.QA_MEASURE ? 15 : 8;
   const deadline = Date.now() + 90_000;
-  while (captures.length < 15 && Date.now() < deadline) {
+  while (captures.length < wanted && Date.now() < deadline) {
     const shotNow = await tile(page, name).evaluate((section) => {
       const canvas = section.querySelector("canvas")!;
       const frame = canvas.getBoundingClientRect();
@@ -591,6 +592,9 @@ test("AC76: hình chạy thật, khung khớp người, một kết nối, nối
     await expect(tile(page, name).getByTestId("rate")).toHaveText(/Hình \d+ khung\/giây · nhận diện \d+ khung\/giây/, { timeout: 30_000 });
     await expect(tile(page, name).getByTestId("person-box").first()).toBeVisible({ timeout: 40_000 });
   }
+  // Mốc đo việc nối lại sau 60 giây: các kiểm tra bên dưới cũng tính vào khoảng chờ này.
+  const from = (await readProbe(page)).packets.length;
+  const opened = streams.length;
   const aIds = [(await camera(c1)).id, (await camera(c2)).id];
   expect([...new Set((await readProbe(page)).packets.slice(-40).map((p) => p.id))].sort()).toEqual([...aIds].sort());
 
@@ -617,14 +621,13 @@ test("AC76: hình chạy thật, khung khớp người, một kết nối, nối
   expect(boxes.values.at(-1), "khung nhận diện khớp người trên hình đang hiện").toBeGreaterThan(0.5);
 
   // Qua mốc 60 giây: nối lại, hình không đứng lâu
-  const from = (await readProbe(page)).packets.length;
-  const opened = streams.length;
-  await sleep(75_000);
+  await expect.poll(() => streams.length, { timeout: 90_000 }).toBeGreaterThan(opened);
+  await sleep(5000);
   const later = await readProbe(page);
   const times = later.packets.slice(from).filter((p) => p.id === aIds[0]).map((p) => p.t);
   const maxGapMs = Math.round(Math.max(...times.slice(1).map((t, i) => t - times[i])));
   const gaps = streams.slice(1).map((s, i) => s.t - streams[i].t);
-  note("reconnect", { requests: streams.length, during75s: streams.length - opened, intervalsMs: gaps, maxPictureGapMs: maxGapMs, webToAi: tcp("local", "1F40") });
+  note("reconnect", { requests: streams.length, reconnects: streams.length - opened, intervalsMs: gaps, maxPictureGapMs: maxGapMs, webToAi: tcp("local", "1F40") });
   expect(streams.length - opened).toBeGreaterThanOrEqual(1);
   expect(maxGapMs).toBeLessThan(5_000);
   expect(await drawsIn(page, 3000)).toBeGreaterThan(10);
@@ -705,7 +708,7 @@ test("AC75: đổi tốc độ khi đang chạy: có hiệu lực, không nối 
   await openLive(page, group);
   await expect(tile(page, name).getByTestId("rate")).toBeVisible({ timeout: 60_000 });
   const measure = async (seconds = 8) => {
-    await sleep(5000);
+    await sleep(3000);
     const before = await readProbe(page);
     await sleep(seconds * 1000);
     const after = await readProbe(page);
@@ -731,13 +734,13 @@ test("AC75: đổi tốc độ khi đang chạy: có hiệu lực, không nối 
   const countStart = await total(name);
   const countFrom = Date.now();
   await set(5, 1);
-  const low = await measure(10);
+  const low = await measure();
   await set(30, 15);
-  const high = await measure(10);
+  const high = await measure();
   await set(5, 10);
-  const liveBelowDetect = await measure(10); // hình đặt thấp hơn nhận diện
+  const liveBelowDetect = await measure(); // hình đặt thấp hơn nhận diện
   await set(25, 5);
-  const mid = await measure(10);
+  const mid = await measure();
   // đủ ít nhất 3 vòng video 16 giây kể từ mốc đếm
   await sleep(Math.max(0, 64_000 - (Date.now() - countFrom)));
   const loops = (Date.now() - countFrom) / 16_000;

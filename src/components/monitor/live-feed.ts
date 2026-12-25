@@ -3,13 +3,13 @@
 import { useEffect, useState } from "react";
 import type { Box } from "@/lib/contracts";
 
-export type LiveFrame = { image: Blob; boxes: { box: Box; trackId: number }[]; analyzed: number };
+export type LiveFrame = { image: Blob; boxes: { box: Box; trackId: number }[]; analyzed: number; runs: number };
 type Listener = (frame: LiveFrame) => void;
 export type LiveFeed = { subscribe: (id: string, listener: Listener) => () => void };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Tách luồng thành gói: một dòng JSON {id, size, boxes, analyzed} rồi tới `size` byte JPEG. */
+/** Tách luồng thành gói: một dòng JSON {id, size, boxes, analyzed, runs} rồi tới `size` byte JPEG. */
 async function read(body: ReadableStream<Uint8Array>, deliver: (id: string, frame: LiveFrame) => void) {
   const reader = body.getReader();
   let buffer = new Uint8Array(0);
@@ -23,10 +23,10 @@ async function read(body: ReadableStream<Uint8Array>, deliver: (id: string, fram
     for (;;) {
       const newline = buffer.indexOf(10);
       if (newline < 0) break;
-      const head = JSON.parse(new TextDecoder().decode(buffer.subarray(0, newline))) as { id: string; size: number; boxes: LiveFrame["boxes"]; analyzed: number };
+      const head = JSON.parse(new TextDecoder().decode(buffer.subarray(0, newline))) as { id: string; size: number; boxes: LiveFrame["boxes"]; analyzed: number; runs: number };
       const end = newline + 1 + head.size;
       if (buffer.length < end) break;
-      deliver(head.id, { image: new Blob([buffer.slice(newline + 1, end)], { type: "image/jpeg" }), boxes: head.boxes, analyzed: head.analyzed });
+      deliver(head.id, { image: new Blob([buffer.slice(newline + 1, end)], { type: "image/jpeg" }), boxes: head.boxes, analyzed: head.analyzed, runs: head.runs });
       buffer = buffer.slice(end);
     }
   }

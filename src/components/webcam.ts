@@ -111,7 +111,7 @@ export function useWebcam(videoRef: RefObject<HTMLVideoElement | null>) {
 }
 
 // Khung JPEG đúng chiều của nguồn (không lật), cạnh dài tối đa 960.
-export function toJpeg(source: HTMLVideoElement | ImageBitmap, max = 960): Promise<Blob> {
+export function toJpeg(source: HTMLVideoElement | ImageBitmap, max = 960, quality = 0.85): Promise<Blob> {
   const width = source instanceof HTMLVideoElement ? source.videoWidth : source.width;
   const height = source instanceof HTMLVideoElement ? source.videoHeight : source.height;
   const scale = Math.min(1, max / Math.max(width, height));
@@ -123,7 +123,7 @@ export function toJpeg(source: HTMLVideoElement | ImageBitmap, max = 960): Promi
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.drawImage(source, 0, 0, canvas.width, canvas.height);
   return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Không tạo được ảnh"))), "image/jpeg", 0.85),
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Không tạo được ảnh"))), "image/jpeg", quality),
   );
 }
 
@@ -136,16 +136,14 @@ export function imageFileError(file: File, locale: Locale = "vi") {
   return "";
 }
 
-/**
- * Thu nhỏ ảnh ở trình duyệt trước khi gửi (cạnh dài <= max, JPEG) để thân request không vượt giới hạn 4 MB.
- * Ném lỗi nếu trình duyệt không đọc được ảnh.
- */
-export async function shrinkImage(file: File, max = 960): Promise<File> {
-  const bitmap = await createImageBitmap(file); // đã xoay theo EXIF
-  try {
-    const blob = await toJpeg(bitmap, max);
-    return new File([blob], `${file.name.replace(/\.[^.]*$/, "") || "photo"}.jpg`, { type: "image/jpeg" });
-  } finally {
-    bitmap.close();
+// Ảnh đăng ký: tối đa 15 tấm gửi một lần, mỗi tấm <= 240 KB để cả request dưới 4 MB.
+export const ENROLL_SIDE = 720;
+const ENROLL_BYTES = 240 * 1024;
+export async function enrollJpeg(source: HTMLVideoElement | ImageBitmap): Promise<File> {
+  let blob = await toJpeg(source, ENROLL_SIDE);
+  for (const [side, quality] of [[720, 0.7], [640, 0.6], [480, 0.6]]) {
+    if (blob.size <= ENROLL_BYTES) break;
+    blob = await toJpeg(source, side, quality);
   }
+  return new File([blob], "face.jpg", { type: "image/jpeg" });
 }

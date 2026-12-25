@@ -1,5 +1,5 @@
 // M1: song ngữ, giới hạn đăng nhập lưu DB, cron, thu nhỏ ảnh trước khi gửi (AC20-AC26).
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import pg from "pg";
 import sharp from "sharp";
@@ -132,7 +132,7 @@ test("sự kiện cửa hiện tên cửa và lý do dịch được; ảnh tả
   }
 });
 
-test("AC25: ba ảnh lớn được thu nhỏ ở trình duyệt, request dưới 4 MB, lưu được", async ({ page }) => {
+test("AC25: mười lăm ảnh lớn được thu nhỏ ở trình duyệt, request dưới 4 MB, lưu được", async ({ page }) => {
   await loginAsAdmin(page);
   await waitForModels(page);
   await deleteTestPeople(page);
@@ -148,8 +148,11 @@ test("AC25: ba ảnh lớn được thu nhỏ ở trình duyệt, request dướ
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox", { name: "Mã", exact: true }).fill(`E2E${uid()}`);
   await dialog.getByRole("textbox", { name: "Họ tên" }).fill(name);
-  await dialog.getByLabel("Tải ảnh lên").setInputFiles([1, 2, 3].map((n) => ({ name: `${n}.jpg`, mimeType: "image/jpeg", buffer: big })));
-  await expect(dialog.getByRole("list", { name: "Ảnh đã chọn" }).getByRole("listitem")).toHaveCount(3);
+  // Truyền đường dẫn: 15 buffer vài MB vượt giới hạn 50 MB của setInputFiles.
+  const file = test.info().outputPath("big.jpg");
+  await writeFile(file, big);
+  await dialog.getByLabel("Tải ảnh lên").setInputFiles(Array(15).fill(file));
+  await expect(dialog.getByRole("list", { name: "Ảnh đã chọn" }).getByRole("listitem")).toHaveCount(15);
   await dialog.getByRole("checkbox", { name: /đồng ý/ }).check();
   const request = page.waitForRequest((r) => r.method() === "POST" && r.url().includes("/people"));
   await dialog.getByRole("button", { name: "Đăng ký", exact: true }).click();

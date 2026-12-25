@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import pg from "pg";
-import { fixture, localDate, loginAsAdmin, uid, waitForModels } from "./helpers";
+import { fixture, localDate, loginAsAdmin, uid, variants, waitForModels } from "./helpers";
 
 test.describe.configure({ timeout: 700_000 });
 
@@ -53,11 +53,13 @@ async function phone(page: Page, link: string) {
   return tab;
 }
 
+const chosen = (tab: Page, n: number) => expect(tab.getByRole("list", { name: "Ảnh đã chọn" }).getByRole("listitem")).toHaveCount(n);
+
 async function fillJoin(tab: Page, name: string, photo = "face_a.jpg") {
   await tab.getByLabel("Họ tên").fill(name);
   await tab.getByLabel("Liên hệ").fill("0900000000");
-  await tab.getByLabel("Tải ảnh lên").setInputFiles(fixture(photo));
-  await expect(tab.getByRole("img", { name: "Ảnh 1" })).toBeVisible();
+  await tab.getByLabel("Tải ảnh lên").setInputFiles(await variants(photo));
+  await chosen(tab, 5);
   await tab.getByRole("checkbox", { name: /đồng ý/ }).check();
 }
 
@@ -87,20 +89,27 @@ test("AC39, AC40, AC42, AC43: mời, gửi từ điện thoại, duyệt, cấp 
   await expect(tab.getByText("Lưu giữ:")).toBeVisible();
   await expect(tab.getByText("Rút lại đồng ý:")).toBeVisible();
   expect(await tab.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
-  await fillJoin(tab, name, "plate_car.jpg");
+  await fillJoin(tab, name);
   const consent = tab.getByRole("checkbox", { name: /đồng ý/ });
   await consent.uncheck();
   await send(tab);
   await expect(formError(tab)).toContainText("đồng ý");
   await consent.check();
+  const removeLast = () => tab.getByRole("button", { name: "Bỏ ảnh 5", exact: true }).click();
+  await removeLast();
   await send(tab);
-  await expect(formError(tab)).toContainText("không thấy khuôn mặt", { timeout: 60_000 });
-  await tab.getByRole("button", { name: "Bỏ ảnh 1" }).click();
-  await tab.getByLabel("Tải ảnh lên").setInputFiles(fixture("people.jpg"));
-  await send(tab);
-  await expect(formError(tab)).toContainText("nhiều hơn một", { timeout: 60_000 });
-  await tab.getByRole("button", { name: "Bỏ ảnh 1" }).click();
+  await expect(formError(tab)).toContainText("ít nhất 5 ảnh");
+  // AC58: ảnh hỏng hoặc của người khác lẫn vào thì không gửi được, không lưu gì.
+  for (const [bad, message] of [["plate_car.jpg", "không thấy khuôn mặt"], ["people.jpg", "nhiều hơn một"], ["face_b.jpg", "không cùng một người"]]) {
+    await tab.getByLabel("Tải ảnh lên").setInputFiles(fixture(bad));
+    await chosen(tab, 5);
+    await send(tab);
+    await expect(formError(tab)).toContainText(message, { timeout: 60_000 });
+    await removeLast();
+  }
+  expect(await query(`SELECT 1 FROM "EnrollmentRequest" WHERE name = $1`, [name])).toHaveLength(0);
   await tab.getByLabel("Tải ảnh lên").setInputFiles(fixture("face_a.jpg"));
+  await chosen(tab, 5);
   await send(tab);
   await sent(tab);
   await tab.reload();
@@ -128,7 +137,7 @@ test("AC39, AC40, AC42, AC43: mời, gửi từ điện thoại, duyệt, cấp 
 
   const people = await query(`SELECT p.id, p.code, (SELECT count(*)::int FROM "FaceSample" f WHERE f."personId" = p.id) AS faces,
     (SELECT count(*)::int FROM "DoorGrant" g WHERE g."personId" = p.id AND g."doorId" = $2) AS grants FROM "Person" p WHERE p.name = $1`, [name, door.id]);
-  expect(people).toMatchObject([{ code: `E2E-${id}`, faces: 1, grants: 1 }]);
+  expect(people).toMatchObject([{ code: `E2E-${id}`, faces: 5, grants: 1 }]);
   expect((await page.request.get(photo!)).status()).toBe(404); // bản chờ duyệt đã xoá
   await tab.context().close();
 });

@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { runAction } from "@/lib/action";
 import { audit } from "@/lib/audit";
 import { requirePermission } from "@/lib/auth";
+import { activeEmbedModel } from "@/lib/ai";
 import type { ActionResult } from "@/lib/contracts";
 import { db } from "@/lib/db";
-import { facesFromPhotos, photosFrom } from "@/lib/enroll";
+import { facesFromPhotos, photosFrom, requireMinPhotos } from "@/lib/enroll";
 import { UserError } from "@/lib/errors";
 import { insertFace } from "@/lib/face-match";
 import { idSchema, parse, personSchema } from "@/lib/forms";
@@ -27,7 +28,9 @@ export async function savePerson(_prev: ActionResult | null, form: FormData): Pr
       return id;
     }
     // Kiểm mọi ảnh trước khi ghi: một ảnh hỏng thì không lưu gì.
-    const faces = await facesFromPhotos(photosFrom(form));
+    const files = photosFrom(form);
+    requireMinPhotos(files);
+    const faces = await facesFromPhotos(files);
     const created = await db.$transaction(async (tx) => {
       const person = await tx.person.create({ data: { ...data, consentAt: new Date() } });
       for (const face of faces) await insertFace(tx, person.id, face);
@@ -47,7 +50,12 @@ export async function addFaces(_prev: ActionResult | null, form: FormData): Prom
     if (!person) throw new UserError("Không tìm thấy người này", 404);
     const files = photosFrom(form);
     if (!files.length) throw new UserError("Chưa chọn ảnh");
-    const faces = await facesFromPhotos(files);
+    // Ảnh thêm phải cùng người với mẫu đã lưu (cùng model), không thì gắn nhầm mặt người khác vào hồ sơ.
+    const saved = await db.$queryRaw<{ modelId: string; embedding: string }[]>`
+      SELECT "modelId", embedding::text AS embedding FROM "FaceSample" WHERE "personId" = ${personId}`;
+    const model = await activeEmbedModel();
+    const reference = saved.filter((s) => s.modelId === model).map((s) => JSON.parse(s.embedding) as number[]);
+    const faces = await facesFromPhotos(files, undefined, reference);
     await db.$transaction(async (tx) => {
       for (const face of faces) await insertFace(tx, personId, face);
     });

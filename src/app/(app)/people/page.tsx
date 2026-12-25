@@ -1,7 +1,8 @@
+import { capture } from "@/i18n/messages/capture";
 import { common } from "@/i18n/messages/common";
 import { views } from "@/i18n/messages/views";
 import { getLocale, getT } from "@/i18n/server";
-import { ScanFace, TriangleAlert } from "lucide-react";
+import { ImagePlus, ScanFace, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { ActiveBadge } from "@/components/badges";
 import { PersonDialog } from "@/components/faces/person-form";
@@ -11,6 +12,7 @@ import { Pagination, SearchBar } from "@/components/search-bar";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { can, requirePermission } from "@/lib/auth";
+import { enrollMin } from "@/lib/face-quality";
 import { listPeople } from "@/lib/queries";
 
 export default async function PeoplePage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string }> }) {
@@ -20,11 +22,13 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
   const locale = await getLocale();
   const t = await getT(views);
   const c = await getT(common);
+  const f = await getT(capture);
+  const min = enrollMin();
 
   return (
     <>
       <PageHeader title={t("people.title")} description={t("people.description")}>
-        {can(user, "faces.manage") && <PersonDialog />}
+        {can(user, "faces.manage") && <PersonDialog minPhotos={min} />}
       </PageHeader>
       <SearchBar q={q} path="/people" label={t("people.search")} />
       {data.items.length === 0 ? (
@@ -52,6 +56,12 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                   <TableCell>{p.department || "-"}</TableCell>
                   <TableCell>
                     {p.faceCount}
+                    {p.faceCount < min && (
+                      <Badge variant="outline" className="ml-2 border-warning/40 text-warning">
+                        <ImagePlus aria-hidden />
+                        {f("needsMore")}
+                      </Badge>
+                    )}
                     {p.staleFaces && p.faceCount > 0 && (
                       <Badge variant="outline" className="ml-2 border-warning/40 text-warning">
                         <TriangleAlert aria-hidden />

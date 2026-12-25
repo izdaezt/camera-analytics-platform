@@ -8,6 +8,7 @@ import { messages } from "@/i18n/messages/enroll";
 import { getT } from "@/i18n/server";
 import { findInvite } from "@/lib/enrollment";
 import { inviteState } from "@/lib/enrollment-rules";
+import { enrollMin } from "@/lib/face-quality";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { robots: { index: false, follow: false } };
@@ -33,7 +34,7 @@ export default async function JoinPage({ params }: { params: Promise<{ token: st
           </header>
           <Card>
             <CardContent>
-              <JoinForm token={token} visitor={visitor} retentionDays={Number(process.env.EVENT_RETENTION_DAYS) || 30} />
+              <JoinForm token={token} visitor={visitor} retentionDays={Number(process.env.EVENT_RETENTION_DAYS) || 30} minPhotos={enrollMin()} />
             </CardContent>
           </Card>
         </>

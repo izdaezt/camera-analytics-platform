@@ -69,7 +69,7 @@ const photo = async () => new File([await readFile(fixture("face_a.jpg"))], "a.j
 const invite = (data: { type?: "STAFF" | "VISITOR"; maxUses?: number; note?: string } = {}) =>
   createInvite({ type: data.type ?? "STAFF", hours: 24, maxUses: data.maxUses ?? 1, note: `${tag} ${data.note ?? uid()}` }, adminId);
 const join = async (token: string, name: string, extra: Record<string, string> = {}, seed = 1) =>
-  submitRequest(token, { name, contact: "0900", consent: "on", ...extra }, [await photo()], fakeInfer(seed));
+  submitRequest(token, { name, contact: "0900", consent: "on", ...extra }, Array(5).fill(await photo()), fakeInfer(seed));
 const failure = (work: Promise<unknown>) => work.then(() => "ok", (e: Error) => e.message);
 
 async function pending(name: string, type: "STAFF" | "VISITOR" = "STAFF", seed = 1) {
@@ -133,7 +133,7 @@ test("AC41: hết lượt đúng khi gửi song song; hết hạn/thu hồi/toke
     const { token } = await invite({ maxUses: uses });
     const files = await photo();
     const results = await Promise.all(
-      Array.from({ length: 6 }, (_, i) => failure(submitRequest(token, { name: `${tag} song ${uses}-${i}`, contact: "1", consent: "on" }, [files], fakeInfer(i)))),
+      Array.from({ length: 6 }, (_, i) => failure(submitRequest(token, { name: `${tag} song ${uses}-${i}`, contact: "1", consent: "on" }, Array(5).fill(files), fakeInfer(i)))),
     );
     expect(results.filter((r) => r === "ok")).toHaveLength(uses);
     expect(results.filter((r) => r !== "ok").every((r) => r === "errLink")).toBe(true);
@@ -152,7 +152,7 @@ test("AC41: hết lượt đúng khi gửi song song; hết hạn/thu hồi/toke
   expect(results.slice(10)).toEqual(["errRate", "errRate"]);
 });
 
-test("AC40: bấm Gửi hai lần liền chỉ tạo một yêu cầu; quá 3 ảnh bị chặn", async ({ page }) => {
+test("AC40: bấm Gửi hai lần liền chỉ tạo một yêu cầu; quá 15 ảnh bị chặn", async ({ page }) => {
   await loginAsAdmin(page);
   await waitForModels(page);
   const { token } = await invite({ maxUses: 5 });
@@ -161,9 +161,9 @@ test("AC40: bấm Gửi hai lần liền chỉ tạo một yêu cầu; quá 3 �
   const name = `${tag} dblclick`;
   await page.getByLabel("Họ tên").fill(name);
   await page.getByLabel("Liên hệ").fill("0900");
-  await page.getByLabel("Tải ảnh lên").setInputFiles([1, 2, 3, 4].map(() => fixture("face_a.jpg")));
-  await expect(page.locator("form").getByRole("alert")).toContainText("3");
-  await expect(page.getByRole("img", { name: /^Ảnh \d$/ })).toHaveCount(3);
+  await page.getByLabel("Tải ảnh lên").setInputFiles(Array(16).fill(fixture("face_a.jpg")));
+  await expect(page.locator("form").getByRole("alert")).toContainText("15", { timeout: 30_000 });
+  await expect(page.getByRole("img", { name: /^Ảnh \d+$/ })).toHaveCount(15);
   await page.getByRole("checkbox", { name: /đồng ý/ }).check();
   await page.getByRole("button", { name: "Gửi đăng ký" }).dblclick();
   await expect(page.getByRole("heading", { name: "Đã gửi, chờ duyệt" })).toBeVisible({ timeout: 60_000 });
@@ -203,7 +203,7 @@ test("AC43: hai người duyệt / duyệt và từ chối cùng lúc chỉ mộ
   await person("trung");
   const request = await pending(`${tag} trung ma`, "STAFF", 200);
   expect(await failure(approveRequest(request.id, { code: `${tag}-trung`, name: request.name, doorIds: [] }, adminId))).not.toBe("ok");
-  expect(await db.enrollmentRequest.findUniqueOrThrow({ where: { id: request.id }, include: { samples: true } })).toMatchObject({ status: "PENDING", personId: null, samples: [{}] });
+  expect(await db.enrollmentRequest.findUniqueOrThrow({ where: { id: request.id }, include: { samples: true } })).toMatchObject({ status: "PENDING", personId: null, samples: Array(5).fill({}) });
 });
 
 /* ---------- AC44-AC46 quyền, khách, dọn ---------- */

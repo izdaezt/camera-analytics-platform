@@ -61,12 +61,24 @@ const jpeg = (width: number, height: number) =>
   sharp({ create: { width, height, channels: 3, background: "#888888", noise: { type: "gaussian", mean: 128, sigma: 50 } } }).jpeg().toBuffer();
 const file = (bytes: Buffer) => new File([new Uint8Array(bytes)], "a.jpg");
 
-test("đăng ký mặt: đúng 1 khuôn mặt", async () => {
-  const photo = file(await jpeg(64, 64));
-  const infer = (count: number) => async () => ({ ...ai, faces: Array(count).fill(face) });
-  assert.equal((await facesFromPhotos([photo], infer(1))).length, 1);
-  await assert.rejects(facesFromPhotos([photo], infer(0)), /không thấy/);
-  await assert.rejects(facesFromPhotos([photo], infer(2)), /nhiều hơn một/);
+test("đăng ký mặt: đúng 1 khuôn mặt, đủ lớn, đủ nét, cùng một người", async () => {
+  const photo = file(await jpeg(256, 256));
+  const found = { ...face, box: [0.1, 0.1, 0.8, 0.8] as [number, number, number, number], landmarks: [] };
+  const infer = (...faces: (typeof found)[]) => async () => ({ ...ai, faces });
+  assert.equal((await facesFromPhotos([photo], infer(found))).length, 1);
+  await assert.rejects(facesFromPhotos([photo], infer()), /không thấy/);
+  await assert.rejects(facesFromPhotos([photo], infer(found, found)), /nhiều hơn một/);
+  await assert.rejects(facesFromPhotos([photo], infer({ ...found, box: [0.1, 0.1, 0.2, 0.2] })), /quá nhỏ/);
+  const flat = file(await sharp({ create: { width: 256, height: 256, channels: 3, background: "#888888" } }).jpeg().toBuffer());
+  await assert.rejects(facesFromPhotos([flat], infer(found)), /mờ/);
+
+  // Ảnh thứ hai là người khác (embedding vuông góc), hoặc khác hẳn mẫu đã lưu.
+  const other = found.embedding.map((_, i) => (i ? 0 : 1));
+  const mine = found.embedding.map((_, i) => (i ? 1 : 0));
+  let n = 0;
+  const mixed = async () => ({ ...ai, faces: [{ ...found, embedding: n++ === 2 ? other : mine }] });
+  await assert.rejects(facesFromPhotos([photo, photo, photo], mixed), /không cùng một người/);
+  await assert.rejects(facesFromPhotos([photo], infer({ ...found, embedding: other }), [mine]), /không cùng một người/);
 });
 
 test("ảnh: thu nhỏ, từ chối file lạ, thumbnail <= 40KB", async () => {

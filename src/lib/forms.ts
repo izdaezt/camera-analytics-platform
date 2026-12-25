@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { UserError } from "./errors";
 import { normalizePlate } from "./plate";
+import { splitRtspUrl } from "./rtsp-url";
 import { endOfDay, isDateString, startOfDay } from "./time";
 
 const text = (label: string, max = 100) =>
@@ -48,13 +49,42 @@ export const vehicleSchema = z.object({
   validUntil: day.transform((v) => (v ? endOfDay(v) : null)),
 });
 
-export const cameraSchema = z.object({
+export const cameraSchema = z
+  .object({
+    id: optionalId,
+    name: text("tên camera"),
+    location: z.string().trim().max(200).default(""),
+    crowdThreshold: z.coerce.number("Ngưỡng không hợp lệ").int("Ngưỡng phải là số nguyên").min(1, "Ngưỡng tối thiểu là 1").max(10000, "Ngưỡng quá lớn"),
+    linePosition: optional(z.coerce.number("Vị trí vạch không hợp lệ").min(0, "Vạch trong khoảng 0..1").max(1, "Vạch trong khoảng 0..1")),
+    active: checkbox,
+    source: z.enum(["BROWSER", "RTSP"], "Loại nguồn không hợp lệ").default("BROWSER"),
+    rtspUrl: z.string().trim().max(500, "Địa chỉ RTSP quá dài").default(""),
+    rtspUser: z.string().trim().max(100, "Tên đăng nhập camera quá dài").default(""),
+    rtspPassword: z.string().max(200, "Mật khẩu camera quá dài").default(""), // không trim: dấu cách là một phần mật khẩu
+    clearPassword: checkbox,
+  })
+  .transform(({ rtspUrl, rtspUser, rtspPassword, clearPassword, ...camera }, ctx) => {
+    // Đổi về Webcam thì bỏ hết thông tin kết nối.
+    if (camera.source !== "RTSP") return { ...camera, rtspUrl: null, rtspUser: null, rtspPassword: null, clearPassword: true };
+    const fail = (message: string) => {
+      ctx.addIssue({ code: "custom", message });
+      return z.NEVER;
+    };
+    if (!rtspUrl) return fail("Thiếu địa chỉ RTSP");
+    const parts = splitRtspUrl(rtspUrl);
+    if (parts === "invalid") return fail("Địa chỉ RTSP không hợp lệ (chỉ nhận rtsp:// hoặc rtsps://)");
+    if (parts === "unsafe") return fail("Địa chỉ đang chứa mật khẩu ngoài phần user:pass@, hãy bỏ ra và nhập vào ô Mật khẩu");
+    // user/mật khẩu dán kèm trong địa chỉ thắng giá trị đang điền sẵn ở ô riêng
+    const user = parts.user || rtspUser;
+    const password = parts.password || rtspPassword;
+    if (`${user}${password}`.includes("\0")) return fail("Tên đăng nhập hoặc mật khẩu camera không hợp lệ");
+    return { ...camera, rtspUrl: parts.url, rtspUser: user || null, rtspPassword: password || null, clearPassword };
+  });
+
+export const cameraGroupSchema = z.object({
   id: optionalId,
-  name: text("tên camera"),
-  location: z.string().trim().max(200).default(""),
-  crowdThreshold: z.coerce.number("Ngưỡng không hợp lệ").int("Ngưỡng phải là số nguyên").min(1, "Ngưỡng tối thiểu là 1").max(10000, "Ngưỡng quá lớn"),
-  linePosition: optional(z.coerce.number("Vị trí vạch không hợp lệ").min(0, "Vạch trong khoảng 0..1").max(1, "Vạch trong khoảng 0..1")),
-  active: checkbox,
+  name: z.string({ error: "Thiếu tên nhóm" }).trim().min(1, "Thiếu tên nhóm").max(100, "tên nhóm quá dài"),
+  cameraIds: z.array(idSchema).max(500, "Quá nhiều camera trong một nhóm").default([]),
 });
 
 export const userSchema = z

@@ -405,7 +405,7 @@ test("AC20/AC21: chọn EN rồi đi hết mọi màn và thông báo lỗi, kh�
   for (const url of ["/", "/live", "/live-demo", "/people", "/vehicles", "/events", "/events?type=DOOR", "/cameras", "/models", "/users", "/roles", "/doors",
     "/enrollments", "/attendance", "/alerts", `/doors/${doorId}/access`, `/doors/${doorId}/webhook`, "/forbidden", "/khong-co-trang"]) {
     await page.goto(url);
-    await page.waitForLoadState("networkidle");
+    await page.waitForLoadState(url === "/live" ? "load" : "networkidle"); // /live giữ luồng hình mở (AC76)
     await scan(url);
   }
   const person = (await rows(`SELECT id FROM "Person" LIMIT 1`))[0];

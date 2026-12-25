@@ -127,3 +127,46 @@ Chưa test: người thật và webcam thật, deploy Vercel. Rà bảo mật đ
 QA độc lập: AC63-AC72 đạt với camera RTSP giả; 1 lỗi Nhẹ (câu lỗi camera chưa dịch EN), đã sửa. AC70 đo 3 lượt 115 giây, mỗi vòng video tăng đúng 1. AC72 chỉ giả lập `VERCEL=1`.
 `verify.py --fresh` sau khi đổi UUID v7: E2E 110 PASS, 1 bỏ qua. Migration đã chạy thử trên bản sao dữ liệu: số dòng và liên kết khớp.
 Chưa test: camera IP thật, `rtsps`, nhiều người che nhau dày, webcam/điện thoại thật, Vercel. Rà bảo mật độc lập chưa làm.
+
+## Bổ sung 25/12/2026: chọn nhóm, nhân bản, hình trực tiếp, tốc độ khung (AC73-AC78)
+
+QA độc lập, làn `qa-live` (http://localhost:3101), camera RTSP giả 15 khung/giây, commit `8db233f`. Test mới: `e2e/qa-live.spec.ts`. Tải máy dao động mạnh trong lúc đo (load 8-40 trên 10 nhân; một stack khác của dự án dùng 1-2 nhân).
+
+| AC | Kết quả | Bằng chứng |
+|----|---------|------------|
+| AC73 | PASS | Nhiều nhóm khi thêm/sửa, bỏ tích gỡ đúng nhóm (kiểm database), chỉ dẫn khi chưa có nhóm (VI, EN), hộp thoại 375px |
+| AC74 | PASS (lỗi L1) | Điền sẵn đủ trường; khác máy, cổng, giao thức bị từ chối; cùng máy chép đúng mật khẩu; không thấy mật khẩu rõ hay mã hoá trong phản hồi, yêu cầu, log, nhật ký thao tác; giả mạo `cloneFrom` không lấy được mật khẩu |
+| AC75 | FAIL một phần (lỗi N1) | Mặc định 25/10; 13 giá trị sai bị máy chủ từ chối; đổi tốc độ không nối lại camera, 6 vòng video cộng 6 |
+| AC76 | PASS (ghi chú G1) | Stream: 401 / 403 / 404 đúng, chỉ camera của nhóm; một kết nối; nối lại sau 60 giây (khoảng đứng hình lớn nhất 0,2-1,8 giây); đổi nhóm, ẩn tab (giả lập `document.hidden`), tắt camera |
+| AC77 | PASS khi máy đủ tài nguyên (load 8-12); không đạt nhận diện khi tải cao | Bảng dưới |
+| AC78 | PASS | Trong container ai: video mẫu, `walk.mp4`, hai người cắt nhau, nối đuôi sau cột đếm đúng ở 3, 5, 10, 15 khung/giây; người đứng yên đổi tốc độ 10-1-15-5-10 vẫn 1. pytest AI 71 đạt, 2 bỏ qua (chưa tải model lớn), gồm test RTSP thật 3 vòng đếm 3 |
+
+### AC77 (cấu hình hình 25, nhận diện 10)
+
+| Camera / nguồn | Hình vẽ được | Nhận diện đo được | CPU container ai (100% = 1 nhân) | Load máy |
+|---|---|---|---|---|
+| 1 / 15 | 15,0 | 10,0 | 120% (max 133%) | ~10 |
+| 3 / 15 | 15,0; 15,0; 15,0 | 9,7; 9,8; 10,0 | 359% (max 379%) | ~12 |
+| 1 / 30 | 25,0 | 10,0 | 115% (max 126%) | ~8 |
+| 1 / 15, tải 18 | 15,0 | 9,8 | 181% | ~18 |
+| 3 / 15, tải 19-28 | 15,0; 14,9; 14,9 | 8,2; 5,4; 8,3 | 381% | ~19-28 |
+| 1 / 15, tải 24 | 14,8 | 7,6 | 262% | ~24 |
+| 3 / 15, tải 25 | 14,0; 14,0; 13,8 | 4,3; 2,9; 3,2 | 407% (max 469%) | ~25 |
+
+Tốn CPU nhất là phát hiện người (YOLOX): khoảng 180 ms CPU, 60 ms thực mỗi khung; giải mã H.264 khoảng 3 ms, nén JPEG 1,4 ms mỗi khung; đặc trưng ngoại hình khoảng 190 ms CPU nhưng chỉ chạy khoảng 2 giây một lần mỗi người. 10 khung/giây x 3 camera cần khoảng 5-6 nhân chỉ để phát hiện, và `AI_MAX_PARALLEL=3` chỉ cho 2 lượt suy luận camera cùng lúc (suy ra từ code), tức mỗi lượt phải dưới 66 ms. Số "khung/giây" trên trang là số làm tròn theo từng 2 giây, có lúc cao hơn trung bình thật.
+
+### Lỗi và ghi chú
+
+| Mã | Mức | Mô tả | Tái hiện |
+|----|-----|-------|----------|
+| N1 | Nhẹ | Đặt "Hình trực tiếp" thấp hơn "Nhận diện" thì hình chạy theo tốc độ nhận diện: đặt 5 và 10, đo 9,9. Trái AC77 (hình = min(cấu hình, camera)). `ai/app/sources.py` `read_fps` lấy max, `stream` gửi mọi khung đã giải mã | Sửa camera: hình 5, nhận diện 10, mở Giám sát. `qa-live` AC75 đang FAIL vì lỗi này |
+| L1 | Nhẹ | Tên camera từ 91 ký tự: tên bản sao bị cắt mất hậu tố (100 ký tự thì trùng hẳn tên gốc), bấm Lưu báo "Tên camera đã tồn tại". `camera-controls.tsx` `.slice(0, 100)` | Nhân bản camera tên 100 ký tự |
+| G1 | Ghi chú | Khung nhận diện là của lượt đếm trước nên chậm sau hình khi máy tải nặng. Tải 8-12: IoU trung vị 0,8, chậm 8-9 px trên khung 960; tải 16-28: 0,68-0,79. Một lượt tải nặng với 2 camera: trung vị 0,06, chậm 90-170 px (khoảng 1 giây) | `qa-live` AC76, `docs/evidence/qa-live-boxes.json` |
+
+### Chưa kiểm
+Camera IP thật, `rtsps`, nguồn độ phân giải cao (1080p trở lên), nhiều người cùng khung khi đo tốc độ, hơn 3 camera, ẩn tab thật (mới giả lập), thu hồi quyền giữa một lượt stream (theo thiết kế tối đa 60 giây), Vercel. AC77 chưa đo trên máy rảnh hẳn.
+
+### Kết quả chạy và test cũ đã sửa
+`verify.py --stop`: kiểm kiểu, unit, build, chạy, health PASS; E2E 118 đạt, 1 lỗi (AC75, lỗi N1), 2 bỏ qua (`passive.spec.ts`; đo AC77, chạy riêng bằng `QA_MEASURE=1`), 19,7 phút. Log: `docs/evidence/verify-20261225-214734.log`. Bộ E2E đã sát giới hạn 1200 giây của `verify.py`: một lượt lúc máy tải nặng bị hết giờ.
+
+Ba test cũ sai so với hành vi mới, đã sửa: `qa-helpers.makeCamera` bỏ tích "ô đầu tiên" (nay là ô nhóm, AC73); `qa-v2` AC20 chờ `networkidle` ở `/live` (nay giữ luồng mở, AC76); `qa-v4` AC67 đòi khung người bị xoá khỏi DOM (nay chỉ ẩn).

@@ -19,10 +19,13 @@ cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_ERROR)
 ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_"
 
 
-def session(path: str) -> ort.InferenceSession:
+def session(path: str, spin: bool = True) -> ort.InferenceSession:
     opts = ort.SessionOptions()
     opts.intra_op_num_threads = ORT_THREADS
     opts.log_severity_level = 3
+    # Model chạy liên tục cho camera: không để luồng quay chờ đốt CPU giữa hai khung.
+    if not spin:
+        opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
     return ort.InferenceSession(path, opts, providers=["CPUExecutionProvider"])
 
 
@@ -154,7 +157,7 @@ class LivenessEnsemble:
 
 class YoloxPersonDetector:
     def __init__(self, path: str, score: float = 0.45, iou: float = 0.5):
-        self.model = session(path)
+        self.model = session(path, spin=False)
         inp = self.model.get_inputs()[0]
         self.input_name = inp.name
         self.h, self.w = inp.shape[2], inp.shape[3]
@@ -183,6 +186,23 @@ class YoloxPersonDetector:
         boxes = np.hstack([xy - wh / 2, xy + wh / 2]) / r
         scores = scores[sel]
         return [(boxes[i], float(scores[i])) for i in _nms(boxes, scores, self.score, self.iou)]
+
+
+class PersonReid:
+    """person_reid_youtu (opencv_zoo): ảnh cắt cả người 128x256, chuẩn hoá ImageNet, ra vector 768 chiều."""
+
+    MEAN = np.array([0.485, 0.456, 0.406], np.float32)
+    STD = np.array([0.229, 0.224, 0.225], np.float32)
+
+    def __init__(self, path: str):
+        self.model = session(path, spin=False)
+        self.input_name = self.model.get_inputs()[0].name
+
+    def embed(self, crop: np.ndarray) -> np.ndarray:
+        rgb = cv2.resize(crop, (128, 256), interpolation=cv2.INTER_LINEAR)[..., ::-1].astype(np.float32) / 255
+        blob = ((rgb - self.MEAN) / self.STD).transpose(2, 0, 1)[None]
+        vec = self.model.run(None, {self.input_name: blob})[0].reshape(-1)
+        return vec / (float(np.linalg.norm(vec)) or 1.0)
 
 
 class YoloPlateDetector:
@@ -272,4 +292,5 @@ FACTORIES = {
     "plate_detect": plate_detector,
     "plate_ocr": PlateOcr,
     "face_liveness": LivenessEnsemble,
+    "person_reid": PersonReid,
 }

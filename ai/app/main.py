@@ -6,7 +6,8 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException
 
 from . import config, pipeline
@@ -14,6 +15,7 @@ from .errors import ApiError, translate
 from .images import decode_image
 from .registry import Registry
 from .security import Guard
+from .sources import Config, Sources
 from .streams import Streams
 
 log = logging.getLogger("uvicorn.error")
@@ -27,11 +29,25 @@ def error(request: Request, status: int, detail: str, **values) -> JSONResponse:
     return JSONResponse({"detail": translate(detail, locale_of(request), **values)}, status_code=status)
 
 
+class SourceIn(BaseModel):
+    id: str = Field(min_length=1, max_length=128)
+    url: str = Field(min_length=1, max_length=2048)
+    username: str | None = Field("", max_length=256)
+    password: str | None = Field("", max_length=256)
+
+
+class SourcesIn(BaseModel):
+    sources: list[SourceIn] = Field(max_length=64)
+
+
 def create_app(registry: Registry | None = None, token: str | None = None, auto_download: bool | None = None) -> FastAPI:
     token = config.AI_TOKEN if token is None else token
     auto_download = config.AUTO_DOWNLOAD if auto_download is None else auto_download
     streams = Streams()
     slots = threading.BoundedSemaphore(config.MAX_PARALLEL)
+    sources = Sources(
+        lambda: app.state.registry, slots, config.MAX_SOURCES, config.STREAM_FPS, config.MAX_PARALLEL
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -42,7 +58,10 @@ def create_app(registry: Registry | None = None, token: str | None = None, auto_
             log.error("Thiếu AI_TOKEN: mọi request trừ /health sẽ bị từ chối.")
         if auto_download and not app.state.registry.serverless:
             app.state.registry.download_defaults()
-        yield
+        try:
+            yield
+        finally:
+            sources.close()
 
     app = FastAPI(title="AI Camera inference", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(Guard, token=token)
@@ -99,6 +118,25 @@ def create_app(registry: Registry | None = None, token: str | None = None, auto_
         request.app.state.registry.delete(model_id)
         return {"ok": True}
 
+    @app.put("/sources")
+    def put_sources(request: Request, body: SourcesIn):
+        if len({s.id for s in body.sources}) != len(body.sources):
+            raise ApiError(422, "Danh sách camera bị trùng mã.")
+        states = sources.sync([Config(s.id, s.url, s.username or "", s.password or "") for s in body.sources])
+        for state in states:
+            state["error"] = translate(state["error"], locale_of(request))
+        return {"sources": states}
+
+    @app.get("/sources/{source_id}/frame")
+    def frame(source_id: str):
+        source = sources.get(source_id)
+        latest = source.latest() if source else None
+        if not latest:
+            raise ApiError(404, "Chưa có hình từ camera.")
+        data, boxes, count = latest
+        headers = {"X-Boxes": boxes, "X-Count": str(count), "Cache-Control": "no-store"}
+        return Response(data, media_type="image/jpeg", headers=headers)
+
     @app.post("/analyze")
     def analyze(
         request: Request,
@@ -149,11 +187,14 @@ def create_app(registry: Registry | None = None, token: str | None = None, auto_
                 det = reg.engine("person_detect")
                 if det:
                     boxes, scores = pipeline.persons(img, det[1])
-                    ids, entered, left = streams.update(stream_id, [tuple(b) for b in boxes], position)
+                    found = [tuple(b) for b in boxes]
+                    ids, entered, left, new = streams.update(
+                        stream_id, found, position, describe=pipeline.describer(img, found, reg)
+                    )
                     result["persons"] = {
                         "count": len(boxes),
                         "boxes": [{"box": b, "score": s, "trackId": i} for b, s, i in zip(boxes, scores, ids)],
-                        "in": entered, "out": left,
+                        "in": entered, "out": left, "newPeople": new,
                     }
                 else:
                     result["unavailable"].append("crowd")

@@ -57,7 +57,7 @@ def test_empty_token_config_rejects_everything(tmp_path):
 
 def test_model_list_and_states(empty):
     models = empty.get("/models", headers=H).json()["models"]
-    assert len(models) == len(BUILTIN)
+    assert {m["id"] for m in models} == {s.id for s in BUILTIN if s.task != "person_reid"}  # model phụ trợ ẩn
     assert not any(m["installed"] or m["active"] for m in models)
     assert empty.post("/models/yolox-s/activate", headers=H).status_code == 409
     assert empty.post("/models/nope/activate", headers=H).status_code == 404
@@ -246,7 +246,8 @@ def test_build_bundles_only_small_models(monkeypatch):
     module_spec.loader.exec_module(fetch)
     for task in TASKS:
         monkeypatch.delenv(f"MODEL_{task.upper()}", raising=False)
-    assert {s.id for s in fetch.wanted()} == {s.id for s in BUILTIN if s.default}
+    # Model nhận lại người (107 MB) không đóng gói: bản serverless không dùng nó.
+    assert {s.id for s in fetch.wanted()} == {s.id for s in BUILTIN if s.default and s.task != "person_reid"}
     for large in ("adaface-ir101", "w600k-r50"):
         monkeypatch.setenv("MODEL_FACE_EMBED", large)
         assert not [s for s in fetch.wanted() if s.task == "face_embed"]

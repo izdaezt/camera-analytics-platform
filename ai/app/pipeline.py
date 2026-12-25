@@ -64,6 +64,24 @@ def plates(img: np.ndarray, detector, ocr) -> list[dict]:
     return out
 
 
+def describer(img: np.ndarray, boxes, registry):
+    """Hàm lấy đặc trưng ngoại hình của box thứ i cho bộ bám; None khi không có model (hoặc serverless)."""
+    # Serverless: model 107 MB không kèm gói, không tải giữa chừng một lượt phân tích.
+    found = None if registry.serverless or not boxes else registry.engine("person_reid")
+    if not found:
+        return None
+    h, w = img.shape[:2]
+
+    def describe(i: int):
+        x, y, bw, bh = boxes[i]
+        crop = img[int(y * h) : int((y + bh) * h), int(x * w) : int((x + bw) * w)]
+        if crop.shape[0] < 32 or crop.shape[1] < 16:
+            return None
+        return found[1].embed(crop)
+
+    return describe
+
+
 def persons(img: np.ndarray, detector) -> tuple[list[list[float]], list[float]]:
     h, w = img.shape[:2]
     found = detector.detect(img)

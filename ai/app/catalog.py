@@ -2,9 +2,12 @@
 
 from dataclasses import dataclass
 
-TASKS = ("face_detect", "face_embed", "person_detect", "plate_detect", "plate_ocr", "face_liveness")
-# Không nhận tệp tải lên: cỡ cắt và cách chuẩn hoá không đọc được từ tệp, sai là cửa nhận cả ảnh giả.
-BUILTIN_ONLY = ("face_liveness",)
+TASKS = ("face_detect", "face_embed", "person_detect", "plate_detect", "plate_ocr", "face_liveness", "person_reid")
+# Không nhận tệp tải lên: cỡ cắt và cách chuẩn hoá không đọc được từ tệp, sai là cửa nhận cả ảnh giả
+# (person_reid: ngưỡng nối lại người trong app/tracking.py đo riêng cho model này).
+BUILTIN_ONLY = ("face_liveness", "person_reid")
+# Model phụ trợ, không có gì để chọn: không hiện ở trang Model (vẫn tự tải và kiểm sha256 như model khác).
+HIDDEN_TASKS = ("person_reid",)
 
 _ZOO = "https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models"
 _YOLOX = "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0"
@@ -116,6 +119,12 @@ BUILTIN: tuple[Spec, ...] = (
         "yolox-s", "person_detect", "YOLOX-S", "Phát hiện người 640px, chính xác hơn, chậm hơn.", "Apache-2.0",
         f"{_YOLOX}/yolox_s.onnx",
         "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063", 35858002,
+    ),
+    Spec(
+        "youtureid-2021nov", "person_reid", "Youtu ReID",
+        "Nhận lại người vừa bị che để không đếm trùng. Chỉ so ngoại hình trong một camera.", "Apache-2.0",
+        f"{_ZOO}/person_reid_youtureid/person_reid_youtu_2021nov.onnx",
+        "0579683334d4b9440221606dcb461656dd0dc64143b18f48faedaced9b4f580d", 106878407, True,
     ),
     Spec(
         "yolov9-t-384-plate", "plate_detect", "YOLOv9-T 384 biển số",

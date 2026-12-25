@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import BinaryIO
 
 from . import engines
-from .catalog import BUILTIN, BUILTIN_ONLY, TASKS, UPLOADED_THRESHOLD, Part, Spec, filename as part_name
+from .catalog import BUILTIN, BUILTIN_ONLY, HIDDEN_TASKS, TASKS, UPLOADED_THRESHOLD, Part, Spec, filename as part_name
 from .config import MAX_MODEL_BYTES
 from .errors import READONLY, ApiError
 
@@ -163,7 +163,7 @@ class Registry:
     def list(self) -> list[dict]:
         with self.lock:
             out = []
-            entries = [(s.id, s.task, s.name, s.description, s.license, sum(p.size for p in s.parts), True) for s in self.specs.values()]
+            entries = [(s.id, s.task, s.name, s.description, s.license, sum(p.size for p in s.parts), True) for s in self.specs.values() if s.task not in HIDDEN_TASKS]
             entries += [
                 (k, v["task"], v["name"], "Model tải lên.", "Do người tải lên chịu trách nhiệm", v["size"], False)
                 for k, v in self.custom.items()

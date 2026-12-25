@@ -18,6 +18,7 @@
 | Đổi sang model chính xác hơn | Model → `adaface-ir101` → Tải → Kích hoạt. Ảnh đã lưu được tạo lại đặc trưng tự động; giữ trang mở đến khi còn 0 mẫu. Trong lúc đó người chưa tạo lại không vào được |
 | Nhóm camera, camera RTSP | Camera → thêm camera (nguồn RTSP, user, mật khẩu) → tạo nhóm → Giám sát → chọn nhóm. Camera giả để thử: `rtsp://rtsp-demo:8554/walk`, `demo` / `demo-pass123` |
 | Nhận diện bằng webcam hoặc ảnh | Demo nhận diện (`/live-demo`) |
+| Nhóm camera, nhân bản camera, tốc độ hình và nhận diện, bật tắt nhận diện từng camera | Cameras (`/cameras`) |
 | Đưa lên Vercel | `DEPLOY.md` |
 
 Đăng ký mở link trên điện thoại chỉ chạy khi app có địa chỉ HTTPS (sau khi deploy); trên máy này hãy thử bằng trình duyệt của Mac.

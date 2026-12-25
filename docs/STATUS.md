@@ -49,6 +49,9 @@ Sổ chính của dự án. Mở lại dự án thì đọc file này trước.
 | B5 | Trang Cảnh báo in nhãn tiếng Việt khi chọn EN (cùng Bug 4) | Nhẹ | 1 | Đã sửa (2026-12-25) |
 | B6 | Khách có khoảng hiệu lực đã qua vẫn gửi/duyệt được | Nhẹ | 1 | Đã sửa (2026-12-25) |
 | B7 | Ô tìm kiếm coi %, _ là ký tự đại diện (chấm công, người, xe) | Nhẹ | 1 | Đã sửa (2026-12-25) |
+| N1 | Tốc độ hình đặt thấp hơn tốc độ nhận diện thì chạy theo tốc độ nhận diện | Nhẹ | 1 | Đã sửa (2026-12-26) |
+| L1 | Nhân bản camera tên dài làm mất chữ "(bản sao)" | Nhẹ | 1 | Đã sửa (2026-12-26) |
+| N2 | Bật lại nhận diện: người đã đi lâu rồi quay lại không được cộng ở lần đi qua đầu tiên (QA tái hiện 2/2, xem TEST_REPORT) | Nhẹ | 0 | Chờ sửa |
 
 ## Chờ chủ dự án
 - **Rà bảo mật độc lập cho v2, v3, v4 CHƯA làm:** agent Security bị bộ lọc an toàn của model chặn (req_011CiLtSjc4Jj8WiaMQszTXr). Không lách và không tự làm thay. Cần người rà hoặc công cụ khác trước khi dùng cho cửa thật hay đưa lên internet.

@@ -191,3 +191,71 @@ def test_exit_seen_only_near_the_edge_is_forgotten():
     """Khung thưa: lần thấy cuối còn cách mép một đoạn ngắn hơn một giây đi bộ."""
     out = path(0.5, 0.12, 3.2)  # tâm dừng ở 0.87, mép phải 0.92
     assert run(out + [[]] * (5 * FPS) + path(0.05, 0.12, 2))[0] == 2
+
+
+# ---- tạm ngưng rồi bật lại nhận diện (bug N2) ----
+class Vector(tuple):
+    def __matmul__(self, other):
+        return sum(a * b for a, b in zip(self, other))
+
+
+SAME = Vector((1.0, 0.0))
+
+
+def feed(state, frames, start, dt=0.2):
+    """Chạy lần lượt từng khung (danh sách box); trả (trạng thái, số người mới)."""
+    total = 0
+    for i, boxes in enumerate(frames):
+        state = update(state, boxes, None, start + i * dt, lambda _: SAME)[0]
+        total += state.new
+    return state, total
+
+
+WALK = [[person(0.2 + 0.06 * i)] for i in range(8)]
+
+
+def test_resume_counts_person_who_left_before_the_pause():
+    state, total = feed(State(), WALK + [[]] * 25, 0.0)  # đi qua rồi vắng 5 giây thì tắt
+    assert total == 1
+    state = tracking.resume(state, 40.0)
+    _, total = feed(state, [[]] * 10 + WALK, 40.0)
+    assert total == 1
+
+
+def test_resume_counts_person_who_left_just_before_the_pause():
+    exit_walk = [[person(0.68 + 0.06 * i)] for i in range(5)]  # đi ra ở mép phải
+    state, total = feed(State(), exit_walk + [[]] * 3, 0.0)
+    assert total == 1
+    state = tracking.resume(state, 40.0)
+    assert feed(state, [[]] * 10 + WALK, 40.0)[1] == 1
+
+
+def test_resume_counts_person_in_view_at_pause_who_is_gone_afterwards():
+    state, total = feed(State(), WALK, 0.0)  # tắt lúc người còn giữa khung
+    assert total == 1
+    state = tracking.resume(state, 40.0)
+    state, total = feed(state, [[]] * 15 + WALK, 40.0)  # bật lại: 3 giây không có ai rồi mới quay lại
+    assert total == 1
+
+
+def test_resume_does_not_recount_a_standing_person():
+    still = [[person(0.5)]]
+    for missed in (0, 1, 3):  # bộ phát hiện hụt vài khung ngay trước lúc tắt
+        state, total = feed(State(), still * 8 + [[]] * missed, 0.0)
+        assert total == 1
+        for when, frames in ((40.0, still * 20), (90.0, [[]] * 5 + still * 20)):  # tắt bật hai lần
+            state = tracking.resume(state, when)
+            state, total = feed(state, frames, when)
+            assert total == 0, (missed, when)
+
+
+def test_resume_twice_without_a_frame_keeps_the_standing_person():
+    state, _ = feed(State(), [[person(0.5)]] * 8, 0.0)
+    state = tracking.resume(tracking.resume(state, 40.0), 80.0)
+    assert feed(state, [[person(0.5)]] * 20, 80.0)[1] == 0
+
+
+def test_short_pause_keeps_the_normal_memory():
+    state, _ = feed(State(), WALK, 0.0)
+    state = tracking.resume(state, 3.0)  # tắt khoảng 1,6 giây, người bị che thêm 3 giây
+    assert feed(state, [[]] * 15 + [[person(0.66)]] * 8, 3.0)[1] == 0

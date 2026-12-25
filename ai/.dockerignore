@@ -7,3 +7,6 @@ requirements-dev.txt
 pytest.ini
 models
 demo
+.venv
+.models
+.run

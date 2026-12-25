@@ -21,7 +21,7 @@ import cv2  # noqa: E402
 
 from starlette.concurrency import run_in_threadpool  # noqa: E402
 
-from . import pipeline, tracking  # noqa: E402
+from . import decode, pipeline, tracking  # noqa: E402
 
 log = logging.getLogger("uvicorn.error")
 
@@ -81,12 +81,40 @@ def encode(image) -> bytes | None:
     return data.tobytes() if ok else None
 
 
+def parse_aliases(text: str) -> dict[str, str]:
+    """"host:port=host2:port2,..." -> dict. Dùng khi dịch vụ AI chạy ngoài Docker mà camera lưu tên trong mạng Docker."""
+    return dict(pair.strip().split("=", 1) for pair in text.split(",") if "=" in pair)
+
+
+HOST_ALIASES = parse_aliases(os.environ.get("AI_HOST_ALIASES", ""))
+
+
+def alias(url: str, aliases: dict[str, str]) -> str:
+    """Đổi host:port của địa chỉ theo bảng, giữ nguyên user/mật khẩu và đường dẫn."""
+    netloc = urlsplit(url).netloc
+    userinfo, at, host = netloc.rpartition("@")
+    if host not in aliases:
+        return url
+    return url.replace(f"//{netloc}", f"//{userinfo}{at}{aliases[host]}", 1)
+
+
 def open_capture(url: str):
+    url = alias(url, HOST_ALIASES)
+    failed = None
+    if decode.DECODE != "cpu":
+        try:
+            return decode.HwCapture(url, decode.DECODE, OPEN_TIMEOUT_MS / 1000, READ_TIMEOUT_MS / 1000)
+        except Exception as exc:  # không log nội dung lỗi: có thể chứa địa chỉ
+            # Camera tắt cũng rơi vào đây: thử tiếp bằng CPU, lần nối sau lại thử phần cứng.
+            failed = type(exc).__name__
     # Chỉ backend FFmpeg: không để OpenCV thử backend khác (đọc file, chuỗi ảnh, gstreamer...).
-    return cv2.VideoCapture(
+    capture = cv2.VideoCapture(
         url, cv2.CAP_FFMPEG,
         [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, OPEN_TIMEOUT_MS, cv2.CAP_PROP_READ_TIMEOUT_MSEC, READ_TIMEOUT_MS],
     )
+    if failed and capture.isOpened():  # camera vẫn mở được: lỗi nằm ở đường phần cứng
+        log.warning("Không giải mã được bằng %s (%s), dùng CPU", decode.DECODE, failed)
+    return capture
 
 
 class Source:

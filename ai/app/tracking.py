@@ -31,6 +31,8 @@ GALLERY_SIZE = 6
 GALLERY_EVERY = 2.0
 GALLERY_BUDGET = 2  # số người làm mới đặc trưng tối đa mỗi khung
 RESUME_GAP = 1.0  # đủ lâu để ghép có xét ngoại hình, vẫn trong ACTIVE_GAP để còn ghép theo vị trí
+RESUME_GRACE = 1.0  # bộ phát hiện hụt tới ngần này trước lúc tạm ngưng vẫn coi là đang có mặt
+RESUME_WINDOW = 2.5  # người có mặt lúc tạm ngưng phải hiện lại trong ngần này sau khi bật, không thì quên
 
 Box = tuple[float, float, float, float]
 Describe = Callable[[int], "object | None"]  # chỉ số box -> vector đã chuẩn hoá (hỗ trợ @) hoặc None
@@ -49,6 +51,7 @@ class Track:
     gallery: tuple = ()
     gallery_at: float = 0.0
     first_side: int = 0
+    deadline: float = 0.0  # khác 0: track giữ qua lúc tạm ngưng, quá giờ này chưa thấy lại thì quên
 
 
 @dataclass(frozen=True)
@@ -57,6 +60,7 @@ class State:
     next_id: int = 1
     line: float | None = None
     new: int = 0  # số người vừa được xác nhận ở lần cập nhật này
+    at: float = 0.0  # giờ của khung gần nhất đã xử lý
 
 
 def iou(a: Box, b: Box) -> float:
@@ -124,21 +128,25 @@ def exited(t: Track) -> bool:
 
 def expired(t: Track, now: float) -> bool:
     ttl = TENTATIVE_TTL if not t.confirmed else EXIT_TTL if exited(t) else TRACK_TTL
-    return now - t.seen > ttl
+    return now - t.seen > ttl or bool(t.deadline) and now > t.deadline
 
 
 def resume(state: State, now: float) -> State:
-    """Chạy tiếp sau khi tạm ngưng nhận diện: nhớ những người có mặt ở khung cuối, coi như vừa thấy.
+    """Chạy tiếp sau khi tạm ngưng nhận diện. Thời gian tạm ngưng tính vào thời gian nhớ người.
 
-    Người vẫn đứng đó giữ nguyên track nên không bị đếm thêm; người khác hẳn ở cùng chỗ bị ngoại hình loại.
+    Riêng người có mặt ở khung cuối (hoặc vừa hụt, không phải đang đi ra) có thể vẫn đứng đó: coi như vừa thấy
+    để không đếm thêm, nhưng phải hiện lại sớm. Người khác hẳn ở cùng chỗ bị ngoại hình loại.
+    Người đã đi trước lúc tạm ngưng giữ nguyên giờ thấy cuối nên hết hạn như bình thường.
     """
-    last = max((t.seen for t in state.tracks), default=0.0)
-    kept = tuple(
-        replace(t, seen=now - RESUME_GAP, velocity=(0.0, 0.0))
-        for t in state.tracks
-        if t.confirmed and t.seen == last
-    )
-    return replace(state, tracks=kept, new=0)
+    kept = []
+    for t in state.tracks:
+        if not t.confirmed:
+            continue
+        if t.seen == state.at or (state.at - t.seen <= RESUME_GRACE and not exited(t)):
+            deadline = now + max(RESUME_WINDOW, TRACK_TTL - (now - t.seen))
+            t = replace(t, seen=now - RESUME_GAP, velocity=(0.0, 0.0), deadline=deadline)
+        kept.append(t)
+    return replace(state, tracks=tuple(kept), new=0, at=now - RESUME_GAP)
 
 
 def similarity(vector, gallery: tuple) -> float | None:
@@ -268,7 +276,7 @@ def update(
             gallery = old.gallery + (replaced[bi].gallery if bi in replaced else ())
             track = replace(
                 old, box=box, seen=now, side=side or old.side, first_side=old.first_side or side,
-                hits=hits, velocity=moved(old, box, now), gallery=gallery[-GALLERY_SIZE:],
+                hits=hits, velocity=moved(old, box, now), gallery=gallery[-GALLERY_SIZE:], deadline=0.0,
             )
         ids.append(track.id)
         updated.append(track)
@@ -303,4 +311,4 @@ def update(
                 updated[bi] = replace(track, gallery=gallery, gallery_at=now)
 
     updated += [t for i, t in enumerate(alive) if i not in used]
-    return State(tuple(updated), next_id, line, new), ids, entered, left
+    return State(tuple(updated), next_id, line, new, now), ids, entered, left

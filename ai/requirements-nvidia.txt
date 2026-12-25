@@ -1,0 +1,4 @@
+# Linux NVIDIA: cài cùng requirements.txt đã bỏ dòng onnxruntime (xem Dockerfile.nvidia). CHƯA chạy thử trên GPU.
+onnxruntime-gpu[cuda,cudnn]==1.32.0
+onnx==1.24.0
+av==19.1.0

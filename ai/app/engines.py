@@ -1,4 +1,5 @@
 """Bọc từng loại model. Nhận ảnh BGR, trả box tính theo pixel (x1, y1, x2, y2).
+Thiết bị chạy (CPU/GPU) do app/device.py chọn cho model ONNX Runtime; model cv2 ở CPU.
 
 onnxruntime chạy song song an toàn; đối tượng cv2 thì không nên có khoá riêng.
 """
@@ -11,6 +12,7 @@ import numpy as np
 import onnxruntime as ort
 
 from .config import ORT_THREADS
+from .device import DEVICE, Session
 
 cv2.setNumThreads(ORT_THREADS)
 # Bỏ cảnh báo vô hại của OpenCV 5 ("Targets are not supported by the new graph engine").
@@ -19,14 +21,14 @@ cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_ERROR)
 ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_"
 
 
-def session(path: str, spin: bool = True) -> ort.InferenceSession:
+def session(path: str, spin: bool = True, device: str = DEVICE) -> Session:
     opts = ort.SessionOptions()
     opts.intra_op_num_threads = ORT_THREADS
     opts.log_severity_level = 3
     # Model chạy liên tục cho camera: không để luồng quay chờ đốt CPU giữa hai khung.
     if not spin:
         opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
-    return ort.InferenceSession(path, opts, providers=["CPUExecutionProvider"])
+    return Session(path, opts, device)
 
 
 def _nms(boxes: np.ndarray, scores: np.ndarray, score_th: float, iou_th: float) -> list[int]:
@@ -259,7 +261,7 @@ class LpdYunetPlateDetector:
 
 
 def plate_detector(path: str):
-    outputs = {o.name for o in session(path).get_outputs()}
+    outputs = {o.name for o in session(path, device="cpu").get_outputs()}  # chỉ đọc tên đầu ra
     cls = LpdYunetPlateDetector if {"loc", "conf", "iou"} <= outputs else YoloPlateDetector
     return cls(path)
 

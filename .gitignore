@@ -15,3 +15,8 @@ docs/evidence/
 ai/models/
 __pycache__/
 .vercel
+
+# dịch vụ AI chạy trực tiếp trên máy (GPU)
+ai/.venv/
+ai/.models/
+ai/.run/

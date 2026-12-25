@@ -2,7 +2,7 @@
 
 ## Stack và lý do
 - web: Next.js 16, React 19, Prisma 7, Tailwind 4, shadcn/ui (khung có sẵn).
-- ai: Python 3.12, FastAPI, ONNX Runtime CPU, OpenCV. Tách riêng để sau này chạy trên máy GPU, nhân bản.
+- ai: Python 3.12, FastAPI, ONNX Runtime, OpenCV. Mặc định CPU trong Docker; GPU (CoreML trên macOS ngoài Docker, CUDA trên Linux) chọn bằng `AI_DEVICE`, giải mã phần cứng bằng `AI_DECODE` (xem DEPLOY.md). Tách riêng để nhân bản.
 - db: PostgreSQL 18 + pgvector (so khớp khuôn mặt ngay trong DB).
 - Webcam: trình duyệt `getUserMedia` → khung JPEG (cạnh dài ≤ 960) → `POST /api/analyze`, gửi khung kế khi đã có kết quả (không dồn hàng). Docker trên Mac không thấy webcam.
 - Model lưu ở volume `models`; AI giữ trạng thái model đang dùng ở đó.
@@ -28,7 +28,7 @@ Box luôn là `[x, y, w, h]` chuẩn hoá 0..1. Lỗi: `{"detail": "thông báo 
 
 | Endpoint | Vào | Ra |
 |---|---|---|
-| GET /health | | `{"status":"ok"}` |
+| GET /health | | `{"status":"ok","device":"cpu\|coreml\|cuda","decode":"cpu\|videotoolbox\|cuda","models":{id: thiết bị thật của model đã nạp}}` (không cần token) |
 | GET /models | | `{"models":[{id, task, name, description, license, sizeBytes, installed, active, builtin, downloading, progress (0..1), error, threshold: number\|null}]}` (`threshold`: ngưỡng cosine, chỉ model nhúng mặt) task ∈ face_detect, face_embed, person_detect, plate_detect, plate_ocr, face_liveness (chỉ model dựng sẵn, không nhận tải lên) |
 | POST /models/{id}/download | | 202, tải nền, kiểm tra sha256 |
 | POST /models/{id}/activate | | 200 (409 nếu chưa cài) |

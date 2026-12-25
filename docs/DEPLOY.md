@@ -54,6 +54,7 @@ Preview dùng chung database với Production thì mỗi lần build nhánh khá
 | `APP_TIMEZONE` | không | `Asia/Ho_Chi_Minh` |
 | `SEED_DEMO` | không | chỉ đặt `true` khi muốn dữ liệu mẫu để trình diễn |
 | `FACE_MATCH_THRESHOLD` | không | để trống: mỗi model có ngưỡng riêng. Đã từng đặt `0.363` thì xoá biến này |
+| `ENROLL_MIN_PHOTOS` | không | mặc định `5`: số ảnh đạt tối thiểu khi đăng ký (trình duyệt kiểm từng ảnh qua `/api/enrollments/check`) |
 | `FACE_MATCH_MARGIN`, `EVENT_RETENTION_DAYS`, `WORK_START`, `WORK_END` | không | xem `.env.example` |
 | `MODEL_FACE_DETECT`, `MODEL_FACE_EMBED`, ... | không | đổi model, xem dưới |
 

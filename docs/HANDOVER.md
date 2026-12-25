@@ -1,4 +1,4 @@
-# AI Camera Analytics: bàn giao (v2)
+# AI Camera Analytics: bàn giao (v3)
 
 ## Dùng ngay
 - Mở http://localhost:3100, tài khoản `ADMIN_EMAIL` / `ADMIN_PASSWORD` trong `.env`. Nút VI/EN ở góc trên.
@@ -14,15 +14,20 @@
 | Tín hiệu mở cửa | Cửa → webhook. Thử trên máy: `WEBHOOK_SECRET=<secret> node scripts/relay-demo.mjs`, URL `http://host.docker.internal:8787` |
 | Chấm công | Chấm công → chọn khoảng ngày → xuất CSV (cửa nên đặt chiều VÀO hoặc RA) |
 | Cảnh báo | Cảnh báo → "Đã xử lý" |
+| Đăng ký bằng video | Đăng ký khuôn mặt → "Quay khuôn mặt" (nhìn thẳng, trái, phải, lên, xuống) hoặc tải file video; cần ít nhất 5 ảnh đạt (`ENROLL_MIN_PHOTOS`) |
+| Đổi sang model chính xác hơn | Model → `adaface-ir101` → Tải → Kích hoạt. Ảnh đã lưu được tạo lại đặc trưng tự động; giữ trang mở đến khi còn 0 mẫu. Trong lúc đó người chưa tạo lại không vào được |
 | Đưa lên Vercel | `DEPLOY.md` |
 
 Đăng ký mở link trên điện thoại chỉ chạy khi app có địa chỉ HTTPS (sau khi deploy); trên máy này hãy thử bằng trình duyệt của Mac.
 
 ## Đã làm được
-AC01-AC54 trừ phần ghi dưới đây (xem `TEST_REPORT.md`). Nghiệm thu cuối trên database trống: 85 E2E đạt, 1 bỏ qua (chạy riêng ở chế độ chặn), 44 unit test, 35 test AI service.
+AC01-AC62 trừ phần ghi dưới đây (xem `TEST_REPORT.md`). Nghiệm thu cuối trên database trống: 94 E2E đạt, 1 bỏ qua (chỉ chạy ở chế độ chặn), 54 unit test; 40 test AI service (dev chạy).
 
 ## Chưa làm, hạn chế, rủi ro
-- **CHƯA rà bảo mật độc lập cho v2** (agent bị bộ lọc an toàn chặn). Đừng dùng cho cửa thật hay mở ra internet trước khi có người rà.
+- **AdaFace IR101 và ArcFace R50 chỉ được dùng phi thương mại.** Bán sản phẩm thì phải mua giấy phép hoặc dùng SFace.
+- **Ngưỡng SFace đã siết (0,363 → 0,50):** người thật có thể bị từ chối nhiều hơn khi thiếu sáng hoặc ảnh mờ. Ngưỡng sát nút 0,05 chưa hiệu chỉnh. Một người có hai hồ sơ sẽ bị chặn ở cửa.
+- Số đo độ chính xác lấy từ bộ ảnh công khai, không phải camera của bạn (`FACE-MODELS.md`). Vercel không khuyến nghị cho model lớn.
+- **CHƯA rà bảo mật độc lập cho v2, v3** (agent bị bộ lọc an toàn chặn). Đừng dùng cho cửa thật hay mở ra internet trước khi có người rà.
 - **Chưa thử webcam và người thật** với kiosk. Quay đầu đúng mà không qua: hạ `KIOSK_TURN_MIN` còn 0.09; vẫn trượt thì đặt `KIOSK_YAW_MIRRORED=true`.
 - **Chống giả mạo:** video đúng hướng, mặt nạ, deepfake vẫn có thể qua. Model chấm ảnh giả đang chỉ ghi điểm, chưa chặn; cần hiệu chỉnh (DEPLOY.md). Luôn có khoá cơ và lối thoát hiểm riêng.
 - **Vercel chưa deploy thử lần nào.** Services đang Beta; trên đó không đổi được model trong app; gói Hobby cấm dùng thương mại và hạn mức CPU chỉ đủ vài giờ giám sát mỗi tháng (ước lượng).
@@ -31,7 +36,7 @@ AC01-AC54 trừ phần ghi dưới đây (xem `TEST_REPORT.md`). Nghiệm thu cu
 - Dữ liệu khuôn mặt là dữ liệu nhạy cảm: cần thông báo, chính sách riêng tư, cách vào khác cho người không đồng ý.
 
 ## Đề xuất bản sau
-1. Rà bảo mật v2.
+1. Rà bảo mật v2, v3.
 2. Thử người thật, hiệu chỉnh ngưỡng.
 3. Deploy thử Vercel.
 4. Camera IP/RTSP; thiết bị cửa tự hỏi lệnh; ca làm và nghỉ phép.

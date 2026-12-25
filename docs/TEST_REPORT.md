@@ -118,3 +118,7 @@ Bug 1 (tham số URL) đạt nhờ E2E của QA. Bug 2 (email hoa/thường) đ�
 
 ## Nghiệm thu cuối (2026-12-25)
 `verify.py --fresh`: kiểm kiểu, unit 44/44, build, chạy, health PASS; E2E 85 PASS, 1 bỏ qua (`passive.spec.ts`, chỉ chạy ở enforce, đã chạy riêng 1/1). pytest AI 35/35. Chưa test: người thật, deploy Vercel, rơ-le thật.
+
+## v3 (2026-12-25): đăng ký bằng video, model mạnh hơn (AC55-AC62)
+`verify.py --fresh`: kiểm kiểu, unit 54/54, build, chạy, health PASS; E2E 94 PASS, 1 bỏ qua (`passive.spec.ts`, chỉ chạy ở enforce). pytest AI 40/40 (dev chạy). Test theo AC: `e2e/enroll-video.spec.ts`, `e2e/face-models.spec.ts`, `tests/`. Không có QA độc lập riêng cho v3.
+Chưa test: người thật và webcam thật, deploy Vercel. Rà bảo mật độc lập chưa làm.

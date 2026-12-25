@@ -28,6 +28,8 @@ Sổ chính của dự án. Mở lại dự án thì đọc file này trước.
 | 2026-12-24 | Arch | Deploy Vercel Services (web + ai) + Neon; không push, không deploy khi chủ dự án vắng | Cần tài khoản của chủ dự án |
 | 2026-12-24 | Arch | i18n tự viết (từ điển có kiểu), không thêm thư viện | Thiếu khoá thì typecheck lỗi |
 
+| 2026-12-25 | CEO | v3: video đăng ký, AdaFace/ArcFace R50 là tuỳ chọn (phi thương mại), SFace vẫn mặc định, ngưỡng theo model | PRD-v3, FACE-MODELS |
+
 ## Bug
 | # | Mô tả, cách tái hiện | Mức | Vòng sửa | Trạng thái |
 |---|----------------------|-----|----------|------------|
@@ -46,6 +48,6 @@ Sổ chính của dự án. Mở lại dự án thì đọc file này trước.
 | B7 | Ô tìm kiếm coi %, _ là ký tự đại diện (chấm công, người, xe) | Nhẹ | 1 | Đã sửa (2026-12-25) |
 
 ## Chờ chủ dự án
-- **Rà bảo mật độc lập cho v2 CHƯA làm:** agent Security bị bộ lọc an toàn của model chặn (req_011CiLtSjc4Jj8WiaMQszTXr). Không lách và không tự làm thay. Cần người rà hoặc công cụ khác trước khi dùng cho cửa thật hay đưa lên internet.
+- **Rà bảo mật độc lập cho v2, v3 CHƯA làm:** agent Security bị bộ lọc an toàn của model chặn (req_011CiLtSjc4Jj8WiaMQszTXr). Không lách và không tự làm thay. Cần người rà hoặc công cụ khác trước khi dùng cho cửa thật hay đưa lên internet.
 - Thử webcam thật.
 - Quyết định model biển số (S9) nếu định bán sản phẩm.

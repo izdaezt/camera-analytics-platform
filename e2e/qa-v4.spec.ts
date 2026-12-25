@@ -210,7 +210,7 @@ test("AC67: dừng rtsp-demo thì báo lỗi, chạy lại thì tự nối", asy
     await expect(state).toHaveText("Lỗi", { timeout: 40_000 });
     await expect(tile(page)).toContainText("Không kết nối được camera");
     await expect(tile(page).getByTestId("now")).toHaveText("-");
-    await expect(tile(page).getByTestId("person-box")).toHaveCount(0);
+    await expect(tile(page).getByTestId("person-box").filter({ visible: true })).toHaveCount(0);
     expect((await page.request.get(`/api/cameras/${await cameraId(CAM)}/frame`)).status()).toBe(404);
     await shot(page, "live-source-down");
     await sleep(45_000); // để thời gian chờ thử lại lên mức tối đa

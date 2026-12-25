@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { decidePerson, decideVehicle, inTimeWindow } from "../src/lib/decision";
 import { dedupeRule } from "../src/lib/dedupe";
-import { isMatch, matchThreshold, toVector } from "../src/lib/face-match";
+import { isMatch, judgeMatch, matchMargin, matchThreshold, toVector } from "../src/lib/face-match";
 import { normalizePlate } from "../src/lib/plate";
 import { retentionCutoff } from "../src/lib/retention";
 import { endOfDay, isDateString, startOfDay } from "../src/lib/time";
@@ -42,12 +42,37 @@ test("quyết định xe", () => {
 });
 
 test("ngưỡng khớp mặt và vector", () => {
-  assert.equal(matchThreshold(), 0.363);
-  assert.equal(isMatch(0.363), true);
-  assert.equal(isMatch(0.362), false);
+  assert.equal(matchThreshold(), 0.5);
+  assert.equal(matchThreshold(0.4), 0.4);
+  assert.equal(isMatch(0.5), true);
+  assert.equal(isMatch(0.499), false);
   assert.equal(isMatch(null), false);
   assert.equal(toVector([1, -0.5]), "[1,-0.5]");
   assert.throws(() => toVector([Number.NaN]));
+});
+
+test("AC62: ngưỡng theo model, biến môi trường ghi đè, sát nút thì không nhận", () => {
+  const nearest = (first: number, second: number | null) => ({
+    personId: "a",
+    similarity: first,
+    runnerUp: second === null ? null : { personId: "b", similarity: second },
+  });
+  assert.equal(matchMargin(), 0.05);
+  assert.deepEqual(judgeMatch(nearest(0.45, null), 0.4), { personId: "a", ambiguous: null });
+  assert.deepEqual(judgeMatch(nearest(0.45, null), 0.5), { personId: null, ambiguous: null });
+  assert.deepEqual(judgeMatch(nearest(0.8, 0.76), 0.5), { personId: null, ambiguous: ["a", "b"] });
+  assert.deepEqual(judgeMatch(nearest(0.8, 0.74), 0.5), { personId: "a", ambiguous: null });
+  // Người thứ hai dưới ngưỡng nhưng vẫn sát nút thì cũng không nhận.
+  assert.equal(judgeMatch(nearest(0.51, 0.49), 0.5).personId, null);
+  process.env.FACE_MATCH_THRESHOLD = "0.6";
+  process.env.FACE_MATCH_MARGIN = "0";
+  try {
+    assert.equal(matchThreshold(0.4), 0.6);
+    assert.equal(judgeMatch(nearest(0.8, 0.8), 0.4).personId, "a");
+  } finally {
+    delete process.env.FACE_MATCH_THRESHOLD;
+    delete process.env.FACE_MATCH_MARGIN;
+  }
 });
 
 test("khoá chống ghi lặp", () => {

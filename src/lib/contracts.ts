@@ -11,6 +11,7 @@ export type ModelInfo = {
   id: string; task: ModelTask; name: string; description: string; license: string; sizeBytes: number;
   installed: boolean; active: boolean; builtin: boolean; downloading: boolean; progress: number; error: string | null;
   locked?: boolean; // dịch vụ AI serverless: không đổi được model lúc chạy
+  threshold?: number | null; // chỉ model nhúng mặt: ngưỡng khớp cosine
 };
 
 export type AnalyzeResult = {

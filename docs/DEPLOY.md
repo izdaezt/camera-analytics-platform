@@ -53,7 +53,8 @@ Preview dùng chung database với Production thì mỗi lần build nhánh khá
 | `CRON_SECRET` | có | `openssl rand -hex 32` (một chuỗi khác) |
 | `APP_TIMEZONE` | không | `Asia/Ho_Chi_Minh` |
 | `SEED_DEMO` | không | chỉ đặt `true` khi muốn dữ liệu mẫu để trình diễn |
-| `FACE_MATCH_THRESHOLD`, `EVENT_RETENTION_DAYS`, `WORK_START`, `WORK_END` | không | xem `.env.example` |
+| `FACE_MATCH_THRESHOLD` | không | để trống: mỗi model có ngưỡng riêng. Đã từng đặt `0.363` thì xoá biến này |
+| `FACE_MATCH_MARGIN`, `EVENT_RETENTION_DAYS`, `WORK_START`, `WORK_END` | không | xem `.env.example` |
 | `MODEL_FACE_DETECT`, `MODEL_FACE_EMBED`, ... | không | đổi model, xem dưới |
 
 Không đặt `AI_URL` (binding tự đặt), `COOKIE_SECURE` (tự bật trên Vercel), `AI_AUTO_DOWNLOAD`, `MODELS_DIR`. Giữ bật **Automatically expose System Environment Variables** (mặc định): app nhận biết Vercel qua biến `VERCEL`.
@@ -102,7 +103,8 @@ Ngưỡng mặc định 0,5 **chưa được hiệu chỉnh** với người th�
 **Nguồn model:** MiniFASNet V2 + V1SE của [Minivision Silent-Face-Anti-Spoofing](https://github.com/minivision-ai/Silent-Face-Anti-Spoofing) (Apache-2.0), bản ONNX do [yakhyo/face-anti-spoofing](https://github.com/yakhyo/face-anti-spoofing) (Apache-2.0) xuất, ghim sha256. Đã đối chiếu trọng số Conv trong ONNX với tệp gốc của Minivision (tỉ lệ theo từng kênh do gộp BatchNorm), đọc byte, không nạp pickle. Minivision không công bố dữ liệu huấn luyện.
 
 ## Hạn chế khi chạy serverless
-- **Model cố định**: không tải, đổi, tải lên hay xoá model trong app (không giữ được). Đổi bằng biến `MODEL_<TÁC_VỤ>` (mã model xem trong `ai/app/catalog.py`, chỉ model dựng sẵn) rồi Redeploy. Đổi model nhúng mặt thì phải đăng ký lại ảnh. Model tự tải lên chỉ dùng được ở bản Docker.
+- **Model cố định**: không tải, đổi, tải lên hay xoá model trong app (không giữ được). Đổi bằng biến `MODEL_<TÁC_VỤ>` (mã model xem trong `ai/app/catalog.py`, chỉ model dựng sẵn) rồi Redeploy. Đổi model nhúng mặt thì sau khi Redeploy vào trang Model bấm **Tạo lại đặc trưng** (từ ảnh đã lưu, không phải đăng ký lại); trước đó không ai vào được. Model tự tải lên chỉ dùng được ở bản Docker.
+- **Model khuôn mặt lớn** (`adaface-ir101` 249 MB, `w600k-r50` 166 MB) không được đóng vào gói build; hàm AI tự tải vào `/tmp` ở mỗi lần khởi động nguội. Việc này có thể vượt thời gian chờ (kiosk báo tạm ngưng tới khi tải xong) và w600k_r50 cần gần 470 MB trên `/tmp` (giới hạn 500 MB). **Không khuyến nghị dùng trên Vercel**, chưa thử thật; cần model lớn thì chạy `ai` trên máy chủ riêng (mục dưới). Cả hai chỉ được dùng phi thương mại.
 - **Thân request tối đa 4,5 MB** ([giới hạn](https://vercel.com/docs/functions/limitations#request-body-size)): trình duyệt tự thu nhỏ ảnh đăng ký và khung webcam; không tải model lớn qua web.
 - **Khởi động nguội**: request đầu sau lúc nghỉ chậm hơn (nạp model). CPU Hobby 1 vCPU / 2 GB.
 - **Đếm vào/ra qua vạch** giữ trạng thái trong bộ nhớ của hàm AI: nhiều bản chạy song song hoặc khởi động lại thì số đếm có thể thiếu. Cần chính xác thì chạy `ai` trên máy chủ riêng.

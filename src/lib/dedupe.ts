@@ -10,6 +10,7 @@ export type Detection = {
   source?: "LIVE" | "UPLOAD"; // ảnh tải lên không làm mất sự kiện trực tiếp
   personId?: string | null;
   label: string;
+  reasonCode?: string | null;
 };
 
 /**
@@ -17,7 +18,10 @@ export type Detection = {
  * Mặt lạ không phân biệt được nhau nên gộp chung; biển số phân biệt theo chuỗi.
  */
 export function dedupeRule(d: Detection) {
-  const subject = d.type === "FACE" ? { personId: d.personId ?? null } : d.type === "PLATE" ? { label: d.label } : {};
+  const subject =
+    d.type === "FACE"
+      ? { personId: d.personId ?? null, ...(d.reasonCode ? { reasonCode: d.reasonCode } : {}) }
+      : d.type === "PLATE" ? { label: d.label } : {};
   return {
     seconds: d.type === "CROWD" ? CROWD_ALERT_SECONDS : DEDUPE_SECONDS,
     where: { type: d.type, decision: d.decision, cameraId: d.cameraId, source: d.source ?? "LIVE", ...subject },

@@ -1,8 +1,12 @@
 import hashlib
+import importlib.util
 import io
 import json
 import shutil
+import uuid
+import zipfile
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -10,7 +14,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from app import engines, pipeline
-from app.catalog import BUILTIN, Part
+from app.catalog import BUILTIN, TASKS, Part
 from app.main import create_app
 from app.registry import Registry
 
@@ -200,6 +204,54 @@ def test_liveness_models_cannot_be_uploaded(empty):
     assert res.status_code == 422 and "có sẵn" in res.json()["detail"]
 
 
+# ---- ngưỡng theo model, tải từ tệp zip, gói build ----
+
+def test_thresholds_per_model(empty):
+    models = {m["id"]: m for m in empty.get("/models", headers=H).json()["models"]}
+    expected = {"sface-2021dec": 0.50, "sface-2021dec-int8": 0.50, "adaface-ir101": 0.40, "w600k-r50": 0.40}
+    assert {k: v["threshold"] for k, v in models.items() if v["task"] == "face_embed"} == expected
+    assert all(v["threshold"] is None for v in models.values() if v["task"] != "face_embed")
+    assert [k for k, v in models.items() if v["task"] == "face_embed" and next(s for s in BUILTIN if s.id == k).default] == ["sface-2021dec"]
+    for model_id in ("adaface-ir101", "w600k-r50"):
+        assert "phi thương mại" in models[model_id]["license"]
+
+
+def test_download_extracts_only_the_named_member(tmp_path):
+    model = b"onnx-bytes" * 100
+    archive = tmp_path / "pack.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("../../evil.onnx", b"x")
+        z.writestr("sub/want.onnx", model)
+    spec = replace(
+        next(s for s in BUILTIN if s.id == "w600k-r50"), url=archive.as_uri(), member="want.onnx",
+        sha256=hashlib.sha256(model).hexdigest(), size=len(model), archive_size=archive.stat().st_size,
+    )
+    registry = Registry(tmp_path / "m", (spec,))
+    registry._download(spec, attempts=1)
+    assert registry.path(spec.id).read_bytes() == model and registry.errors == {}
+    assert [f.name for f in (tmp_path / "m").iterdir() if f.is_file()] == ["w600k-r50.onnx"]
+    assert not (tmp_path.parent / "evil.onnx").exists()
+
+    for wrong in (replace(spec, sha256="0" * 64), replace(spec, member="missing.onnx"), replace(spec, archive_size=10)):
+        registry = Registry(tmp_path / uuid.uuid4().hex, (wrong,))
+        registry._download(wrong, attempts=1)
+        assert not registry.installed(wrong.id) and registry.errors[wrong.id]
+        assert not list(registry.root.glob("*.part"))
+
+
+def test_build_bundles_only_small_models(monkeypatch):
+    path = Path(__file__).resolve().parents[1] / "scripts" / "fetch_models.py"
+    module_spec = importlib.util.spec_from_file_location("fetch_models", path)
+    fetch = importlib.util.module_from_spec(module_spec)
+    module_spec.loader.exec_module(fetch)
+    for task in TASKS:
+        monkeypatch.delenv(f"MODEL_{task.upper()}", raising=False)
+    assert {s.id for s in fetch.wanted()} == {s.id for s in BUILTIN if s.default}
+    for large in ("adaface-ir101", "w600k-r50"):
+        monkeypatch.setenv("MODEL_FACE_EMBED", large)
+        assert not [s for s in fetch.wanted() if s.task == "face_embed"]
+
+
 # ---- tích hợp với model thật ----
 
 @pytest.fixture(scope="module")
@@ -229,9 +281,28 @@ def test_face_matching(client, fixtures):
     faces = {n: run(client, fixtures, f"{n}.jpg", "face")["faces"] for n in ("face_a", "face_a_2", "face_b")}
     assert all(len(v) == 1 and len(v[0]["embedding"]) == 128 for v in faces.values())
     a, a2, b = (faces[n][0]["embedding"] for n in ("face_a", "face_a_2", "face_b"))
-    assert cosine(a, a2) >= 0.363
+    assert cosine(a, a2) >= 0.50
     assert cosine(a, b) < 0.363 and cosine(a2, b) < 0.363
     assert faces["face_a"][0]["modelId"] == "sface-2021dec"
+    assert faces["face_a"][0]["threshold"] == 0.50
+
+
+@pytest.mark.parametrize("model_id", ["adaface-ir101", "w600k-r50"])
+def test_arcface_matching(client, fixtures, model_id):
+    """Tiền xử lý đúng (kênh màu, chuẩn hoá, căn 5 điểm) thì cùng người cao, khác người gần 0."""
+    models = {m["id"]: m for m in client.get("/models", headers=H).json()["models"]}
+    if not models[model_id]["installed"]:
+        pytest.skip(f"Chưa có {model_id}.onnx trong TEST_MODELS_DIR")
+    assert models[model_id]["threshold"] == 0.40
+    assert client.post(f"/models/{model_id}/activate", headers=H).status_code == 200
+    try:
+        faces = [run(client, fixtures, f"{n}.jpg", "face")["faces"][0] for n in ("face_a", "face_a_2", "face_b")]
+    finally:
+        client.post("/models/sface-2021dec/activate", headers=H)
+    assert all(f["modelId"] == model_id and f["threshold"] == 0.40 and len(f["embedding"]) == 512 for f in faces)
+    a, a2, b = (f["embedding"] for f in faces)
+    assert cosine(a, a2) >= 0.55, cosine(a, a2)
+    assert cosine(a, b) < 0.2 and cosine(a2, b) < 0.2, (cosine(a, b), cosine(a2, b))
 
 
 def test_liveness_scores_on_request(client, fixtures):

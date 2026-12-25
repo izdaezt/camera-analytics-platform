@@ -55,6 +55,7 @@ export const common = defineMessages({
     "reason.MULTIPLE_FACES": "Nhiều khuôn mặt",
     "reason.NO_FACE": "Không thấy khuôn mặt",
     "reason.LOCKED": "Cửa đang tạm khoá",
+    "reason.AMBIGUOUS_MATCH": "Giống hai hồ sơ, không phân biệt được (kiểm tra người đăng ký trùng)",
 
     "role.admin": "Quản trị",
     "role.operator": "Vận hành",
@@ -141,6 +142,7 @@ export const common = defineMessages({
     "reason.MULTIPLE_FACES": "Multiple faces",
     "reason.NO_FACE": "No face found",
     "reason.LOCKED": "Door temporarily locked",
+    "reason.AMBIGUOUS_MATCH": "Matches two profiles too closely (check for duplicate registrations)",
 
     "role.admin": "Administrator",
     "role.operator": "Operator",

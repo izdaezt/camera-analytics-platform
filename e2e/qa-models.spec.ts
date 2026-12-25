@@ -100,7 +100,7 @@ test("AC05: ONNX hợp lệ xuất hiện trong danh sách, dùng được, xoá
   expect(crafted.status()).toBeGreaterThanOrEqual(400);
 });
 
-test("AC05: đổi model nhúng sang bản tải lên thì cảnh báo mẫu cũ", async ({ page }) => {
+test("AC05, AC61: đổi model nhúng sang bản tải lên thì mẫu được tạo lại từ ảnh đã lưu", async ({ page }) => {
   await deleteTestPeople(page);
   for (const left of (await list(page)).filter((m) => !m.builtin && m.name.startsWith("QA sface") && !m.active)) await remove(page, left.name);
   const id = uid();
@@ -112,9 +112,11 @@ test("AC05: đổi model nhúng sang bản tải lên thì cảnh báo mẫu cũ
   const builtin = models.find((m) => m.task === "face_embed" && m.active)!;
   try {
     await activate(page, models.find((m) => m.name === name)!);
+    await expect(page.getByRole("main").getByText("Mọi mẫu đã khớp với model đang dùng")).toBeVisible({ timeout: 120_000 });
     await page.goto(`/people?q=E2E-${id}`);
     await page.getByRole("link", { name: `E2E ${id}`, exact: true }).click();
-    await expect(page.getByText("Ảnh mẫu không còn khớp model đang dùng")).toBeVisible();
+    await expect(page.getByRole("heading", { name: `E2E ${id}` })).toBeVisible();
+    await expect(page.getByText("Ảnh mẫu không còn khớp model đang dùng")).toHaveCount(0);
   } finally {
     await activate(page, builtin);
     await remove(page, name);

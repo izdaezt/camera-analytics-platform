@@ -13,6 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.catalog import BUILTIN, TASKS, filename  # noqa: E402
 
 TARGET = Path(__file__).resolve().parents[1] / "models"
+# Gói serverless có trần dung lượng: model lớn không đóng gói, hàm AI tự tải vào /tmp ở lần dùng đầu.
+MAX_BUNDLE_BYTES = 100 * 1024 * 1024
 
 
 def wanted():
@@ -22,7 +24,11 @@ def wanted():
         match = [s for s in specs if s.id == chosen]
         if chosen and not match:
             sys.exit(f"MODEL_{task.upper()}={chosen} không có. Chọn một trong: {', '.join(s.id for s in specs)}")
-        yield match[0] if match else next(s for s in specs if s.default)
+        spec = match[0] if match else next(s for s in specs if s.default)
+        if any(part.size > MAX_BUNDLE_BYTES or part.member for part in spec.parts):
+            print(f"{spec.id}: quá lớn cho gói build, sẽ tải khi chạy lần đầu")
+            continue
+        yield spec
 
 
 def digest(path: Path) -> str:

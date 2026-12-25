@@ -38,6 +38,20 @@ Nền tảng phân tích camera: **nhận diện khuôn mặt** để kiểm so�
 | Đọc biển số | CCT-S v2 (fast-plate-ocr) | MIT |
 | Chống giả mạo ở cửa | MiniFASNet V2 + V1SE | Apache-2.0 |
 
+### Model nhận ra ai (chọn ở trang Model)
+
+| Model | Dung lượng | Ngưỡng khớp | Giấy phép |
+|---|---|---|---|
+| SFace 2021 (mặc định) | 37 MB | 0.50 | Apache-2.0 |
+| SFace 2021 int8 | 9 MB | 0.50 | Apache-2.0 |
+| AdaFace IR101 (chính xác nhất đã đo) | 249 MB | 0.40 | **Chỉ phi thương mại**, dùng thương mại phải mua giấy phép (Michigan State University) |
+| InsightFace w600k_r50 (buffalo_l) | 166 MB (tải tệp nén 289 MB) | 0.40 | **Chỉ phi thương mại**, dùng thương mại phải mua giấy phép (InsightFace) |
+| Model tải lên (chỉ định dạng SFace) | | 0.50 | Người tải lên chịu trách nhiệm |
+
+Đổi model thì trang Model tự tạo lại đặc trưng từ ảnh đã lưu, không phải đăng ký lại. Giữ trang mở tới khi xong; người chưa được tạo lại thì không vào được. Bị gián đoạn thì bấm **Tạo lại đặc trưng**. Số đo độ chính xác: [docs/FACE-MODELS.md](docs/FACE-MODELS.md).
+
+Khi nhận diện, mỗi người được so bằng mẫu trung bình của các ảnh đã lưu. Nếu người giống nhất chỉ hơn người thứ hai dưới `FACE_MATCH_MARGIN` thì **không cho vào**, sự kiện ghi "Giống hai hồ sơ" kèm mã hai người. Một người đăng ký hai hồ sơ sẽ bị chặn như vậy: xoá hồ sơ thừa.
+
 ## Kiến trúc
 
 ```
@@ -105,7 +119,8 @@ docker compose down -v            # XOÁ toàn bộ dữ liệu và model
 |---|---|---|
 | `SEED_DEMO` | `true` trong file mẫu | Nạp dữ liệu mẫu, tắt khi chạy thật |
 | `APP_TIMEZONE` | `Asia/Ho_Chi_Minh` | Múi giờ cho khung giờ ra vào và biểu đồ |
-| `FACE_MATCH_THRESHOLD` | `0.363` | Ngưỡng khớp khuôn mặt, tăng thì chặt hơn |
+| `FACE_MATCH_THRESHOLD` | trống | Trống = ngưỡng riêng của model (bảng trên); đặt số thì ghi đè cho mọi model. `.env` cũ còn `0.363` thì xoá đi |
+| `FACE_MATCH_MARGIN` | `0.05` | Khoảng cách tối thiểu giữa người giống nhất và người thứ hai, `0` = tắt |
 | `EVENT_RETENTION_DAYS` | `30` | Số ngày giữ sự kiện |
 | `AI_AUTO_DOWNLOAD` | `true` | Tự tải model mặc định khi khởi động |
 | `COOKIE_SECURE` | `false` | Đặt `true` khi chạy sau HTTPS |

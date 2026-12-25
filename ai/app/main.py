@@ -134,7 +134,9 @@ def create_app(registry: Registry | None = None, token: str | None = None, auto_
                 if det and emb:
                     scored = liveness == "1"
                     fas = reg.engine("face_liveness") if scored else None
-                    result["faces"] = pipeline.faces(img, det[1], emb[1], emb[0], scored, fas[1] if fas else None)
+                    result["faces"] = pipeline.faces(
+                        img, det[1], emb[1], emb[0], scored, fas[1] if fas else None, reg.threshold(emb[0])
+                    )
                 else:
                     result["unavailable"].append("face")
             if "plate" in wanted:

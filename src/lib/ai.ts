@@ -6,7 +6,7 @@ import { requestLocale } from "./errors-server";
 export type AiAnalyze = {
   width: number;
   height: number;
-  faces: { box: Box; score: number; embedding: number[]; modelId: string; landmarks: [number, number][]; liveness?: number | null }[];
+  faces: { box: Box; score: number; embedding: number[]; modelId: string; threshold?: number | null; landmarks: [number, number][]; liveness?: number | null }[];
   plates: { box: Box; text: string; score: number; ocrScore: number }[];
   persons: null | { count: number; boxes: { box: Box; score: number; trackId: number }[]; in: number; out: number };
   unavailable: Feature[];
@@ -60,6 +60,15 @@ export async function aiHealth() {
     return true;
   } catch {
     return false;
+  }
+}
+
+/** Ngưỡng theo mã model nhúng; rỗng nếu AI không trả lời (khi đó dùng ngưỡng mặc định, chặt). */
+export async function modelThresholds(): Promise<Map<string, number>> {
+  try {
+    return new Map((await aiModels()).flatMap((m) => (m.threshold ? [[m.id, m.threshold] as const] : [])));
+  } catch {
+    return new Map();
   }
 }
 

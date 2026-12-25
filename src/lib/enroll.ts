@@ -21,16 +21,18 @@ export async function collectFaces(
   },
 ): Promise<NewFace[]> {
   const faces: NewFace[] = [];
+  let threshold: number | null | undefined; // của model đang dùng, AI báo kèm mỗi mặt
   for (const [index, file] of files.entries()) {
     const photo = await read(file);
     const seen = await inspectPhoto(photo, infer);
     if (seen.unavailable) throw fail("noModel", index + 1);
     if (seen.issue || !seen.face) throw fail(seen.issue ?? "noFace", index + 1);
     const { embedding, modelId } = seen.face;
+    threshold = seen.face.threshold;
     faces.push({ embedding, modelId, photo });
   }
   const otherModel = faces.findIndex((f) => f.modelId !== faces[0].modelId);
-  const stranger = otherModel >= 0 ? otherModel : strangerAt(faces.map((f) => f.embedding), matchThreshold(), reference);
+  const stranger = otherModel >= 0 ? otherModel : strangerAt(faces.map((f) => f.embedding), matchThreshold(threshold), reference);
   if (stranger >= 0) throw fail("different", stranger + 1);
   return faces;
 }

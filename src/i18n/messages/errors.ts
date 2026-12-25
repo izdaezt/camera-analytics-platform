@@ -109,6 +109,8 @@ export const ERRORS_EN: Record<string, string> = {
   "Đã hết hạn": "Expired",
   "Ngoài giờ cho phép": "Outside allowed hours",
   "Biển số bị khoá": "Plate is blocked",
+  "Giống hai hồ sơ, không phân biệt được": "Matches two profiles too closely",
+  "Model vừa được đổi, hãy chạy lại": "The model has just changed, run it again",
 };
 
 export function translateError(text: string, locale: Locale, vars?: Record<string, string | number>) {

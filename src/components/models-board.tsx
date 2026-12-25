@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { activateModel, deleteModel, downloadModel } from "@/app/actions/models";
 import { ConfirmButton, Field } from "@/components/forms";
 import { EmptyState } from "@/components/page";
+import { ReembedPanel } from "@/components/reembed-panel";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -60,6 +61,7 @@ function ModelItem({ model, refresh }: { model: ModelInfo; refresh: () => Promis
       </div>
       {model.description && <p className="text-sm text-muted-foreground">{model.description}</p>}
       <p className="text-xs text-muted-foreground">{t("models.license", { license: model.license || t("models.unknownLicense"), size })}</p>
+      {model.threshold != null && <p className="text-xs text-muted-foreground">{t("models.threshold", { value: model.threshold.toFixed(2) })}</p>}
       {model.downloading && (
         <div className="flex items-center gap-2">
           <Progress value={model.progress * 100} aria-label={t("models.progress", { name: model.name })} />
@@ -148,6 +150,7 @@ function UploadForm({ refresh, maxBytes }: { refresh: () => Promise<void>; maxBy
         <NativeSelect id="model-task" name="task" className="w-full">
           {UPLOAD_TASKS.map((task) => <NativeSelectOption key={task} value={task}>{t(`task.${task}`)}</NativeSelectOption>)}
         </NativeSelect>
+        <p className="text-xs text-muted-foreground">{t("models.embedFormat")}</p>
       </div>
       <Field id="model-name" name="name" required maxLength={80} label={t("models.name")} />
       {error && <Alert variant="destructive" className="sm:col-span-3"><AlertDescription>{error}</AlertDescription></Alert>}
@@ -230,6 +233,7 @@ export function ModelsBoard({ initial, maxUploadBytes }: { initial: ModelInfo[] 
           );
         })}
       </div>
+      <ReembedPanel modelId={models.find((m) => m.task === "face_embed" && m.active)?.id ?? null} />
       {!locked && (
         <Card>
           <CardHeader><CardTitle>{t("models.uploadTitle")}</CardTitle></CardHeader>

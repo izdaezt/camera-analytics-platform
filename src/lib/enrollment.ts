@@ -1,7 +1,7 @@
 // Link mời, gửi đăng ký, duyệt, từ chối, quyền cửa. Không tự kiểm quyền người dùng: action/trang kiểm trước.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { aiAnalyze } from "./ai";
+import { aiAnalyze, modelThresholds } from "./ai";
 import { db } from "./db";
 import { collectFaces } from "./enroll";
 import { approveSchema, inviteSchema, inviteState, JOIN_LIMIT, joinSchema } from "./enrollment-rules";
@@ -89,23 +89,26 @@ export async function submitRequest(token: string, input: unknown, files: File[]
   });
 }
 
-/** Người đã đăng ký giống nhất với từng yêu cầu chờ duyệt, chỉ trả khi vượt ngưỡng. */
+/** Người đã đăng ký giống nhất với từng yêu cầu chờ duyệt, chỉ trả khi vượt ngưỡng của model. */
 export async function similarPeople(requestIds: string[]) {
   if (!requestIds.length) return new Map<string, { name: string; code: string; similarity: number }>();
-  const rows = await db.$queryRaw<{ requestId: string; name: string; code: string; similarity: number }[]>`
-    SELECT s."requestId", p.name, p.code, m.similarity
+  const rows = await db.$queryRaw<{ requestId: string; modelId: string; name: string; code: string; similarity: number }[]>`
+    SELECT s."requestId", s."modelId", p.name, p.code, m.similarity
     FROM "EnrollmentSample" s
     CROSS JOIN LATERAL (
-      SELECT f."personId", 1 - (f.embedding <=> s.embedding) AS similarity
+      SELECT f."personId", 1 - (avg(f.embedding) <=> s.embedding) AS similarity
       FROM "FaceSample" f
       WHERE f."modelId" = s."modelId" AND vector_dims(f.embedding) = vector_dims(s.embedding)
-      ORDER BY f.embedding <=> s.embedding
+      GROUP BY f."personId"
+      ORDER BY similarity DESC
       LIMIT 1
     ) m
     JOIN "Person" p ON p.id = m."personId"
-    WHERE s."requestId" = ANY(${requestIds}) AND m.similarity >= ${matchThreshold()}::float8
+    WHERE s."requestId" = ANY(${requestIds})
     ORDER BY m.similarity`;
-  return new Map(rows.map((row) => [row.requestId, row])); // dòng sau (giống hơn) ghi đè
+  const thresholds = await modelThresholds();
+  const over = rows.filter((row) => row.similarity >= matchThreshold(thresholds.get(row.modelId)));
+  return new Map(over.map((row) => [row.requestId, row])); // dòng sau (giống hơn) ghi đè
 }
 
 export async function approveRequest(requestId: unknown, input: Record<string, unknown>, reviewerId: string) {

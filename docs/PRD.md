@@ -41,7 +41,7 @@ Quyền theo chức năng, gán cho vai trò; admin tạo/sửa vai trò. Danh s
 ## Quy tắc nghiệp vụ và trường hợp biên
 - Quyết định mặt: không khớp → UNKNOWN. Khớp nhưng `active=false`, ngoài `validFrom..validUntil`, hoặc ngoài `accessStart..accessEnd` (giờ `APP_TIMEZONE`, cho phép qua nửa đêm) → DENIED. Còn lại GRANTED.
 - Quyết định xe: không có → UNKNOWN; BLOCKED hoặc hết hạn → DENIED; còn lại GRANTED.
-- Ngưỡng khớp mặt: cosine similarity ≥ `FACE_MATCH_THRESHOLD` (mặc định 0.363 theo SFace), lấy mẫu cao nhất. Chỉ so với mẫu cùng model nhúng đang dùng.
+- Ngưỡng khớp mặt: cosine similarity với mẫu trung bình của mỗi người ≥ ngưỡng của model (SFace 0.50; `FACE_MATCH_THRESHOLD` ghi đè), và hơn người thứ hai ít nhất `FACE_MATCH_MARGIN` (xem PRD-v3). Chỉ so với mẫu cùng model nhúng đang dùng.
 - Cảnh báo đông: count ≥ ngưỡng camera, tối đa 1 sự kiện/60 giây/camera. Số người được lấy mẫu 10 giây/lần cho biểu đồ.
 - Đổi model nhúng khuôn mặt thì mẫu cũ không còn khớp: giao diện phải cảnh báo.
 - Sự kiện cũ hơn `EVENT_RETENTION_DAYS` (mặc định 30) bị xoá.

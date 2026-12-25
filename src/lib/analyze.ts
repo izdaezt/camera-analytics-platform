@@ -4,7 +4,7 @@ import type { AnalyzeResult, Feature } from "./contracts";
 import { db } from "./db";
 import { decidePerson, decideVehicle, type PersonAccess } from "./decision";
 import { recordDetection, recordLine, sampleCrowd } from "./events";
-import { isMatch, nearestFace } from "./face-match";
+import { judgeMatch, nearestFace } from "./face-match";
 import { thumbnail } from "./images";
 import { normalizePlate } from "./plate";
 
@@ -45,9 +45,11 @@ export async function analyzeFrame(input: FrameInput, deps: AnalyzeDeps = defaul
   const faces: AnalyzeResult["faces"] = [];
   for (const face of features.includes("face") ? ai.faces : []) {
     const nearest = await deps.nearestFace(face.embedding, face.modelId);
-    const personId = nearest && isMatch(nearest.similarity) ? nearest.personId : null;
+    const { personId, ambiguous } = judgeMatch(nearest, face.threshold);
     const person = personId ? await deps.findPerson(personId) : null;
-    const verdict = decidePerson(person, now);
+    // Sát nút: không nhận ai, ghi mã hai hồ sơ để quản trị tìm được hồ sơ trùng.
+    const twins = ambiguous ? await Promise.all(ambiguous.map((id) => deps.findPerson(id))) : null;
+    const verdict = twins ? { decision: "UNKNOWN" as const, reason: "Giống hai hồ sơ, không phân biệt được" } : decidePerson(person, now);
     const similarity = nearest ? Math.round(nearest.similarity * 1000) / 1000 : null;
     faces.push({ box: face.box, ...verdict, name: person?.name ?? null, code: person?.code ?? null, similarity });
     const recorded = await deps.recordDetection(
@@ -57,8 +59,9 @@ export async function analyzeFrame(input: FrameInput, deps: AnalyzeDeps = defaul
         decision: verdict.decision,
         cameraId: camera.id,
         personId: person ? personId : null,
-        label: person?.name ?? "Không xác định",
-        score: person ? similarity : null,
+        label: person?.name ?? (twins ? twins.map((p) => p?.code ?? "?").join(" / ") : "Không xác định"),
+        score: person || twins ? similarity : null,
+        ...(twins ? { reasonCode: "AMBIGUOUS_MATCH" } : {}),
       },
       () => deps.thumbnail(image, face.box),
       now,

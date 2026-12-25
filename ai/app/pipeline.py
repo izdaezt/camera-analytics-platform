@@ -28,7 +28,7 @@ def liveness_of(img: np.ndarray, engine, face: np.ndarray) -> float | None:
         return None
 
 
-def faces(img: np.ndarray, detector, embedder, model_id: str, scored: bool = False, liveness=None) -> list[dict]:
+def faces(img: np.ndarray, detector, embedder, model_id: str, scored: bool = False, liveness=None, threshold=None) -> list[dict]:
     h, w = img.shape[:2]
     found = sorted(detector.detect(img), key=lambda f: -f[2] * f[3])[:MAX_FACES]
     return [
@@ -40,6 +40,7 @@ def faces(img: np.ndarray, detector, embedder, model_id: str, scored: bool = Fal
             "landmarks": [[round(float(f[i]) / w, 5), round(float(f[i + 1]) / h, 5)] for i in range(4, 14, 2)],
             "embedding": embedder.embed(img, f),
             "modelId": model_id,
+            "threshold": threshold,
         }
         for f in found
     ]

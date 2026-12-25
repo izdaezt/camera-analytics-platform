@@ -22,12 +22,12 @@ Box luôn là `[x, y, w, h]` chuẩn hoá 0..1. Lỗi: `{"detail": "thông báo 
 | Endpoint | Vào | Ra |
 |---|---|---|
 | GET /health | | `{"status":"ok"}` |
-| GET /models | | `{"models":[{id, task, name, description, license, sizeBytes, installed, active, builtin, downloading, progress (0..1), error}]}` task ∈ face_detect, face_embed, person_detect, plate_detect, plate_ocr, face_liveness (chỉ model dựng sẵn, không nhận tải lên) |
+| GET /models | | `{"models":[{id, task, name, description, license, sizeBytes, installed, active, builtin, downloading, progress (0..1), error, threshold: number\|null}]}` (`threshold`: ngưỡng cosine, chỉ model nhúng mặt) task ∈ face_detect, face_embed, person_detect, plate_detect, plate_ocr, face_liveness (chỉ model dựng sẵn, không nhận tải lên) |
 | POST /models/{id}/download | | 202, tải nền, kiểm tra sha256 |
 | POST /models/{id}/activate | | 200 (409 nếu chưa cài) |
 | DELETE /models/{id} | | 200 (409 nếu đang dùng); model upload thì xoá cả mục |
 | POST /models/upload | multipart `file` (.onnx ≤ 500 MB), `task`, `name` | `{id}`; kiểm tra nạp được và đúng dạng vào/ra của tác vụ, sai thì 422 |
-| POST /analyze | multipart `image`, `features` ("face,plate,crowd"), `stream_id`, `line` (tuỳ chọn, số 0..1 = vị trí x của vạch dọc), `liveness` (tuỳ chọn, "1" = chấm người thật) | `{width, height, faces:[{box, score, embedding:number[], modelId, liveness?: number\|null}], plates:[{box, text, score, ocrScore}], persons: null \| {count, boxes:[{box, score, trackId}], in, out}, unavailable:["face"...], tookMs}` |
+| POST /analyze | multipart `image`, `features` ("face,plate,crowd"), `stream_id`, `line` (tuỳ chọn, số 0..1 = vị trí x của vạch dọc), `liveness` (tuỳ chọn, "1" = chấm người thật) | `{width, height, faces:[{box, score, embedding:number[], modelId, threshold, liveness?: number\|null}], plates:[{box, text, score, ocrScore}], persons: null \| {count, boxes:[{box, score, trackId}], in, out}, unavailable:["face"...], tookMs}` |
 
 `in`/`out`: số lượt MỚI ở khung này; "vào" = tâm đi từ trái sang phải qua vạch. Bám đối tượng theo `stream_id` trong bộ nhớ, hết hạn sau 60 giây. `text` biển số chỉ gồm A-Z0-9. Feature thiếu model thì nằm trong `unavailable`, không lỗi cả request.
 

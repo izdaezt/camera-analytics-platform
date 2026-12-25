@@ -11,7 +11,7 @@ import { canEnterDoor } from "./door-access";
 import { onDoorEvent, onDoorRepeat } from "./door-hooks";
 import type { ReasonCode } from "./door-types";
 import { UserError } from "./errors";
-import { isMatch, nearestFace } from "./face-match";
+import { judgeMatch, nearestFace } from "./face-match";
 import { thumbnail } from "./images";
 import type { KioskReply } from "./kiosk-types";
 import {
@@ -74,6 +74,7 @@ type Frame = { image: Buffer; width: number; height: number; faces: Face[] };
 type Outcome = {
   embedding: number[] | null;
   modelId: string | null;
+  threshold?: number | null;
   liveness: "PASS" | "FAIL" | "SKIPPED";
   failure?: ReasonCode;
   scores: number[]; // điểm chống giả mạo thụ động của các khung trong lượt này
@@ -82,8 +83,11 @@ type Outcome = {
 /** Quyết định cuối của một lượt: ghi đúng một sự kiện (chống lặp 30 giây) rồi mới gửi lệnh mở. */
 async function conclude(door: Door, frame: Frame, outcome: Outcome, now: Date): Promise<KioskReply> {
   const nearest = outcome.embedding && outcome.modelId ? await nearestFace(outcome.embedding, outcome.modelId) : null;
-  const personId = nearest && isMatch(nearest.similarity) ? nearest.personId : null;
+  const { personId, ambiguous } = judgeMatch(nearest, outcome.threshold);
   const person = personId ? await db.person.findUnique({ where: { id: personId }, select: { id: true, name: true } }) : null;
+  const twins = ambiguous
+    ? await db.person.findMany({ where: { id: { in: ambiguous } }, select: { code: true }, orderBy: { code: "asc" } })
+    : null;
 
   const livenessScore = passiveScore(outcome.scores);
   // Điểm thấp thì từ chối kể cả khi làm đúng động tác (chỉ ở chế độ enforce).
@@ -95,7 +99,7 @@ async function conclude(door: Door, frame: Frame, outcome: Outcome, now: Date): 
   if (!failure) {
     if (!person) {
       decision = "UNKNOWN";
-      reasonCode = "NO_MATCH";
+      reasonCode = twins ? "AMBIGUOUS_MATCH" : "NO_MATCH";
     } else {
       const verdict = await canEnterDoor(person.id, door.id, now);
       reasonCode = verdict.reasonCode;
@@ -126,8 +130,8 @@ async function conclude(door: Door, frame: Frame, outcome: Outcome, now: Date): 
         ...same,
         liveness,
         livenessScore,
-        label: person?.name ?? "Không xác định",
-        score: person && nearest ? Math.round(nearest.similarity * 1000) / 1000 : null,
+        label: person?.name ?? (reasonCode === "AMBIGUOUS_MATCH" ? twins!.map((p) => p.code).join(" / ") : "Không xác định"),
+        score: (person || twins) && nearest ? Math.round(nearest.similarity * 1000) / 1000 : null,
         snapshot: snapshot ? new Uint8Array(snapshot) : null,
         createdAt: now,
       },
@@ -156,7 +160,7 @@ async function conclude(door: Door, frame: Frame, outcome: Outcome, now: Date): 
   return { state: "denied" };
 }
 
-type ChallengeState = { embedding: number[]; modelId: string; progress: Progress; scores?: number[]; done?: boolean };
+type ChallengeState = { embedding: number[]; modelId: string; threshold?: number | null; progress: Progress; scores?: number[]; done?: boolean };
 
 async function createChallenge(door: Door, state: ChallengeState, now: Date) {
   // Lượt trước bị bỏ dở thì giữ nguyên hướng: xin thử thách mới không "gieo lại" được hướng.
@@ -215,7 +219,7 @@ export async function handleFrame(door: Door, input: FrameInput): Promise<KioskR
 
   requireScore(passive, face);
   if (!door.livenessRequired) {
-    const outcome: Outcome = { embedding: face.embedding, modelId: face.modelId, liveness: "SKIPPED", scores: scoresOf(face) };
+    const outcome: Outcome = { embedding: face.embedding, modelId: face.modelId, threshold: face.threshold, liveness: "SKIPPED", scores: scoresOf(face) };
     return conclude(door, frame, outcome, now);
   }
   const pose = facePose(face.landmarks, frame.width, frame.height);
@@ -226,7 +230,7 @@ export async function handleFrame(door: Door, input: FrameInput): Promise<KioskR
   }
   const challenge = await createChallenge(
     door,
-    { embedding: face.embedding, modelId: face.modelId, progress: startProgress("LEFT", pose), scores: scoresOf(face) },
+    { embedding: face.embedding, modelId: face.modelId, threshold: face.threshold, progress: startProgress("LEFT", pose), scores: scoresOf(face) },
     now,
   );
   return { state: "challenge", challengeId: challenge.id, action: challenge.action as Action, ttlMs: CHALLENGE_MS };
@@ -278,6 +282,7 @@ async function advance(door: Door, id: string, frame: Frame, now: Date): Promise
     {
       embedding: state.embedding,
       modelId: state.modelId,
+      threshold: state.threshold,
       liveness: next.kind === "pass" ? "PASS" : "FAIL",
       failure: next.kind === "fail" ? next.reason : undefined,
       scores,

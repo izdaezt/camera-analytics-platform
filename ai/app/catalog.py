@@ -13,6 +13,16 @@ _FPO = "https://github.com/ankandrew/fast-plate-ocr/releases/download/arg-plates
 # Bản ONNX của trọng số Minivision Silent-Face-Anti-Spoofing (Apache-2.0). Tag phát hành có thể bị sửa: sha256 chặn.
 _FAS = "https://github.com/yakhyo/face-anti-spoofing/releases/download/weights"
 
+_INSIGHTFACE = "https://github.com/deepinsight/insightface/releases/download/v0.7"
+# Bản ONNX của AdaFace do bên thứ ba (yakhyo) xuất; sha256 chặn việc tệp bị thay.
+_ADAFACE = "https://github.com/yakhyo/adaface-onnx/releases/download/weights"
+
+# Số đo, ngưỡng và tiền xử lý: docs/FACE-MODELS.md.
+SFACE_THRESHOLD = 0.50
+ARCFACE_THRESHOLD = 0.40
+# Model tải lên được coi là định dạng SFace.
+UPLOADED_THRESHOLD = 0.50
+
 _YOLOV9_LICENSE = (
     "MIT theo repo open-image-models; trọng số huấn luyện bằng mã YOLOv9 (GPL-3.0), "
     "cần xác nhận pháp lý trước khi dùng thương mại"
@@ -24,6 +34,9 @@ class Part:
     url: str
     sha256: str
     size: int
+    # url là tệp zip: chỉ lấy đúng tệp tên này; sha256 và size là của tệp lấy ra.
+    member: str = ""
+    archive_size: int = 0
 
 
 @dataclass(frozen=True)
@@ -39,10 +52,15 @@ class Spec:
     default: bool = False
     # Tệp đi kèm của model ghép, lưu thành <id>.2.onnx, <id>.3.onnx...
     more: tuple[Part, ...] = ()
+    member: str = ""
+    archive_size: int = 0
+    # Chỉ model nhúng mặt: ngưỡng cosine, và "bgr"/"rgb" nếu là họ ArcFace (để trống = định dạng SFace).
+    threshold: float | None = None
+    arcface: str = ""
 
     @property
     def parts(self) -> tuple[Part, ...]:
-        return (Part(self.url, self.sha256, self.size), *self.more)
+        return (Part(self.url, self.sha256, self.size, self.member, self.archive_size), *self.more)
 
 
 def filename(model_id: str, index: int = 0) -> str:
@@ -64,12 +82,30 @@ BUILTIN: tuple[Spec, ...] = (
         "sface-2021dec", "face_embed", "SFace 2021", "Vector khuôn mặt 128 chiều, so khớp cosine.", "Apache-2.0",
         f"{_ZOO}/face_recognition_sface/face_recognition_sface_2021dec.onnx",
         "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79", 38696353, True,
+        threshold=SFACE_THRESHOLD,
     ),
     Spec(
         "sface-2021dec-int8", "face_embed", "SFace 2021 int8",
-        "Tệp nhỏ hơn nhưng trên CPU ARM chậm hơn. Đổi sang model này phải đăng ký lại khuôn mặt.", "Apache-2.0",
+        "Tệp nhỏ hơn nhưng trên CPU ARM chậm hơn. Đổi sang model này phải tạo lại đặc trưng khuôn mặt.", "Apache-2.0",
         f"{_ZOO}/face_recognition_sface/face_recognition_sface_2021dec_int8.onnx",
         "2b0e941e6f16cc048c20aee0c8e31f569118f65d702914540f7bfdc14048d78a", 9896933,
+        threshold=SFACE_THRESHOLD,
+    ),
+    Spec(
+        "adaface-ir101", "face_embed", "AdaFace IR101 (WebFace12M)",
+        "Chính xác nhất trong các model đã đo, chậm và tốn RAM hơn SFace.",
+        "Chỉ phi thương mại, dùng thương mại phải mua giấy phép (Michigan State University)",
+        f"{_ADAFACE}/adaface_ir_101.onnx",
+        "f2eb07d03de0af560a82e1214df799fec5e09375d43521e2868f9dc387e5a43e", 260704652,
+        threshold=ARCFACE_THRESHOLD, arcface="bgr",
+    ),
+    Spec(
+        "w600k-r50", "face_embed", "InsightFace w600k_r50 (buffalo_l)",
+        "Gần bằng AdaFace, nhẹ và nhanh hơn. Tải về tệp nén 289 MB rồi lấy ra model.",
+        "Chỉ phi thương mại, dùng thương mại phải mua giấy phép (InsightFace)",
+        f"{_INSIGHTFACE}/buffalo_l.zip",
+        "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43", 174383860,
+        member="w600k_r50.onnx", archive_size=288621354, threshold=ARCFACE_THRESHOLD, arcface="rgb",
     ),
     Spec(
         "yolox-tiny", "person_detect", "YOLOX-Tiny", "Phát hiện người 416px, nhanh.", "Apache-2.0",

@@ -63,7 +63,14 @@ class FaceDetector:
         return faces
 
 
+def _unit(vec: np.ndarray) -> list[float]:
+    norm = float(np.linalg.norm(vec)) or 1.0
+    return [round(float(v), 6) for v in vec / norm]
+
+
 class FaceEmbedder:
+    """Định dạng SFace: OpenCV tự cắt căn chỉnh, đầu vào RGB thô 0..255."""
+
     def __init__(self, path: str):
         self.model = cv2.FaceRecognizerSF.create(path, "")
         self.lock = threading.Lock()
@@ -72,8 +79,42 @@ class FaceEmbedder:
         with self.lock:
             aligned = self.model.alignCrop(img, face)
             vec = self.model.feature(aligned).flatten().copy()
-        norm = float(np.linalg.norm(vec)) or 1.0
-        return [round(float(v), 6) for v in vec / norm]
+        return _unit(vec)
+
+
+# 5 điểm chuẩn của ArcFace trên ảnh 112x112, cùng thứ tự điểm mốc của YuNet.
+ARCFACE_POINTS = np.array(
+    [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]], np.float64
+)
+
+
+def umeyama(src: np.ndarray, dst: np.ndarray) -> np.ndarray:
+    """Phép đồng dạng (xoay, thu phóng, tịnh tiến) khớp src vào dst theo bình phương tối thiểu."""
+    ms, md = src.mean(0), dst.mean(0)
+    s, d = src - ms, dst - md
+    u, sv, vt = np.linalg.svd(d.T @ s / len(src))
+    sign = np.eye(2)
+    sign[1, 1] = np.sign(np.linalg.det(u) * np.linalg.det(vt))
+    r = u @ sign @ vt
+    scale = (sv @ np.diag(sign)) / s.var(0).sum()
+    return np.hstack([scale * r, (md - scale * r @ ms)[:, None]])
+
+
+class ArcFaceEmbedder:
+    """Họ ArcFace (AdaFace, InsightFace): căn 5 điểm, (x-127.5)/127.5, thứ tự kênh tuỳ model."""
+
+    def __init__(self, path: str, channels: str):
+        self.model = session(path)
+        self.input_name = self.model.get_inputs()[0].name
+        self.rgb = channels == "rgb"
+
+    def embed(self, img: np.ndarray, face: np.ndarray) -> list[float]:
+        matrix = umeyama(face[4:14].reshape(5, 2).astype(np.float64), ARCFACE_POINTS)
+        crop = cv2.warpAffine(img, matrix, (112, 112), flags=cv2.INTER_LINEAR, borderValue=0)
+        if self.rgb:
+            crop = crop[..., ::-1]
+        blob = ((crop.transpose(2, 0, 1)[None].astype(np.float32)) - 127.5) / 127.5
+        return _unit(self.model.run(None, {self.input_name: blob})[0][0])
 
 
 def liveness_crop(img: np.ndarray, box, scale: float, size: int = 80) -> np.ndarray:

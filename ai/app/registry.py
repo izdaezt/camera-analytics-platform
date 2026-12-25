@@ -11,11 +11,12 @@ import threading
 import time
 import urllib.request
 import uuid
+import zipfile
 from pathlib import Path
 from typing import BinaryIO
 
 from . import engines
-from .catalog import BUILTIN, BUILTIN_ONLY, TASKS, Spec, filename as part_name
+from .catalog import BUILTIN, BUILTIN_ONLY, TASKS, UPLOADED_THRESHOLD, Part, Spec, filename as part_name
 from .config import MAX_MODEL_BYTES
 from .errors import READONLY, ApiError
 
@@ -36,6 +37,34 @@ def _read_json(path: Path, fallback):
         return data if isinstance(data, type(fallback)) else fallback
     except (OSError, ValueError):
         return fallback
+
+
+def _copy_checked(source: BinaryIO, out: Path, limit: int, progress=None) -> tuple[int, str]:
+    """Chép theo khúc, dừng ngay khi quá cỡ công bố. Trả (số byte, sha256)."""
+    digest, got = hashlib.sha256(), 0
+    with out.open("wb") as target:
+        while chunk := source.read(256 * 1024):
+            got += len(chunk)
+            if got > limit:
+                raise ValueError("size")
+            digest.update(chunk)
+            target.write(chunk)
+            if progress:
+                progress(got)
+    return got, digest.hexdigest()
+
+
+def extract_member(archive: Path, part: Part, out: Path) -> tuple[int, str]:
+    """Chỉ đọc đúng tệp tên part.member; đường dẫn ghi ra do ta đặt, không lấy từ zip."""
+    try:
+        with zipfile.ZipFile(archive) as bundle:
+            found = [i for i in bundle.infolist() if i.filename.rsplit("/", 1)[-1] == part.member]
+            if len(found) != 1 or found[0].file_size != part.size:
+                raise ValueError("member")
+            with bundle.open(found[0]) as source:
+                return _copy_checked(source, out, part.size)
+    except zipfile.BadZipFile as exc:
+        raise ValueError("zip") from exc
 
 
 def clean_name(name: str) -> str:
@@ -111,6 +140,13 @@ class Registry:
             return False
         return spec is None or sizes == [part.size for part in spec.parts]
 
+    def threshold(self, model_id: str) -> float | None:
+        """Ngưỡng cosine của model nhúng mặt; model khác thì None."""
+        if self.task_of(model_id) != "face_embed":
+            return None
+        spec = self.specs.get(model_id)
+        return spec.threshold if spec and spec.threshold else UPLOADED_THRESHOLD
+
     def task_of(self, model_id: str) -> str:
         if model_id in self.specs:
             return self.specs[model_id].task
@@ -139,7 +175,7 @@ class Registry:
                     "id": model_id, "task": task, "name": name, "description": desc, "license": lic,
                     "sizeBytes": size, "installed": installed,
                     "active": installed and self.active_id(task) == model_id,
-                    "builtin": builtin, "downloading": downloading,
+                    "builtin": builtin, "downloading": downloading, "threshold": self.threshold(model_id),
                     "progress": round(self.progress[model_id], 3) if downloading else (1.0 if installed else 0.0),
                     "error": self.errors.get(model_id), "locked": self.serverless,
                 })
@@ -166,27 +202,34 @@ class Registry:
 
     def _download(self, spec: Spec, attempts: int = 3) -> None:
         part = self.root / f"{spec.id}.part"
-        total = sum(p.size for p in spec.parts)
+        unpacked = self.root / f"{spec.id}.x.part"
+        total = sum(p.archive_size or p.size for p in spec.parts)
         error = "Tải model thất bại."
+        done = 0
+
+        def report(got: int) -> None:
+            with self.lock:
+                self.progress[spec.id] = min((done + got) / total, 0.999)
+
         for attempt in range(attempts):
             try:
                 done = 0
                 for target, source in zip(self.files(spec.id), spec.parts):
-                    digest, got = hashlib.sha256(), 0
+                    limit = source.archive_size or source.size
                     req = urllib.request.Request(source.url, headers={"User-Agent": "ai-camera-model-downloader"})
-                    with urllib.request.urlopen(req, timeout=60) as res, part.open("wb") as out:
-                        while chunk := res.read(256 * 1024):
-                            got += len(chunk)
-                            if got > source.size:
-                                raise ValueError("size")
-                            digest.update(chunk)
-                            out.write(chunk)
-                            with self.lock:
-                                self.progress[spec.id] = min((done + got) / total, 0.999)
-                    if got != source.size or digest.hexdigest() != source.sha256:
+                    with urllib.request.urlopen(req, timeout=60) as res:
+                        got, digest = _copy_checked(res, part, limit, report)
+                    if got != limit:
+                        raise ValueError("size")
+                    ready = part
+                    if source.member:
+                        got, digest = extract_member(part, source, unpacked)
+                        part.unlink()
+                        ready = unpacked
+                    if got != source.size or digest != source.sha256:
                         raise ValueError("checksum")
-                    os.replace(part, target)
-                    done += got
+                    os.replace(ready, target)
+                    done += limit
                 with self.lock:
                     self.progress.pop(spec.id, None)
                     self.errors.pop(spec.id, None)
@@ -200,6 +243,7 @@ class Registry:
             except Exception:
                 log.exception("Tải %s lỗi", spec.id)
             part.unlink(missing_ok=True)
+            unpacked.unlink(missing_ok=True)
             if attempt < attempts - 1:
                 time.sleep(2**attempt * 2)
         with self.lock:
@@ -219,6 +263,10 @@ class Registry:
                 raise ApiError(409, "Model chưa được cài, hãy tải về trước.")
             self.selected[task] = model_id
             _write_json(self.root / "active.json", self.selected)
+            # Model nhúng cũ có thể nặng vài trăm MB: bỏ khỏi RAM.
+            if task == "face_embed":
+                for other in [k for k in self.cache if k != model_id and self.task_of(k) == task]:
+                    del self.cache[other]
 
     def delete(self, model_id: str) -> None:
         self._require_writable()
@@ -291,7 +339,11 @@ class Registry:
             engine = self.cache.get(model_id)
             if engine is None:
                 try:
-                    engine = engines.FACTORIES[self.task_of(model_id)](str(self.path(model_id)))
+                    task, spec, path = self.task_of(model_id), self.specs.get(model_id), str(self.path(model_id))
+                    if spec and spec.arcface:
+                        engine = engines.ArcFaceEmbedder(path, spec.arcface)
+                    else:
+                        engine = engines.FACTORIES[task](path)
                 except ApiError:
                     raise
                 except Exception:

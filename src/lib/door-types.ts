@@ -1,7 +1,7 @@
 // Hợp đồng dùng chung giữa kiosk, đăng ký và vận hành cửa. Chỉ phiên chính sửa.
 export const REASON_CODES = [
   "NO_MATCH", "INACTIVE", "NOT_YET_VALID", "EXPIRED", "OUTSIDE_HOURS", "NO_DOOR_ACCESS",
-  "DOOR_DISABLED", "LIVENESS_FAILED", "MULTIPLE_FACES", "NO_FACE", "LOCKED",
+  "DOOR_DISABLED", "LIVENESS_FAILED", "MULTIPLE_FACES", "NO_FACE", "LOCKED", "AMBIGUOUS_MATCH",
 ] as const;
 export type ReasonCode = (typeof REASON_CODES)[number];
 

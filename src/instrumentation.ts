@@ -5,4 +5,6 @@ export async function register() {
   const { maybePurge } = await import("./lib/retention");
   maybePurge();
   setInterval(maybePurge, 3_600_000).unref();
+  const { startMonitor } = await import("./lib/monitor");
+  startMonitor();
 }

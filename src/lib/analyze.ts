@@ -6,6 +6,7 @@ import { decidePerson, decideVehicle, type PersonAccess } from "./decision";
 import { recordDetection, recordLine, sampleCrowd } from "./events";
 import { judgeMatch, nearestFace } from "./face-match";
 import { thumbnail } from "./images";
+import { addPeople } from "./monitor-people";
 import { normalizePlate } from "./plate";
 
 export const defaultDeps = {
@@ -17,6 +18,7 @@ export const defaultDeps = {
   recordDetection,
   recordLine,
   sampleCrowd,
+  addPeople,
   thumbnail,
   now: () => new Date(),
 };
@@ -27,7 +29,7 @@ export type FrameInput = {
   features: Feature[];
   streamId: string;
   source?: "LIVE" | "UPLOAD";
-  camera: { id: string; crowdThreshold: number; linePosition: number | null };
+  camera: { id: string; crowdThreshold: number; linePosition: number | null; source?: "BROWSER" | "RTSP" };
 };
 
 export async function analyzeFrame(input: FrameInput, deps: AnalyzeDeps = defaultDeps): Promise<AnalyzeResult> {
@@ -92,6 +94,9 @@ export async function analyzeFrame(input: FrameInput, deps: AnalyzeDeps = defaul
     const alert = count >= camera.crowdThreshold;
     crowd = { count, boxes: boxes.map(({ box, trackId }) => ({ box, trackId })), in: inCount, out: outCount, threshold: camera.crowdThreshold, alert };
     await deps.sampleCrowd(camera.id, count, now);
+    // Camera RTSP do máy chủ đếm; ảnh tải lên không phải lượt người thật.
+    const newPeople = ai.persons.newPeople ?? 0;
+    if (newPeople > 0 && source === "LIVE" && camera.source !== "RTSP") await deps.addPeople(camera.id, newPeople, now);
     if (alert) {
       const recorded = await deps.recordDetection(
         { type: "CROWD", source, decision: "ALERT", cameraId: camera.id, label: `Đông người: ${count}/${camera.crowdThreshold}`, count },

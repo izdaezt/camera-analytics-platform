@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createMonitor, startLoop, type MonitorDeps, type RtspCamera } from "../src/lib/monitor";
+import { sourceState, sourceStates } from "../src/lib/monitor-state";
+import type { AiSource, AiSourceStatus } from "../src/lib/ai";
+
+const camera = (id: string, extra: Partial<RtspCamera> = {}): RtspCamera => ({
+  id, rtspUrl: `rtsp://10.0.0.1/${id}`, rtspUser: "admin", rtspSecret: `enc-${id}`, crowdThreshold: 3, ...extra,
+});
+const status = (id: string, extra: Partial<AiSourceStatus> = {}): AiSourceStatus => ({ id, state: "running", error: null, count: 1, newPeople: 0, ...extra });
+
+function fakes(cameras: RtspCamera[], statuses: () => AiSourceStatus[]) {
+  const sent: AiSource[][] = [];
+  const events: string[] = [];
+  const samples: [string, number][] = [];
+  const added: [string, number][] = [];
+  const logs: string[] = [];
+  const deps: MonitorDeps = {
+    cameras: async () => cameras,
+    putSources: async (sources) => (sent.push(sources), statuses()),
+    frame: async () => null,
+    decrypt: (stored) => {
+      if (stored === "hong") throw new Error("bí-mật-trong-lỗi");
+      return `mk-${stored}`;
+    },
+    addPeople: async (id, n) => void added.push([id, n]),
+    sampleCrowd: async (id, n) => void samples.push([id, n]),
+    recordDetection: async (d, snapshot) => (await snapshot(), events.push(d.label), true),
+    thumbnail: async () => null,
+    now: () => new Date(),
+    log: (message) => void logs.push(message),
+  };
+  return { deps, sent, events, samples, added, logs };
+}
+
+test("giám sát: gửi mật khẩu đã giải mã, ghi mẫu, cảnh báo khi đạt ngưỡng, cộng lượt người", async () => {
+  sourceStates().clear();
+  const f = fakes([camera("a"), camera("b")], () => [status("a", { count: 3, newPeople: 2 }), status("b", { state: "error", count: 9, newPeople: 1 })]);
+  await createMonitor(f.deps)();
+  assert.deepEqual(f.sent[0][0], { id: "a", url: "rtsp://10.0.0.1/a", username: "admin", password: "mk-enc-a" });
+  assert.deepEqual(f.samples, [["a", 3]]); // nguồn lỗi không ghi số người
+  assert.deepEqual(f.events, ["Đông người: 3/3"]);
+  assert.deepEqual(f.added, [["a", 2], ["b", 1]]);
+  assert.equal(sourceState("a").count, 3);
+  assert.equal(sourceState("b").state, "error");
+  assert.equal(sourceState("a", Date.now() + 60_000).state, "connecting"); // kết quả cũ
+});
+
+test("giám sát: mật khẩu hỏng chỉ loại camera đó; lỗi ghi một lần, không lộ nội dung", async () => {
+  sourceStates().clear();
+  const f = fakes([camera("a", { rtspSecret: "hong" }), camera("b", { rtspSecret: null })], () => []);
+  const tick = createMonitor(f.deps);
+  await tick();
+  await tick();
+  assert.deepEqual(f.sent[0].map((s) => [s.id, s.password]), [["b", ""]]);
+  assert.equal(sourceState("a").state, "error");
+  assert.equal(f.logs.length, 1);
+  assert.ok(!f.logs[0].includes("bí-mật"));
+});
+
+test("giám sát: AI hoặc DB lỗi không ném ra, lượt người chưa ghi được thì cộng lại sau", async () => {
+  sourceStates().clear();
+  let newPeople = 2;
+  const f = fakes([camera("a")], () => [status("a", { newPeople })]);
+  const add = f.deps.addPeople;
+  f.deps.addPeople = async () => {
+    throw new Error("db");
+  };
+  const tick = createMonitor(f.deps);
+  await tick();
+  newPeople = 1;
+  f.deps.addPeople = add;
+  await tick();
+  assert.deepEqual(f.added, [["a", 3]]);
+
+  f.deps.putSources = async () => {
+    throw new Error("mạng");
+  };
+  await tick();
+  assert.equal(sourceState("a").error, "errorAi");
+});
+
+test("vòng lặp không chạy chồng và vẫn tiếp tục sau lỗi", async () => {
+  let running = 0;
+  let most = 0;
+  let calls = 0;
+  const original = console.error;
+  console.error = () => {};
+  await new Promise<void>((done) => {
+    const stop = startLoop(async () => {
+      most = Math.max(most, ++running);
+      await new Promise((r) => setTimeout(r, 15));
+      running--;
+      if (++calls === 1) throw new Error("x");
+      if (calls === 3) {
+        stop();
+        done();
+      }
+    }, 1);
+    // timer của vòng lặp là unref: giữ tiến trình sống tới khi xong
+    setTimeout(() => {}, 500);
+  });
+  console.error = original;
+  assert.equal(most, 1);
+});

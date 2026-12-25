@@ -51,7 +51,9 @@ Sổ chính của dự án. Mở lại dự án thì đọc file này trước.
 | B7 | Ô tìm kiếm coi %, _ là ký tự đại diện (chấm công, người, xe) | Nhẹ | 1 | Đã sửa (2026-12-25) |
 | N1 | Tốc độ hình đặt thấp hơn tốc độ nhận diện thì chạy theo tốc độ nhận diện | Nhẹ | 1 | Đã sửa (2026-12-26) |
 | L1 | Nhân bản camera tên dài làm mất chữ "(bản sao)" | Nhẹ | 1 | Đã sửa (2026-12-26) |
-| N2 | Bật lại nhận diện: người đã đi lâu rồi quay lại không được cộng ở lần đi qua đầu tiên (QA tái hiện 2/2, xem TEST_REPORT) | Nhẹ | 1 | Đã sửa (2026-12-26), chờ QA |
+| N2 | Bật lại nhận diện: người đã đi lâu rồi quay lại không được cộng ở lần đi qua đầu tiên (QA tái hiện 2/2, xem TEST_REPORT) | Nhẹ | 1 | Đã sửa (2026-12-26), QA đạt |
+| G3 | Tắt nhận diện đúng lúc người vừa ló vào, bật lại trong 2,5 giây: coi là người cũ, không cộng (đánh đổi để không đếm trùng) | Ghi chú | 0 | Chấp nhận |
+| G4 | Đổi model khuôn mặt ở GPU rồi về Docker: phải bấm Tạo lại đặc trưng | Nhẹ | 0 | Đã ghi DEPLOY.md |
 
 ## Chờ chủ dự án
 - **Rà bảo mật độc lập cho v2, v3, v4 CHƯA làm:** agent Security bị bộ lọc an toàn của model chặn (req_011CiLtSjc4Jj8WiaMQszTXr). Không lách và không tự làm thay. Cần người rà hoặc công cụ khác trước khi dùng cho cửa thật hay đưa lên internet.
@@ -59,7 +61,7 @@ Sổ chính của dự án. Mở lại dự án thì đọc file này trước.
 - Quyết định model biển số (S9) nếu định bán sản phẩm.
 
 ## Hàng chờ (25/12/2026)
-- **Chạy dịch vụ AI bằng GPU** (user yêu cầu). Làm sau khi gộp xong công tắc Nhận diện vì cùng sửa `ai/app/sources.py`.
+- **[Xong 2026-12-26, trừ Linux NVIDIA chưa thử] Chạy dịch vụ AI bằng GPU** (user yêu cầu). Làm sau khi gộp xong công tắc Nhận diện vì cùng sửa `ai/app/sources.py`.
   - Mac: chạy dịch vụ AI trực tiếp trên macOS (không qua Docker): onnxruntime CoreML, giải mã VideoToolbox (cần kiểm OpenCV có hỗ trợ không). Web và database giữ trong Docker, `AI_URL` trỏ về máy chủ.
   - Server Linux NVIDIA: cấu hình CUDA/NVDEC (chạy được cả trong Docker); chưa thử được vì chưa có máy.
   - Phải đo trước và sau (khung/giây, CPU). Giữ cách chạy Docker CPU làm mặc định.

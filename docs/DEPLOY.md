@@ -42,6 +42,9 @@ Docker trên Mac không dùng được GPU, nên chỉ web và database ở tron
     scripts/gpu.sh stop
     scripts/gpu.sh stop && docker compose up -d --wait   # quay về bản Docker CPU
 
+Nếu ở chế độ GPU đã đổi model khuôn mặt trên trang Model thì sau khi quay về Docker, vào Model > Tạo lại đặc trưng; nếu không, mọi người sẽ hiện "Không xác định" (hai chế độ giữ model đang chọn riêng).
+
+
 - Dịch vụ AI chỉ nghe `127.0.0.1` (web trong Docker gọi qua `host.docker.internal`) và vẫn đòi `AI_TOKEN`. Đổi cổng: `AI_PORT`, `RTSP_PORT` trong `.env`.
 - Camera giả `rtsp://rtsp-demo:8554/walk`: cấu hình GPU mở cổng ở `127.0.0.1` và dịch vụ AI đổi tên đó sang `127.0.0.1` (`AI_HOST_ALIASES`), nên không phải sửa camera đã lưu.
 - **Model nằm riêng ở `ai/.models`.** Lần đầu, nếu container `ai` của bản Docker đang có thì model và lựa chọn model được chép sang; sau đó hai bên độc lập (đổi model ở bên này không đổi bên kia; đổi model nhúng mặt thì phải tạo lại đặc trưng).

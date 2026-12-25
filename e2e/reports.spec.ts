@@ -12,7 +12,9 @@ test("AC15: lọc sự kiện theo loại, quyết định, camera, ngày; phân
   await page.getByRole("button", { name: "Lọc", exact: true }).click();
   await expect(page).toHaveURL(/type=PLATE&decision=GRANTED.*from=2000-01-01/);
   await expect(page.getByLabel("Loại")).toHaveValue("PLATE");
-  const rows = page.locator("tbody tr");
+  // Chờ bảng đã lọc hiện trong <main>: lúc trang đang stream còn một bản ẩn ngoài main.
+  await expect(page.locator("div[hidden] tbody")).toHaveCount(0);
+  const rows = page.getByRole("main").locator("tbody tr");
   for (const row of await rows.all()) {
     await expect(row).toContainText("Biển số");
     await expect(row).toContainText("Cho phép");

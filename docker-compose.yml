@@ -71,6 +71,9 @@ services:
       AI_TOKEN: ${AI_TOKEN:?thiếu AI_TOKEN trong .env}
       MODELS_DIR: /models
       AUTO_DOWNLOAD: ${AI_AUTO_DOWNLOAD:-true}
+      MAX_SOURCES: ${MAX_SOURCES:-8}
+      STREAM_FPS: ${STREAM_FPS:-5}
+      AI_MAX_PARALLEL: ${AI_MAX_PARALLEL:-3}
     volumes:
       - models:/models
     healthcheck:
@@ -78,6 +81,15 @@ services:
       interval: 5s
       timeout: 5s
       retries: 30
+    restart: unless-stopped
+
+  # Camera RTSP giả để thử (COMPOSE_PROFILES=rtsp-demo): phát lặp ai/demo/walk.mp4, không mở cổng ra máy.
+  rtsp-demo:
+    image: bluenviron/mediamtx:1.23.0-ffmpeg
+    profiles: [rtsp-demo]
+    volumes:
+      - ./ai/demo/mediamtx.yml:/mediamtx.yml:ro
+      - ./ai/demo/walk.mp4:/demo/walk.mp4:ro
     restart: unless-stopped
 
 volumes:

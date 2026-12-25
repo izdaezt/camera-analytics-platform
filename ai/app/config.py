@@ -28,4 +28,8 @@ MAX_IMAGE_PIXELS = 40_000_000
 MAX_MODEL_BYTES = 500 * 1024 * 1024
 ORT_THREADS = int(os.environ.get("ORT_THREADS", "4"))
 # Số khung được suy luận đồng thời; hơn nữa chỉ làm tranh CPU và tốn RAM.
-MAX_PARALLEL = int(os.environ.get("AI_MAX_PARALLEL", "2"))
+# Camera RTSP dùng tối đa MAX_PARALLEL-1 chỗ, chừa một chỗ cho /analyze.
+MAX_PARALLEL = int(os.environ.get("AI_MAX_PARALLEL") or ("2" if SERVERLESS else "3"))
+# Camera RTSP đọc ở máy chủ: số nguồn tối đa và số khung đếm người mỗi giây cho mỗi nguồn.
+MAX_SOURCES = int(os.environ.get("MAX_SOURCES") or "8")
+STREAM_FPS = min(max(float(os.environ.get("STREAM_FPS") or "5"), 0.5), 15.0)

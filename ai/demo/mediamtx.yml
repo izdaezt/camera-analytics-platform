@@ -1,0 +1,27 @@
+# Camera giả cho profile rtsp-demo: rtsp://rtsp-demo:8554/walk, user demo, mật khẩu demo-pass123.
+# Chỉ trong mạng Docker (compose không mở cổng). Đây là tài khoản demo công khai, không dùng cho camera thật.
+logLevel: warn
+rtmp: false
+hls: false
+webrtc: false
+srt: false
+moq: false
+rtspTransports: [tcp]
+
+authInternalUsers:
+  - user: demo
+    pass: demo-pass123
+    permissions:
+      - action: read
+  # ffmpeg trong cùng container đẩy video lên.
+  - user: any
+    ips: ["127.0.0.1", "::1"]
+    permissions:
+      - action: publish
+
+paths:
+  walk:
+    runOnInit: >-
+      ffmpeg -nostdin -loglevel error -re -stream_loop -1 -i /demo/walk.mp4
+      -c copy -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/walk
+    runOnInitRestart: true

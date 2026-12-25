@@ -6,3 +6,4 @@ scripts
 requirements-dev.txt
 pytest.ini
 models
+demo

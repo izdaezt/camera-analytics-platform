@@ -34,6 +34,15 @@ EN = {
     "Tải model thất bại.": "Model download failed.",
     "Tệp tải về sai dung lượng hoặc sai mã kiểm tra.": "The downloaded file has the wrong size or checksum.",
     "Không tải được model, kiểm tra kết nối mạng.": "Could not download the model, check the network connection.",
+    # app/sources.py
+    "Không kết nối được camera, đang thử lại.": "Cannot connect to the camera, retrying.",
+    "Địa chỉ camera phải là rtsp:// hoặc rtsps://.": "The camera address must be rtsp:// or rtsps://.",
+    "Đã đạt giới hạn số camera RTSP của dịch vụ AI.": "The AI service has reached its RTSP camera limit.",
+    "Chưa có model đếm người.": "No person detection model yet.",
+    "Không xử lý được hình từ camera.": "Could not process the camera picture.",
+    "Danh sách camera bị trùng mã.": "The camera list has duplicate ids.",
+    "Chưa có hình từ camera.": "No picture from the camera yet.",
+    "Nhận lại người vừa bị che để không đếm trùng. Chỉ so ngoại hình trong một camera.": "Re-identifies briefly hidden people to avoid double counting. Compares appearance within one camera only.",
     # app/validate.py
     "Model dùng dữ liệu ngoài tệp, không được chấp nhận. Hãy gộp thành một tệp .onnx.": "The model uses external data and is not accepted. Merge it into a single .onnx file.",
     "Tệp không phải model ONNX hợp lệ.": "The file is not a valid ONNX model.",

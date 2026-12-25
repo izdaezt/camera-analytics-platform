@@ -1,0 +1,194 @@
+"""API /sources và chạy thật (model thật; camera RTSP giả khi đặt RTSP_TEST_URL)."""
+
+import json
+import logging
+import os
+import sys
+import time
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import config, pipeline, sources, tracking
+from app.main import create_app
+from app.registry import Registry
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "demo"))
+import scene  # noqa: E402
+
+H = {"X-AI-Token": "secret"}
+SECRET = "s3cr3t-P4ss"
+
+
+@pytest.fixture
+def client(tmp_path):
+    with TestClient(create_app(Registry(tmp_path), token="secret", auto_download=False)) as c:
+        yield c
+
+
+def put(c, *items, **headers):
+    return c.put("/sources", headers={**H, **headers}, json={"sources": list(items)})
+
+
+def src(source_id, url="rtsp://127.0.0.1:1/x", **extra):
+    return {"id": source_id, "url": url, "username": "u", "password": SECRET, **extra}
+
+
+def test_token_required(client):
+    assert client.put("/sources", json={"sources": []}).status_code == 401
+    assert client.get("/sources/a/frame").status_code == 401
+
+
+@pytest.mark.parametrize("url", [
+    "file:///etc/passwd", "http://example.com/a.mp4", "/etc/passwd", "concat:a|b", "rtsp://", "rtsp://h:abc/x",
+    "rtsp://h/a b",
+])
+def test_only_rtsp(client, url, monkeypatch):
+    monkeypatch.setattr(sources, "open_capture", lambda _: pytest.fail("không được mở"))
+    state = put(client, src("a", url), **{"X-Locale": "en"}).json()["sources"][0]
+    assert state["state"] == "error" and state["error"] == "The camera address must be rtsp:// or rtsps://."
+    assert SECRET not in json.dumps(state)
+
+
+def test_url_with_special_characters():
+    url = sources.build_url("rtsp://host:554/a?b=1#c", "ad@min", "p@ss:w/rd#?% ")
+    assert url == "rtsp://ad%40min:p%40ss%3Aw%2Frd%23%3F%25%20@host:554/a?b=1#c"
+    assert sources.build_url("rtsps://old:pw@host/s", "u", "p") == "rtsps://u:p@host/s"
+    assert sources.build_url("rtsp://old:pw@host/s") == "rtsp://old:pw@host/s"
+    assert SECRET not in repr(sources.Config("a", f"rtsp://u:{SECRET}@h/", "u", SECRET))
+
+
+def test_unreachable_camera_leaks_nothing(client, capfd, caplog):
+    caplog.set_level(logging.DEBUG)
+    states = put(client, src("a", f"rtsp://u:{SECRET}@127.0.0.1:1/x")).json()["sources"]
+    deadline = time.time() + 15
+    while states[0]["state"] != "error" and time.time() < deadline:
+        time.sleep(0.2)
+        states = put(client, src("a", f"rtsp://u:{SECRET}@127.0.0.1:1/x")).json()["sources"]
+    assert states[0]["state"] == "error" and states[0]["newPeople"] == 0
+    assert client.get("/sources/a/frame", headers=H).status_code == 404
+    out = capfd.readouterr()
+    assert SECRET not in out.out + out.err + caplog.text + json.dumps(states)
+
+
+def test_invalid_body_does_not_echo_values(client):
+    res = client.put("/sources", headers=H, json={"sources": [{"id": "a", "password": SECRET}]})
+    assert res.status_code == 422 and SECRET not in res.text
+    assert put(client, src("a"), src("a")).status_code == 422
+
+
+def test_limit_and_removal(client, monkeypatch):
+    monkeypatch.setattr(sources.Source, "_read", lambda self, url: None)
+    monkeypatch.setattr(sources.Source, "_process", lambda self: None)
+    many = [src(str(i)) for i in range(config.MAX_SOURCES + 1)]
+    states = put(client, *many).json()["sources"]
+    assert [s["state"] for s in states].count("error") == 1 and states[-1]["error"]
+    states = put(client, *many[1:]).json()["sources"]  # bớt một: camera chờ được chạy
+    assert [s["state"] for s in states] == ["connecting"] * config.MAX_SOURCES
+    assert put(client).json() == {"sources": []}
+
+
+def test_missing_person_model_is_reported(client, monkeypatch):
+    class Capture:
+        def isOpened(self):
+            return True
+
+        def grab(self):
+            time.sleep(0.05)
+            return True
+
+        def retrieve(self):
+            return True, scene.background()
+
+        def release(self):
+            pass
+
+    monkeypatch.setattr(sources, "open_capture", lambda _: Capture())
+    put(client, src("a"))
+    time.sleep(1)
+    state = put(client, src("a"), **{"X-Locale": "en"}).json()["sources"][0]
+    assert (state["state"], state["error"]) == ("error", "No person detection model yet.")
+    assert client.get("/sources/a/frame", headers=H).status_code == 404
+
+
+# ---- model thật ----
+def counted(registry, frames, fps):
+    state, total = tracking.State(), 0
+    detector = registry.engine("person_detect")[1]
+    for i, image in enumerate(frames):
+        boxes = [tuple(b) for b in pipeline.persons(image, detector)[0]]
+        state = tracking.update(state, boxes, None, i / fps, pipeline.describer(image, boxes, registry))[0]
+        total += state.new
+    return total
+
+
+@pytest.fixture(scope="module")
+def registry(real_models_dir):
+    reg = Registry(real_models_dir)
+    if not reg.engine("person_reid"):
+        pytest.skip("Chưa có model nhận lại người")
+    return reg
+
+
+def test_demo_video_counts_one_per_loop(registry):
+    seconds = scene.LOOP_SECONDS * 2
+    assert counted(registry, (scene.demo_frame((i / 5) % scene.LOOP_SECONDS) for i in range(int(seconds * 5))), 5) == 2
+
+
+def crossing_frames():
+    for i in range(50):
+        image = scene.background()
+        left, top = scene.walk(i / 5, "right", 125)
+        scene.paste(image, "right", left, top)
+        left, top = scene.walk(i / 5, "japan", 125, direction=-1)
+        scene.paste(image, "japan", left, top + 10)
+        yield image
+
+
+def following_frames():
+    """Hai người mặc giống nhau nối đuôi qua sau cột."""
+    for i in range(80):
+        image = scene.background()
+        for name, start in (("right", -220), ("japan", -700)):
+            left, top = scene.walk(i / 5, name, 115, start=start)
+            scene.paste(image, name, left, top)
+        scene.pillar(image)
+        yield image
+
+
+@pytest.mark.parametrize("frames", [crossing_frames, following_frames])
+def test_two_people_in_real_pipeline(registry, frames):
+    assert counted(registry, frames(), 5) == 2
+
+
+@pytest.mark.skipif(not os.environ.get("RTSP_TEST_URL"), reason="Đặt RTSP_TEST_URL để chạy với camera giả")
+def test_live_rtsp_counts_one_per_loop(real_models_dir, capfd):
+    url, password = os.environ["RTSP_TEST_URL"], os.environ.get("RTSP_TEST_PASSWORD", "demo-pass123")
+    camera = {"id": "live", "url": url, "username": os.environ.get("RTSP_TEST_USER", "demo"), "password": password}
+    wrong = {**camera, "id": "wrong", "password": SECRET}
+    loops = int(os.environ.get("RTSP_TEST_LOOPS", "3"))
+    with TestClient(create_app(Registry(real_models_dir), token="secret", auto_download=False)) as c:
+        total, seen, frame = 0, set(), None
+        deadline = None
+        while deadline is None or time.time() < deadline:
+            states = put(c, camera, wrong).json()["sources"]
+            seen.add(states[0]["state"])
+            assert states[1]["state"] != "running"
+            if states[0]["state"] == "running":
+                if deadline is None:
+                    deadline = time.time() + scene.LOOP_SECONDS * loops
+                total += states[0]["newPeople"]
+                if states[0]["count"]:
+                    res = c.get("/sources/live/frame", headers=H)
+                    if res.status_code == 200:
+                        frame = (res.headers["x-count"], json.loads(res.headers["x-boxes"]), res.content[:2])
+            time.sleep(1)
+        put(c)
+    # Bắt đầu đọc ở giữa vòng nên vòng cụt đầu/cuối có thể thêm một lượt.
+    assert loops <= total <= loops + 1, total
+    assert frame and frame[2] == b"\xff\xd8" and frame[1][0]["trackId"] >= 1
+    out = capfd.readouterr()
+    with capfd.disabled():
+        print(f"\nRTSP thật: {loops} vòng, đếm {total} người")
+    assert SECRET not in out.out + out.err and password not in out.out + out.err

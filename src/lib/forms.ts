@@ -1,6 +1,7 @@
 // Kiểm tra đầu vào của form (zod). Checkbox gửi "on"; ô trống nghĩa là null.
 import { z } from "zod";
 import { UserError } from "./errors";
+import { isUuid } from "./ids";
 import { normalizePlate } from "./plate";
 import { splitRtspUrl } from "./rtsp-url";
 import { endOfDay, isDateString, startOfDay } from "./time";
@@ -11,7 +12,7 @@ const optional = <T extends z.ZodType>(schema: T) => z.preprocess((v) => (typeof
 const checkbox = z.preprocess((v) => v === "on", z.boolean());
 const day = optional(z.string().refine(isDateString, "Ngày không hợp lệ"));
 const time = optional(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Giờ không hợp lệ"));
-export const idSchema = z.string().min(1, "Thiếu mã bản ghi").max(64);
+export const idSchema = z.string().min(1, "Thiếu mã bản ghi").refine(isUuid, "Mã bản ghi không hợp lệ");
 const optionalId = optional(idSchema);
 
 export const personSchema = z
@@ -92,7 +93,7 @@ export const userSchema = z
     id: optionalId,
     email: z.string().trim().toLowerCase().max(200).pipe(z.email("Email không hợp lệ")),
     name: text("tên"),
-    roleId: text("vai trò", 64),
+    roleId: text("vai trò", 64).refine(isUuid, "Vai trò không tồn tại"),
     active: checkbox,
     password: optional(
       z.string().min(8, "Mật khẩu tối thiểu 8 ký tự")

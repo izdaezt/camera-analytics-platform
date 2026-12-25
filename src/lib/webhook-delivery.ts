@@ -1,5 +1,5 @@
 // Gửi một lệnh tới thiết bị cửa và ghi DoorDelivery.
-// Id bản ghi được tạo TRƯỚC khi gửi: khoá chính bảo đảm mỗi id chỉ gửi một lần, kể cả gọi song song.
+// Bản ghi được tạo TRƯỚC khi gửi: cột key duy nhất bảo đảm mỗi lệnh chỉ gửi một lần, kể cả gọi song song.
 import { db } from "./db";
 import { isUniqueViolation } from "./errors";
 import { COMMAND_TTL_MS, postSigned } from "./webhook";
@@ -13,13 +13,15 @@ type Command = {
 
 /** null = lệnh này đã có người nhận gửi. */
 export async function sendCommand({ door, kind, key, seconds }: Command) {
-  const id = `${kind}_${key}`;
+  const deliveryKey = `${kind}_${key}`;
   const eventId = kind === "unlock" ? key : `${kind}-${key}`;
+  let id: string;
   try {
     // FAILED + durationMs 0 cho tới khi có kết quả: tiến trình chết giữa chừng thì vẫn là thất bại.
-    await db.doorDelivery.create({
-      data: { id, doorId: door.id, eventId: kind === "unlock" ? key : null, status: "FAILED", durationMs: 0 },
-    });
+    ({ id } = await db.doorDelivery.create({
+      data: { key: deliveryKey, doorId: door.id, eventId: kind === "unlock" ? key : null, status: "FAILED", durationMs: 0 },
+      select: { id: true },
+    }));
   } catch (error) {
     if (isUniqueViolation(error)) return null;
     throw error;

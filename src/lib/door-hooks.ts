@@ -4,6 +4,7 @@ import { ALERT_WINDOW_MS, DENIED_LIMIT, raiseAlert, type AlertType } from "./ale
 import { db } from "./db";
 import { DEDUPE_SECONDS } from "./dedupe";
 import type { UnlockResult } from "./door-types";
+import { isUuid } from "./ids";
 import { sendCommand } from "./webhook-delivery";
 
 /** Sự kiện cũ hơn mức này không còn được mở cửa (không phát lại lệnh cũ). */
@@ -34,7 +35,7 @@ async function unlock(event: DoorEvent, door: Door): Promise<UnlockResult> {
   });
   if (sent) return { unlock: sent.ok ? "sent" : "failed" };
   // Lượt khác đang hoặc đã gửi: trả kết quả đã biết, chưa biết thì "none".
-  const delivery = await db.doorDelivery.findUnique({ where: { id: `unlock_${event.id}` } });
+  const delivery = await db.doorDelivery.findUnique({ where: { key: `unlock_${event.id}` } });
   if (delivery?.status === "SENT") return { unlock: "sent" };
   return { unlock: delivery && delivery.durationMs > 0 ? "failed" : "none" };
 }
@@ -79,6 +80,7 @@ async function alertTypes(event: DoorEvent, door: Door, result: UnlockResult) {
 }
 
 export async function onDoorEvent(eventId: string): Promise<UnlockResult> {
+  if (!isUuid(eventId)) return { unlock: "none" };
   let event: DoorEvent | null;
   try {
     event = await loadEvent(eventId);

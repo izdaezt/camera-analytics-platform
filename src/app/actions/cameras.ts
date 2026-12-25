@@ -35,7 +35,7 @@ export async function saveCamera(_prev: ActionResult | null, form: FormData): Pr
     const camera = id
       ? await db.$transaction(async (tx) => {
           // Khoá dòng để địa chỉ và mật khẩu không bị hai lần sửa đồng thời ghép lệch nhau.
-          await tx.$queryRaw`SELECT 1 FROM "Camera" WHERE "id" = ${id} FOR UPDATE`;
+          await tx.$queryRaw`SELECT 1 FROM "Camera" WHERE "id" = ${id}::uuid FOR UPDATE`;
           if (rtspSecret === undefined) {
             const old = await tx.camera.findUnique({ where: { id }, select: { rtspUrl: true, rtspSecret: true } });
             // Không bao giờ gửi mật khẩu cũ sang máy khác.

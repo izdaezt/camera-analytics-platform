@@ -7,6 +7,7 @@ import type {
   CameraRow, DashboardData, EventFilter, EventRow, ModelInfo, Page, PersonDetail, PersonRow, RoleRow, UserRow, VehicleRow,
 } from "./contracts";
 import { db } from "./db";
+import { isUuid } from "./ids";
 import { REASON_CODES } from "./door-types";
 import { knownPermissions } from "./access-rules";
 import { maybePurge } from "./retention";
@@ -84,6 +85,7 @@ export async function listPeople(opts: { q?: string; page?: number }): Promise<P
 }
 
 export async function getPerson(id: string): Promise<PersonDetail | null> {
+  if (!isUuid(id)) return null;
   const [person, model] = await Promise.all([db.person.findUnique({ where: { id }, select: personSelect }), activeEmbedModel()]);
   return person && { ...personRow(person, model), faces: person.faces };
 }
@@ -108,7 +110,7 @@ export function eventWhere(filter: EventFilter): Prisma.EventWhereInput {
   return {
     type: filter.type && Object.hasOwn(EventType, filter.type) ? filter.type : undefined,
     decision: filter.decision && Object.hasOwn(Decision, filter.decision) ? filter.decision : undefined,
-    cameraId: text(filter.cameraId) || undefined,
+    cameraId: isUuid(filter.cameraId) ? filter.cameraId : undefined,
     createdAt: from || to ? { gte: from, lte: to } : undefined,
   };
 }

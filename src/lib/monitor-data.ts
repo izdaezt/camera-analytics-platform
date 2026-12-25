@@ -6,6 +6,7 @@ import { common, eventLabel } from "@/i18n/messages/common";
 import { monitor } from "@/i18n/messages/monitor";
 import type { MonitorStatus } from "./contracts";
 import { db } from "./db";
+import { isUuid } from "./ids";
 import { sourceState } from "./monitor-state";
 import { localDate } from "./time";
 
@@ -14,6 +15,7 @@ const ALERTS = 10;
 export const monitorGroups = () => db.cameraGroup.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } });
 
 export async function monitorStatus(groupId: string, locale: Locale): Promise<MonitorStatus> {
+  if (!isUuid(groupId)) return { cameras: [], alerts: [] };
   const day = localDate(new Date());
   const cameras = await db.camera.findMany({
     where: { active: true, groups: { some: { id: groupId } } },

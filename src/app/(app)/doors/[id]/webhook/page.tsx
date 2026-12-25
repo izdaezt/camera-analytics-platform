@@ -11,11 +11,13 @@ import { getLocale } from "@/i18n/server";
 import { ops } from "@/i18n/messages/ops";
 import { requirePermission } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { isUuid } from "@/lib/ids";
 import { appTimezone } from "@/lib/time";
 
 export default async function WebhookPage({ params }: { params: Promise<{ id: string }> }) {
   await requirePermission("doors.manage");
   const { id } = await params;
+  if (!isUuid(id)) notFound();
   // Không đưa secret ra khỏi server.
   const door = await db.door.findUnique({
     where: { id },
@@ -28,7 +30,7 @@ export default async function WebhookPage({ params }: { params: Promise<{ id: st
   const locale = await getLocale();
   const t = translator(ops, locale);
   const stamp = new Intl.DateTimeFormat(intlLocale(locale), { timeZone: appTimezone(), dateStyle: "short", timeStyle: "medium" });
-  const kind = (deliveryId: string) => t(deliveryId.startsWith("test_") ? "kindTest" : deliveryId.startsWith("remote_") ? "kindRemote" : "kindUnlock");
+  const kind = (key: string) => t(key.startsWith("test_") ? "kindTest" : key.startsWith("remote_") ? "kindRemote" : "kindUnlock");
 
   return (
     <>
@@ -58,7 +60,7 @@ export default async function WebhookPage({ params }: { params: Promise<{ id: st
                 {door.deliveries.map((d) => (
                   <TableRow key={d.id}>
                     <TableCell>{stamp.format(d.createdAt)}</TableCell>
-                    <TableCell>{kind(d.id)}</TableCell>
+                    <TableCell>{kind(d.key)}</TableCell>
                     <TableCell>
                       <Badge variant="outline" className={d.status === "SENT" ? "border-success/40 bg-success/10 text-success" : "border-danger/40 bg-danger/10 text-danger"}>
                         {d.status === "SENT" ? <CircleCheck aria-hidden /> : <CircleX aria-hidden />}

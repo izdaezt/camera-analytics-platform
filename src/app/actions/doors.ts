@@ -20,7 +20,7 @@ export async function saveDoor(_prev: ActionResult | null, form: FormData): Prom
   const t = await getT(doorsMessages);
   const checkbox = z.preprocess((v) => v === "on", z.boolean());
   const schema = z.object({
-    id: z.string().max(64).optional(),
+    id: z.union([z.literal(""), idSchema]).optional(),
     name: z.string({ error: t("needName") }).trim().min(1, t("needName")).max(100, t("invalid")),
     location: z.string().trim().max(200, t("invalid")).default(""),
     direction: z.enum(["IN", "OUT", "BOTH"], t("invalid")),

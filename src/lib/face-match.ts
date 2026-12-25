@@ -1,8 +1,8 @@
 // So khớp khuôn mặt bằng pgvector; chỉ so với mẫu cùng model nhúng (và cùng số chiều).
 // Mỗi người một mẫu: trung bình các vector đã lưu của họ (docs/FACE-MODELS.md mục 4).
-import { randomUUID } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
+import { uuidv7 } from "./ids";
 
 /** Dùng khi dịch vụ AI không báo ngưỡng của model: ngưỡng của SFace, mức chặt nhất trong danh mục. */
 export const DEFAULT_THRESHOLD = 0.5;
@@ -59,9 +59,9 @@ export async function nearestFace(embedding: number[], modelId: string): Promise
 export type NewFace = { modelId: string; embedding: number[]; photo: Buffer };
 
 export async function insertFace(tx: Prisma.TransactionClient, personId: string, face: NewFace) {
-  const id = randomUUID();
+  const id = uuidv7();
   await tx.$executeRaw`
     INSERT INTO "FaceSample" (id, "personId", "modelId", embedding, photo)
-    VALUES (${id}, ${personId}, ${face.modelId}, ${toVector(face.embedding)}::vector, ${new Uint8Array(face.photo)})`;
+    VALUES (${id}::uuid, ${personId}::uuid, ${face.modelId}, ${toVector(face.embedding)}::vector, ${new Uint8Array(face.photo)})`;
   return id;
 }

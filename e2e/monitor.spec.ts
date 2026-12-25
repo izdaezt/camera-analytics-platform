@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import pg from "pg";
 import { encryptSecret } from "../src/lib/camera-secret";
@@ -10,10 +11,10 @@ test.use({
 
 const PASSWORD = "mat-khau-e2e-khong-duoc-lo";
 const run = uid();
-const group = { id: `e2eg${run}`, name: `E2E nhóm ${run}` };
-const empty = { id: `e2ee${run}`, name: `E2E trống ${run}` };
-const web = { id: `e2ew${run}`, name: `E2E webcam ${run}` };
-const rtsp = { id: `e2er${run}`, name: `E2E rtsp ${run}` };
+const group = { id: randomUUID(), name: `E2E nhóm ${run}` };
+const empty = { id: randomUUID(), name: `E2E trống ${run}` };
+const web = { id: randomUUID(), name: `E2E webcam ${run}` };
+const rtsp = { id: randomUUID(), name: `E2E rtsp ${run}` };
 let db: pg.Client;
 
 // UI tạo nhóm thuộc phần khác: tạo dữ liệu thẳng trong DB.
@@ -30,7 +31,7 @@ test.beforeAll(async () => {
   await db.query(`INSERT INTO "PeopleDaily"("cameraId", day, total) VALUES ($1,$2,7)`, [web.id, localDate()]);
   await db.query(
     `INSERT INTO "Event"(id, type, decision, "cameraId", label, count) VALUES ($1,'CROWD','ALERT',$2,'Đông người: 5/3',5)`,
-    [`e2ev${run}`, web.id],
+    [randomUUID(), web.id],
   );
 });
 

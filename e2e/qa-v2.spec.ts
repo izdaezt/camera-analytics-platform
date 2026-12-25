@@ -1,5 +1,6 @@
 // QA v2: luồng xuyên module (cửa -> link mời -> tự đăng ký -> duyệt -> kiosk -> sự kiện, chấm công, cảnh báo, webhook),
 // quét chữ tiếng Việt còn sót khi chọn EN, và AI tắt. AI thật, khuôn mặt từ ảnh mẫu.
+import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import pg from "pg";
@@ -325,7 +326,7 @@ test("/kiosk khi chưa kích hoạt: chỉ có lời nhắc; vai Vận hành kh�
   const bcrypt = (await import("bcryptjs")).default;
   await db.query(
     `INSERT INTO "User" (id, email, name, "roleId", "passwordHash") SELECT $1, $2, 'QA2', id, $3 FROM "Role" WHERE name = 'Vận hành'`,
-    [`qa2-${run}`, email, await bcrypt.hash("matkhau-qa2-123", 10)],
+    [randomUUID(), email, await bcrypt.hash("matkhau-qa2-123", 10)],
   );
   try {
     const operator = await (await browser.newContext()).newPage();
@@ -388,7 +389,7 @@ test("AC20/AC21: chọn EN rồi đi hết mọi màn và thông báo lỗi, kh�
   // Một lượt người lạ để có sự kiện, cảnh báo.
   const kiosk = await device(browser, page, door);
   await frame(kiosk.page, photo("face_b.jpg"));
-  await db.query(`INSERT INTO "Alert" (id, type, "doorId", "eventId") SELECT $1, 'DENIED_REPEAT', "doorId", id FROM "Event" WHERE "doorId" = $2 LIMIT 1`, [`qa2-${run}`, doorId]);
+  await db.query(`INSERT INTO "Alert" (id, type, "doorId", "eventId") SELECT $1, 'DENIED_REPEAT', "doorId", id FROM "Event" WHERE "doorId" = $2 LIMIT 1`, [randomUUID(), doorId]);
 
   await page.goto("/");
   await page.getByRole("button", { name: "English" }).click();

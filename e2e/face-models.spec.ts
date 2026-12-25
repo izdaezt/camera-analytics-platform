@@ -1,4 +1,5 @@
 // AC60-AC62: model khuôn mặt chính xác hơn, tạo lại đặc trưng khi đổi model, ngưỡng theo model và luật sát nút.
+import { randomUUID } from "node:crypto";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import pg from "pg";
 import sharp from "sharp";
@@ -8,6 +9,7 @@ import { photo } from "./kiosk-helpers";
 test.describe.configure({ mode: "serial", timeout: 900_000 });
 
 const run = uid();
+const blankId = randomUUID();
 const codeA = `M${run}`;
 const nameA = `E2E Model ${run}`;
 const codeB = `N${run}`;
@@ -118,7 +120,7 @@ test("AC61: chưa tạo lại thì không cho vào; ảnh không thấy mặt đ
   const blank = await sharp({ create: { width: 200, height: 200, channels: 3, background: "#888888" } }).jpeg().toBuffer();
   await db.query(
     `INSERT INTO "FaceSample" (id, "personId", "modelId", embedding, photo) SELECT $1, id, 'cu', '[1,0]'::vector, $2 FROM "Person" WHERE code = $3`,
-    [`blank-${run}`, blank, codeA],
+    [blankId, blank, codeA],
   );
   expect((await enter("face_a_2.jpg")).state).toBe("denied");
   await admin.goto(`/people?q=${codeA}`);
@@ -131,7 +133,7 @@ test("AC61: chưa tạo lại thì không cho vào; ảnh không thấy mặt đ
   await expect(admin.getByText("1 ảnh không thấy khuôn mặt")).toBeVisible({ timeout: 120_000 });
   await expect(admin.getByText("Còn 1 mẫu chưa tạo lại")).toBeVisible();
   expect((await enter("face_a_2.jpg")).state).toBe("granted");
-  await db.query(`DELETE FROM "FaceSample" WHERE id = $1`, [`blank-${run}`]);
+  await db.query(`DELETE FROM "FaceSample" WHERE id = $1`, [blankId]);
 });
 
 test("AC62: hai hồ sơ giống nhau sát nút thì không cho vào, sự kiện nêu cả hai mã", async () => {

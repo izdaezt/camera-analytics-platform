@@ -8,7 +8,7 @@ datasource db {
 }
 
 model Role {
-  id          String   @id @default(cuid())
+  id          String   @id @default(uuid(7)) @db.Uuid
   name        String   @unique
   permissions String[]
   system      Boolean  @default(false) // vai Quản trị: không sửa, không xoá
@@ -16,12 +16,12 @@ model Role {
 }
 
 model User {
-  id           String     @id @default(cuid())
+  id           String     @id @default(uuid(7)) @db.Uuid
   email        String     @unique
   name         String
   passwordHash String
   active       Boolean    @default(true)
-  roleId       String
+  roleId       String @db.Uuid
   role         Role       @relation(fields: [roleId], references: [id])
   createdAt    DateTime   @default(now())
   sessions     Session[]
@@ -33,7 +33,7 @@ model User {
 
 model Session {
   id        String   @id // sha256 của token trong cookie
-  userId    String
+  userId    String @db.Uuid
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
 
@@ -41,7 +41,7 @@ model Session {
 }
 
 model Camera {
-  id             String        @id @default(cuid())
+  id             String        @id @default(uuid(7)) @db.Uuid
   name           String        @unique
   location       String        @default("")
   crowdThreshold Int           @default(5)
@@ -64,7 +64,7 @@ enum CameraSource {
 }
 
 model CameraGroup {
-  id        String   @id @default(cuid())
+  id        String   @id @default(uuid(7)) @db.Uuid
   name      String   @unique
   cameras   Camera[]
   createdAt DateTime @default(now())
@@ -72,7 +72,7 @@ model CameraGroup {
 
 // Lượt người (mỗi người một lần trong một camera) cộng theo ngày địa phương.
 model PeopleDaily {
-  cameraId String
+  cameraId String @db.Uuid
   camera   Camera @relation(fields: [cameraId], references: [id], onDelete: Cascade)
   day      String
   total    Int    @default(0)
@@ -81,7 +81,7 @@ model PeopleDaily {
 }
 
 model Person {
-  id          String       @id @default(cuid())
+  id          String       @id @default(uuid(7)) @db.Uuid
   code        String       @unique
   name        String
   department  String       @default("")
@@ -103,8 +103,8 @@ model Person {
 }
 
 model FaceSample {
-  id        String                @id @default(cuid())
-  personId  String
+  id        String                @id @default(uuid(7)) @db.Uuid
+  personId  String @db.Uuid
   person    Person                @relation(fields: [personId], references: [id], onDelete: Cascade)
   modelId   String
   embedding Unsupported("vector")
@@ -121,10 +121,10 @@ enum AccessStatus {
 }
 
 model Vehicle {
-  id         String       @id @default(cuid())
+  id         String       @id @default(uuid(7)) @db.Uuid
   plate      String       @unique // đã chuẩn hoá A-Z0-9
   ownerName  String
-  personId   String?
+  personId   String? @db.Uuid
   person     Person?      @relation(fields: [personId], references: [id], onDelete: SetNull)
   type       String       @default("Ô tô")
   status     AccessStatus @default(ALLOWED)
@@ -150,14 +150,14 @@ enum Decision {
 }
 
 model Event {
-  id        String    @id @default(cuid())
+  id        String    @id @default(uuid(7)) @db.Uuid
   type      EventType
   decision  Decision
-  cameraId  String?
+  cameraId  String? @db.Uuid
   camera    Camera?   @relation(fields: [cameraId], references: [id], onDelete: SetNull)
-  personId  String?
+  personId  String? @db.Uuid
   person    Person?   @relation(fields: [personId], references: [id], onDelete: SetNull)
-  vehicleId String?
+  vehicleId String? @db.Uuid
   vehicle   Vehicle?  @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
   label     String // tên, biển số hoặc mô tả tại thời điểm ghi
   score     Float?
@@ -165,7 +165,7 @@ model Event {
   inCount   Int       @default(0)
   outCount  Int       @default(0)
   snapshot  Bytes?
-  doorId     String?
+  doorId     String? @db.Uuid
   door       Door?          @relation(fields: [doorId], references: [id], onDelete: SetNull)
   source     EventSource    @default(LIVE)
   reasonCode String? // mã lý do, dịch lúc hiển thị
@@ -187,8 +187,8 @@ model Event {
 }
 
 model CrowdSample {
-  id        String   @id @default(cuid())
-  cameraId  String
+  id        String   @id @default(uuid(7)) @db.Uuid
+  cameraId  String @db.Uuid
   camera    Camera   @relation(fields: [cameraId], references: [id], onDelete: Cascade)
   count     Int
   createdAt DateTime @default(now())
@@ -198,8 +198,8 @@ model CrowdSample {
 }
 
 model AuditLog {
-  id        String   @id @default(cuid())
-  userId    String?
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String? @db.Uuid
   user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   action    String
   target    String
@@ -237,7 +237,7 @@ enum DoorAccessMode {
 }
 
 model Door {
-  id               String              @id @default(cuid())
+  id               String              @id @default(uuid(7)) @db.Uuid
   name             String              @unique
   location         String              @default("")
   direction        DoorDirection       @default(BOTH)
@@ -260,8 +260,8 @@ model Door {
 }
 
 model DoorGrant {
-  doorId    String
-  personId  String
+  doorId    String @db.Uuid
+  personId  String @db.Uuid
   door      Door     @relation(fields: [doorId], references: [id], onDelete: Cascade)
   person    Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
@@ -271,8 +271,8 @@ model DoorGrant {
 }
 
 model LivenessChallenge {
-  id        String    @id @default(cuid())
-  doorId    String
+  id        String    @id @default(uuid(7)) @db.Uuid
+  doorId    String @db.Uuid
   door      Door      @relation(fields: [doorId], references: [id], onDelete: Cascade)
   action    String // LEFT | RIGHT
   state     Json? // dữ liệu khung đầu để phát hiện đổi người
@@ -289,7 +289,7 @@ enum InviteType {
 }
 
 model InviteLink {
-  id          String              @id @default(cuid())
+  id          String              @id @default(uuid(7)) @db.Uuid
   tokenHash   String              @unique
   type        InviteType          @default(STAFF)
   note        String              @default("")
@@ -297,7 +297,7 @@ model InviteLink {
   maxUses     Int                 @default(1)
   usedCount   Int                 @default(0)
   revokedAt   DateTime?
-  createdById String?
+  createdById String? @db.Uuid
   createdBy   User?               @relation(fields: [createdById], references: [id], onDelete: SetNull)
   createdAt   DateTime            @default(now())
   requests    EnrollmentRequest[]
@@ -310,8 +310,8 @@ enum RequestStatus {
 }
 
 model EnrollmentRequest {
-  id           String             @id @default(cuid())
-  inviteId     String
+  id           String             @id @default(uuid(7)) @db.Uuid
+  inviteId     String @db.Uuid
   invite       InviteLink         @relation(fields: [inviteId], references: [id], onDelete: Cascade)
   name         String
   contact      String             @default("")
@@ -321,10 +321,10 @@ model EnrollmentRequest {
   validUntil   DateTime?
   status       RequestStatus      @default(PENDING)
   consentAt    DateTime
-  reviewedById String?
+  reviewedById String? @db.Uuid
   reviewedBy   User?              @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
   reviewedAt   DateTime?
-  personId     String?
+  personId     String? @db.Uuid
   person       Person?            @relation(fields: [personId], references: [id], onDelete: SetNull)
   createdAt    DateTime           @default(now())
   samples      EnrollmentSample[]
@@ -334,8 +334,8 @@ model EnrollmentRequest {
 
 // Tách khỏi FaceSample: yêu cầu chưa duyệt không bao giờ được so khớp ở cửa.
 model EnrollmentSample {
-  id        String                @id @default(cuid())
-  requestId String
+  id        String                @id @default(uuid(7)) @db.Uuid
+  requestId String @db.Uuid
   request   EnrollmentRequest     @relation(fields: [requestId], references: [id], onDelete: Cascade)
   modelId   String
   embedding Unsupported("vector")
@@ -350,10 +350,12 @@ enum DeliveryStatus {
 }
 
 model DoorDelivery {
-  id         String         @id @default(cuid())
-  doorId     String
+  id         String         @id @default(uuid(7)) @db.Uuid
+  // Khoá chống gửi trùng: unlock_<eventId>, test_<ngẫu nhiên>, remote_<ngẫu nhiên>.
+  key        String         @unique
+  doorId     String @db.Uuid
   door       Door           @relation(fields: [doorId], references: [id], onDelete: Cascade)
-  eventId    String?
+  eventId    String? @db.Uuid
   event      Event?         @relation(fields: [eventId], references: [id], onDelete: SetNull)
   status     DeliveryStatus
   httpStatus Int?
@@ -364,13 +366,13 @@ model DoorDelivery {
 }
 
 model Alert {
-  id        String    @id @default(cuid())
+  id        String    @id @default(uuid(7)) @db.Uuid
   type      String // DENIED_REPEAT | LIVENESS_FAILED | BLOCKED_PERSON | WEBHOOK_FAILED
-  doorId    String?
+  doorId    String? @db.Uuid
   door      Door?     @relation(fields: [doorId], references: [id], onDelete: Cascade)
-  eventId   String?
+  eventId   String? @db.Uuid
   event     Event?    @relation(fields: [eventId], references: [id], onDelete: SetNull)
-  ackById   String?
+  ackById   String? @db.Uuid
   ackBy     User?     @relation(fields: [ackById], references: [id], onDelete: SetNull)
   ackAt     DateTime?
   createdAt DateTime  @default(now())

@@ -1,4 +1,5 @@
 // M1: song ngữ, giới hạn đăng nhập lưu DB, cron, thu nhỏ ảnh trước khi gửi (AC20-AC26).
+import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import pg from "pg";
@@ -95,15 +96,16 @@ test("sự kiện cửa hiện tên cửa và lý do dịch được; ảnh tả
   await loginAsAdmin(page);
   await waitForModels(page);
   const id = uid();
+  const [doorId, cameraId] = [randomUUID(), randomUUID()];
   const door = `E2E Cửa ${id}`;
   const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
   await db.connect();
   try {
-    await db.query('INSERT INTO "Door" (id, name) VALUES ($1, $2)', [`door-${id}`, door]);
+    await db.query('INSERT INTO "Door" (id, name) VALUES ($1, $2)', [doorId, door]);
     await db.query(
       `INSERT INTO "Event" (id, type, decision, "doorId", source, "reasonCode", liveness, label, "createdAt")
        VALUES ($1, 'DOOR', 'DENIED', $2, 'KIOSK', 'NO_DOOR_ACCESS', 'PASS', $3, now() AT TIME ZONE 'UTC')`,
-      [`event-${id}`, `door-${id}`, `Khách ${id}`],
+      [randomUUID(), doorId, `Khách ${id}`],
     );
     await page.goto("/events?type=DOOR");
     const row = page.getByRole("row").filter({ hasText: door });
@@ -117,17 +119,17 @@ test("sự kiện cửa hiện tên cửa và lý do dịch được; ảnh tả
     expect(csv).toContain(`"${door}","Kiosk","No access to this door","Liveness: passed"`);
 
     const camera = `E2E up ${id}`;
-    await db.query('INSERT INTO "Camera" (id, name) VALUES ($1, $2)', [`cam-${id}`, camera]);
+    await db.query('INSERT INTO "Camera" (id, name) VALUES ($1, $2)', [cameraId, camera]);
     await page.goto("/live-demo");
     await page.getByLabel("Monitoring point").selectOption({ label: camera });
     const response = page.waitForResponse((r) => r.url().endsWith("/api/analyze"), { timeout: 90_000 });
     await page.getByLabel("Upload an image to recognise").setInputFiles(fixture("plate_car.jpg"));
     expect((await response).status()).toBe(200);
-    await expect.poll(async () => (await db.query('SELECT DISTINCT source FROM "Event" WHERE "cameraId" = $1', [`cam-${id}`])).rows.map((r) => r.source)).toEqual(["UPLOAD"]);
+    await expect.poll(async () => (await db.query('SELECT DISTINCT source FROM "Event" WHERE "cameraId" = $1', [cameraId])).rows.map((r) => r.source)).toEqual(["UPLOAD"]);
   } finally {
-    await db.query('DELETE FROM "Event" WHERE "doorId" = $1 OR "cameraId" = $2', [`door-${id}`, `cam-${id}`]);
-    await db.query('DELETE FROM "Door" WHERE id = $1', [`door-${id}`]);
-    await db.query('DELETE FROM "Camera" WHERE id = $1', [`cam-${id}`]);
+    await db.query('DELETE FROM "Event" WHERE "doorId" = $1 OR "cameraId" = $2', [doorId, cameraId]);
+    await db.query('DELETE FROM "Door" WHERE id = $1', [doorId]);
+    await db.query('DELETE FROM "Camera" WHERE id = $1', [cameraId]);
     await db.end();
   }
 });

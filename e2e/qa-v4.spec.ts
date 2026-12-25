@@ -1,5 +1,6 @@
 // QA v4 (AC63-AC72): luồng xuyên suốt với camera RTSP thật của profile rtsp-demo.
 // Cần COMPOSE_PROFILES=rtsp-demo. Ảnh chụp và số đo lưu ở docs/evidence/qa-v4-*.
+import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -449,7 +450,7 @@ test("AC71: camera Webcam trong nhóm đếm bằng webcam (video giả = walk.m
   );
   await loginAsAdmin(page);
   await ensureSetup(page);
-  await db.query(`INSERT INTO "Camera"(id, name, "crowdThreshold") VALUES ($1, $2, 1) ON CONFLICT (name) DO NOTHING`, [`qav4w${uid()}`, WEBCAM]);
+  await db.query(`INSERT INTO "Camera"(id, name, "crowdThreshold") VALUES ($1, $2, 1) ON CONFLICT (name) DO NOTHING`, [randomUUID(), WEBCAM]);
   await page.goto("/cameras");
   await page.getByRole("button", { name: `Sửa nhóm ${GROUP}`, exact: true }).click();
   await dialogOf(page).getByRole("checkbox", { name: WEBCAM }).check();

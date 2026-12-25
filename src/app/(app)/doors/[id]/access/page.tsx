@@ -10,10 +10,12 @@ import { messages } from "@/i18n/messages/enroll";
 import { getT } from "@/i18n/server";
 import { requirePermission } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { isUuid } from "@/lib/ids";
 
 export default async function DoorAccessPage({ params }: { params: Promise<{ id: string }> }) {
   await requirePermission("doors.manage");
   const { id } = await params;
+  if (!isUuid(id)) notFound();
   const door = await db.door.findUnique({ where: { id }, select: { id: true, name: true, accessMode: true } });
   if (!door) notFound();
   // ponytail: tải cả danh sách người vào ô chọn; vài nghìn người thì cần ô tìm kiếm.

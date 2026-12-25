@@ -60,8 +60,8 @@ export async function reembedBatch(cursor: string | null, infer: typeof aiAnalyz
     if (face.modelId !== model) throw new UserError("Model vừa được đổi, hãy chạy lại", 409);
     const vector = toVector(face.embedding);
     done += row.key.startsWith("e:")
-      ? await db.$executeRaw`UPDATE "EnrollmentSample" SET "modelId" = ${model}, embedding = ${vector}::vector WHERE id = ${row.id}`
-      : await db.$executeRaw`UPDATE "FaceSample" SET "modelId" = ${model}, embedding = ${vector}::vector WHERE id = ${row.id}`;
+      ? await db.$executeRaw`UPDATE "EnrollmentSample" SET "modelId" = ${model}, embedding = ${vector}::vector WHERE id = ${row.id}::uuid`
+      : await db.$executeRaw`UPDATE "FaceSample" SET "modelId" = ${model}, embedding = ${vector}::vector WHERE id = ${row.id}::uuid`;
   }
   const more = processed < rows.length || rows.length === BATCH;
   return { model, done, noFace, cursor: more ? last : null, remaining: await remainingFor(model) };

@@ -28,6 +28,7 @@ export const ERRORS_EN: Record<string, string> = {
   "Ngày không hợp lệ": "Invalid date",
   "Giờ không hợp lệ": "Invalid time",
   "Thiếu mã bản ghi": "Missing record id",
+  "Mã bản ghi không hợp lệ": "Invalid record id",
   "Cần có sự đồng ý thu thập khuôn mặt": "Consent to collect face data is required",
   "Ngày bắt đầu phải trước ngày kết thúc": "Start date must be before end date",
   "Biển số không hợp lệ": "Invalid plate number",

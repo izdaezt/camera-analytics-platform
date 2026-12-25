@@ -52,7 +52,7 @@ export async function addFaces(_prev: ActionResult | null, form: FormData): Prom
     if (!files.length) throw new UserError("Chưa chọn ảnh");
     // Ảnh thêm phải cùng người với mẫu đã lưu (cùng model), không thì gắn nhầm mặt người khác vào hồ sơ.
     const saved = await db.$queryRaw<{ modelId: string; embedding: string }[]>`
-      SELECT "modelId", embedding::text AS embedding FROM "FaceSample" WHERE "personId" = ${personId}`;
+      SELECT "modelId", embedding::text AS embedding FROM "FaceSample" WHERE "personId" = ${personId}::uuid`;
     const model = await activeEmbedModel();
     const reference = saved.filter((s) => s.modelId === model).map((s) => JSON.parse(s.embedding) as number[]);
     const faces = await facesFromPhotos(files, undefined, reference);

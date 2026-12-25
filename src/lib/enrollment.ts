@@ -1,5 +1,5 @@
 // Link mời, gửi đăng ký, duyệt, từ chối, quyền cửa. Không tự kiểm quyền người dùng: action/trang kiểm trước.
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { aiAnalyze, modelThresholds } from "./ai";
 import { db } from "./db";
@@ -9,6 +9,7 @@ import { UserError } from "./errors";
 import { matchThreshold, type NewFace, toVector } from "./face-match";
 import { ENROLL_MAX_PHOTOS, enrollMin } from "./face-quality";
 import { idSchema, parse } from "./forms";
+import { uuidv7 } from "./ids";
 import { readImage } from "./images";
 import { hit } from "./rate";
 
@@ -84,7 +85,7 @@ export async function submitRequest(token: string, input: unknown, files: File[]
     for (const face of faces) {
       await tx.$executeRaw`
         INSERT INTO "EnrollmentSample" (id, "requestId", "modelId", embedding, photo)
-        VALUES (${randomUUID()}, ${request.id}, ${face.modelId}, ${toVector(face.embedding)}::vector, ${new Uint8Array(face.photo)})`;
+        VALUES (${uuidv7()}::uuid, ${request.id}::uuid, ${face.modelId}, ${toVector(face.embedding)}::vector, ${new Uint8Array(face.photo)})`;
     }
   });
 }
@@ -104,7 +105,7 @@ export async function similarPeople(requestIds: string[]) {
       LIMIT 1
     ) m
     JOIN "Person" p ON p.id = m."personId"
-    WHERE s."requestId" = ANY(${requestIds})
+    WHERE s."requestId" = ANY(${requestIds}::uuid[])
     ORDER BY m.similarity`;
   const thresholds = await modelThresholds();
   const over = rows.filter((row) => row.similarity >= matchThreshold(thresholds.get(row.modelId)));
@@ -137,11 +138,14 @@ export async function approveRequest(requestId: unknown, input: Record<string, u
         grants: { create: doors.map((door) => ({ doorId: door.id })) },
       },
     });
-    const copied = await tx.$executeRaw`
-      INSERT INTO "FaceSample" (id, "personId", "modelId", embedding, photo)
-      SELECT gen_random_uuid()::text, ${person.id}, "modelId", embedding, photo
-      FROM "EnrollmentSample" WHERE "requestId" = ${id}`;
-    if (!copied) throw new UserError("errNoPhoto");
+    const samples = await tx.enrollmentSample.findMany({ where: { requestId: id }, select: { id: true } });
+    if (!samples.length) throw new UserError("errNoPhoto");
+    for (const sample of samples) {
+      await tx.$executeRaw`
+        INSERT INTO "FaceSample" (id, "personId", "modelId", embedding, photo)
+        SELECT ${uuidv7()}::uuid, ${person.id}::uuid, "modelId", embedding, photo
+        FROM "EnrollmentSample" WHERE id = ${sample.id}::uuid`;
+    }
     await tx.enrollmentSample.deleteMany({ where: { requestId: id } });
     await tx.enrollmentRequest.update({ where: { id }, data: { personId: person.id } });
     return person;

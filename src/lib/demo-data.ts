@@ -2,6 +2,7 @@
 // sự kiện và mẫu đếm người có id cố định theo ngày.
 // Không import db.ts: seed truyền client của nó vào.
 import type { PrismaClient } from "../generated/prisma/client";
+import { stableUuidv7 } from "./ids";
 import { addDays, localDate, startOfDay } from "./time";
 
 export async function seedDemo(db: PrismaClient, now = new Date()) {
@@ -47,12 +48,12 @@ export async function seedDemo(db: PrismaClient, now = new Date()) {
       const at = (minute: number) => new Date(start + hour * 3_600_000 + minute * 60_000);
       const n = dayNumber + hour;
       const camera = n % 2 ? gate : lobby;
-      const id = (kind: string) => `demo-${kind}-${day}-${hour}`;
+      const id = (kind: string, at: Date, suffix = "") => stableUuidv7(`demo-${kind}-${day}-${hour}${suffix}`, at);
 
       const person = people[n % 3];
       const unknownFace = n % 7 === 0;
       events.push({
-        id: id("face"),
+        id: id("face", at(5)),
         type: "FACE" as const,
         decision: unknownFace ? ("UNKNOWN" as const) : person.active ? ("GRANTED" as const) : ("DENIED" as const),
         cameraId: camera.id,
@@ -64,7 +65,7 @@ export async function seedDemo(db: PrismaClient, now = new Date()) {
 
       const vehicle = n % 5 === 0 ? null : vehicles[n % 3];
       events.push({
-        id: id("plate"),
+        id: id("plate", at(20)),
         type: "PLATE" as const,
         decision: !vehicle ? ("UNKNOWN" as const) : vehicle.status === "BLOCKED" ? ("DENIED" as const) : ("GRANTED" as const),
         cameraId: gate.id,
@@ -75,7 +76,7 @@ export async function seedDemo(db: PrismaClient, now = new Date()) {
       });
 
       events.push({
-        id: id("line"),
+        id: id("line", at(30)),
         type: "LINE" as const,
         decision: "INFO" as const,
         cameraId: camera.id,
@@ -88,7 +89,7 @@ export async function seedDemo(db: PrismaClient, now = new Date()) {
       if (n % 6 === 0) {
         const count = camera.crowdThreshold + (n % 4);
         events.push({
-          id: id("crowd"),
+          id: id("crowd", at(40)),
           type: "CROWD" as const,
           decision: "ALERT" as const,
           cameraId: camera.id,
@@ -99,7 +100,7 @@ export async function seedDemo(db: PrismaClient, now = new Date()) {
       }
 
       for (let minute = 0; minute < 60; minute += 10) {
-        samples.push({ id: `${id("sample")}-${minute}`, cameraId: camera.id, count: (n + minute / 10) % 9, createdAt: at(minute) });
+        samples.push({ id: id("sample", at(minute), `-${minute}`), cameraId: camera.id, count: (n + minute / 10) % 9, createdAt: at(minute) });
       }
     }
   }
@@ -114,7 +115,7 @@ export async function seedDemo(db: PrismaClient, now = new Date()) {
     const dayNumber = Math.floor(Date.parse(day) / 86_400_000);
     const start = startOfDay(day).getTime();
     const pass = (key: string, minutes: number, index: number, decision: "GRANTED" | "DENIED" = "GRANTED") => ({
-      id: `demo-door-${day}-${key}`,
+      id: stableUuidv7(`demo-door-${day}-${key}`, new Date(start + minutes * 60_000)),
       type: "DOOR" as const,
       source: "KIOSK" as const,
       decision,

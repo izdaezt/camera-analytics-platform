@@ -7,7 +7,8 @@ import { audit } from "@/lib/audit";
 import { requirePermission } from "@/lib/auth";
 import type { ActionResult } from "@/lib/contracts";
 import { localizedError } from "@/lib/errors-server";
-import { idSchema, parse } from "@/lib/forms";
+import { z } from "zod";
+import { parse } from "@/lib/forms";
 import { reembedBatch, reembedStatus, type ReembedBatch, type ReembedStatus } from "@/lib/reembed";
 
 type Reply<T> = ({ ok: true } & T) | { ok: false; error: string };
@@ -35,10 +36,13 @@ export async function reembedFaces(cursor: string | null): Promise<Reply<Reembed
   });
 }
 
+// Mã model là chữ (ví dụ "sface-2021dec"), không phải ID bản ghi.
+const modelIdSchema = z.string().min(1, "Thiếu mã bản ghi").max(64);
+
 async function modelAction(id: string, action: string, call: (id: string) => Promise<unknown>): Promise<ActionResult> {
   const user = await requirePermission("models.manage");
   return runAction(async () => {
-    const modelId = parse(idSchema, id);
+    const modelId = parse(modelIdSchema, id);
     await call(modelId);
     await audit(user.id, action, modelId);
     revalidatePath("/models");

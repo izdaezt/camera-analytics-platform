@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import pg from "pg";
 import { fixture, localDate, loginAsAdmin, uid, variants, waitForModels } from "./helpers";
@@ -10,7 +11,7 @@ const query = async (text: string, values: unknown[] = []) => (await sql.query(t
 const doors: string[] = [];
 
 async function makeDoor(mode: "ALL" | "LIST" = "LIST") {
-  const id = `e2e-door-${uid()}`;
+  const id = randomUUID();
   await query(`INSERT INTO "Door" (id, name, "accessMode") VALUES ($1, $2, $3)`, [id, `E2E cửa ${id}`, mode]);
   doors.push(id);
   return { id, name: `E2E cửa ${id}` };
@@ -20,7 +21,7 @@ async function cleanup() {
   // Xoá thẳng trong DB: khuôn mặt fixture chỉ được khớp người do chính test này tạo.
   await query(`DELETE FROM "Person" WHERE name LIKE 'E2E%'`);
   await query(`DELETE FROM "InviteLink" WHERE note LIKE 'E2E%'`);
-  await query(`DELETE FROM "Door" WHERE id LIKE 'e2e-door-%'`);
+  await query(`DELETE FROM "Door" WHERE name LIKE 'E2E cửa %'`);
 }
 
 test.beforeEach(async ({ page }) => {
@@ -204,7 +205,7 @@ test("AC44: cấp và thu quyền theo người, theo phòng ban", async ({ page
   const id = uid();
   const door = await makeDoor();
   const department = `E2E ban ${id}`;
-  const people = [1, 2].map((n) => ({ id: `e2e-p${n}-${id}`, code: `E2E-${n}-${id}`, name: `E2E ${n} ${id}` }));
+  const people = [1, 2].map((n) => ({ id: randomUUID(), code: `E2E-${n}-${id}`, name: `E2E ${n} ${id}` }));
   for (const p of people)
     await query(`INSERT INTO "Person" (id, code, name, department, "consentAt") VALUES ($1, $2, $3, $4, now())`, [p.id, p.code, p.name, department]);
   const grants = async () => (await query(`SELECT count(*)::int AS n FROM "DoorGrant" WHERE "doorId" = $1`, [door.id]))[0].n;

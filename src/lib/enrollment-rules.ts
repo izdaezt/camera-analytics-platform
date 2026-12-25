@@ -1,5 +1,6 @@
 // Quy tắc thuần của đăng ký vào cửa. Thông báo lỗi là khoá trong src/i18n/messages/enroll.ts.
 import { z } from "zod";
+import { isUuid } from "./ids";
 import { endOfDay, isDateString, localDate, localTime, startOfDay } from "./time";
 
 export const JOIN_LIMIT = 10; // số lần gửi mỗi giờ mỗi link
@@ -39,7 +40,7 @@ export const toLocalDateTime = (date: Date | null) => (date ? `${localDate(date)
 const trimmed = (max = 100) => z.string().trim().max(max, "errTooLong").default("");
 const required = (error: string, max = 100) => z.string({ error }).trim().min(1, error).max(max, "errTooLong");
 const blank = <T extends z.ZodType>(schema: T) => z.preprocess((v) => (typeof v === "string" ? v.trim() || null : (v ?? null)), schema.nullable());
-const id = z.string().min(1).max(64);
+const id = z.string().refine(isUuid, "errDoorGone");
 
 export const inviteSchema = z.object({
   type: z.enum(["STAFF", "VISITOR"]),

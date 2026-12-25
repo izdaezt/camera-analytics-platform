@@ -10,13 +10,13 @@ import { can, requirePermission, requireUser } from "@/lib/auth";
 import type { ActionResult } from "@/lib/contracts";
 import { db } from "@/lib/db";
 import { errorMessage, UserError } from "@/lib/errors";
+import { isUuid } from "@/lib/ids";
 import { urlProblem } from "@/lib/webhook";
 import { sendCommand } from "@/lib/webhook-delivery";
 
 export type SecretResult = { ok: true; secret?: string } | { ok: false; error: string };
 
 const newSecret = () => randomBytes(32).toString("base64url");
-const id = (value: unknown) => (typeof value === "string" ? value.replaceAll("\0", "").slice(0, 100) : "");
 
 async function attempt<T extends object>(work: () => Promise<T | void>) {
   try {
@@ -29,7 +29,7 @@ async function attempt<T extends object>(work: () => Promise<T | void>) {
 }
 
 async function findDoor(doorId: string) {
-  const door = await db.door.findUnique({ where: { id: id(doorId) } });
+  const door = isUuid(doorId) ? await db.door.findUnique({ where: { id: doorId } }) : null;
   if (!door) throw new UserError((await getT(ops))("errorNoDoor"), 404);
   return door;
 }
@@ -74,6 +74,7 @@ async function command(doorId: string, kind: "test" | "remote") {
   const { webhookUrl, webhookSecret } = door;
   if (!webhookUrl || !webhookSecret) throw new UserError(t("errorNotConfigured"));
   if (kind === "remote" && !door.active) throw new UserError(t("errorDisabled"));
+  // Gửi thử, mở từ xa: chỉ là khoá chống gửi trùng của webhook, không phải ID bản ghi.
   const result = await sendCommand({ door: { id: door.id, webhookUrl, webhookSecret }, kind, key: randomUUID(), seconds: door.unlockSeconds });
   revalidatePath(`/doors/${door.id}/webhook`);
   return { door, ok: Boolean(result?.ok), t };
@@ -103,8 +104,10 @@ export async function ackAlert(alertId: string): Promise<ActionResult> {
   if (!can(user, "events.view") || !(can(user, "enroll.approve") || can(user, "doors.manage"))) redirect("/forbidden");
   return attempt(async () => {
     // Chỉ ghi lần đầu: người bấm sau không đè người đã xử lý.
-    const { count } = await db.alert.updateMany({ where: { id: id(alertId), ackAt: null }, data: { ackAt: new Date(), ackById: user.id } });
-    if (count) await audit(user.id, "alerts.ack", id(alertId));
+    const { count } = isUuid(alertId)
+      ? await db.alert.updateMany({ where: { id: alertId, ackAt: null }, data: { ackAt: new Date(), ackById: user.id } })
+      : { count: 0 };
+    if (count) await audit(user.id, "alerts.ack", alertId);
     revalidatePath("/alerts");
   });
 }

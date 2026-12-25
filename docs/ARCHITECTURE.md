@@ -16,6 +16,13 @@ Embedding không bao giờ gửi xuống trình duyệt. `ai` không mở cổng
 ## Mô hình dữ liệu
 `prisma/schema.prisma`. `FaceSample.embedding` là `vector` không cố định chiều, luôn lọc theo `modelId`; đọc/ghi bằng `$queryRaw`/`$executeRaw` có tham số.
 
+## Chuẩn ID
+Mọi ID bản ghi là **UUID v7** (cột `uuid`, Prisma `@default(uuid(7))`), khoá ngoại cùng kiểu, gồm cả bảng nối `_CameraToCameraGroup`. SQL thuần tự truyền id bằng `uuidv7()` và ép `::uuid` (`src/lib/ids.ts`).
+- Đầu vào: mọi id từ URL, form, action phải qua `isUuid` hoặc `idSchema` trước khi truy vấn (cột `uuid` làm Postgres lỗi với chuỗi lạ). Route: id sai dạng trả 404 (`[id]`, `cameraId`) hoặc 400 (`/api/monitor?group=`, `challengeId`); trang: 404; action: thông báo lỗi; bộ lọc `?cameraId=` của sự kiện: bỏ qua.
+- Không phải ID bản ghi: `Session.id` (sha256 token), `RateLimit.key`, khoá ghép, `modelId` và id model (chữ), `stream_id` và id nguồn `/sources` của AI (chuỗi), token link mời/thiết bị, khoá `test_`/`remote_` của webhook.
+- `DoorDelivery.key` (duy nhất) chống gửi trùng: `unlock_<eventId>`, `test_<ngẫu nhiên>`, `remote_<ngẫu nhiên>`.
+- Dữ liệu mẫu dùng `stableUuidv7(khoá, createdAt)` để seed chạy lại không nhân đôi.
+
 ## Hợp đồng web ↔ ai (HTTP, `AI_URL`)
 Box luôn là `[x, y, w, h]` chuẩn hoá 0..1. Lỗi: `{"detail": "thông báo tiếng Việt"}` với 400/401/404/409/422.
 
@@ -95,3 +102,9 @@ Một repo, `vercel.json` kiểu Services: `web` (Next.js, gốc repo) và `ai` 
 - `/analyze` với `crowd`: `persons` thêm `newPeople` cho stream đó.
 
 **Web:** `src/instrumentation.ts` chạy vòng 1 giây (chỉ Docker/Node, không chạy khi có `VERCEL`): gửi camera RTSP đang dùng vào `PUT /sources`, ghi `CrowdSample`, sự kiện CROWD khi đạt ngưỡng (chống lặp như cũ), cộng `PeopleDaily`. Trình duyệt chỉ gọi web: `GET /api/cameras/[id]/frame` (quyền `live.crowd`) chuyển tiếp khung.
+
+**Action** (`src/app/actions/cameras.ts`, quyền `cameras.manage`, trả `ActionResult`): `saveCamera` thêm `source`, `rtspUrl`, `rtspUser`, `rtspPassword` (trống = giữ), `clearPassword`; `saveCameraGroup` (form `id?`, `name`, `cameraIds` nhiều giá trị); `deleteCameraGroup(id)`.
+
+**Truy vấn và route:** `listCameraSetup()`, `listCameraGroups()` (`src/lib/queries.ts`); `monitorGroups()`, `monitorStatus(groupId, locale)` (`src/lib/monitor-data.ts`); `GET /api/monitor?group=<id>` (quyền `live.crowd`) → `MonitorStatus`.
+
+**Env:** `CAMERA_SECRET` (web, ít nhất 16 ký tự); `MAX_SOURCES` (8), `STREAM_FPS` (5), `AI_MAX_PARALLEL` (3) cho dịch vụ `ai`; `COMPOSE_PROFILES=rtsp-demo` bật camera RTSP giả. **RTSP không chạy trên Vercel** (không có tiến trình thường trực).

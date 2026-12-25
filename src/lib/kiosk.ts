@@ -241,7 +241,7 @@ async function advance(door: Door, id: string, frame: Frame, now: Date): Promise
   const face = frame.faces[0];
   // Khoá dòng để các khung gửi song song không ghi đè nhau và chỉ một khung được chốt kết quả.
   const result = await db.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "LivenessChallenge" WHERE id = ${id} FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM "LivenessChallenge" WHERE id = ${id}::uuid FOR UPDATE`;
     const challenge = await tx.livenessChallenge.findFirst({ where: { id, doorId: door.id, usedAt: null } });
     if (!challenge) return null;
     const state = challenge.state as ChallengeState;

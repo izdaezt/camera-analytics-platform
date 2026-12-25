@@ -11,6 +11,25 @@ Cần Docker Desktop đang chạy. Lần đầu cần mạng (build, tải font 
 
 `docker compose down -v` xoá cả dữ liệu và model.
 
+### Camera RTSP (chỉ Docker; **không chạy trên Vercel**)
+Đặt trong `.env` rồi `docker compose up -d`:
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `CAMERA_SECRET` | bắt buộc | khoá mã hoá mật khẩu camera, ít nhất 16 ký tự ngẫu nhiên; đổi khoá thì nhập lại mật khẩu camera |
+| `MAX_SOURCES` | 8 | số camera RTSP đọc cùng lúc |
+| `STREAM_FPS` | 5 | số khung đếm người mỗi giây cho mỗi camera |
+| `AI_MAX_PARALLEL` | 3 | số khung suy luận đồng thời; máy yếu đặt 2 |
+| `COMPOSE_PROFILES` | trống | `rtsp-demo` bật camera giả `rtsp://rtsp-demo:8554/walk` (tài khoản demo trong `.env.example`) |
+
+## Nâng cấp sang ID UUID v7 (migration `20261225200000_uuid_v7`)
+Migration đổi **mọi** ID bản ghi đang có sang UUID v7, giữ nguyên liên kết; chạy tự động khi container web khởi động (`prisma migrate deploy`).
+1. Sao lưu trước (xem "Sao lưu và khôi phục"). Muốn quay lại mã cũ thì phải khôi phục bản sao lưu này.
+2. Migration khoá toàn bộ bảng trong một transaction; dữ liệu lớn thì mất vài phút, nên dừng kiosk và chạy lúc vắng.
+3. Lỗi thì không có gì thay đổi, nhưng Prisma đánh dấu migration hỏng: sửa nguyên nhân (log Postgres có lỗi gốc), rồi `prisma migrate resolve --rolled-back 20261225200000_uuid_v7` và deploy lại.
+4. Sau nâng cấp: phiên đăng nhập, link mời, kiosk đã kích hoạt vẫn dùng được; đường dẫn đã lưu chứa ID cũ (ví dụ `/people/<id cũ>`) trả 404; hệ thống ngoài có lưu `doorId`/`eventId` từ webhook phải cập nhật lại.
+5. ID cũ của bản ghi đã xoá trước đó vẫn còn trong `AuditLog.target` (không còn gì để ánh xạ).
+
 ## Đưa lên Vercel
 
 Một repo, một dự án Vercel, hai service khai trong `vercel.json`: `web` (Next.js, công khai) và `ai` (FastAPI trong `ai/`, không mở ra internet, `web` gọi qua service binding đặt vào `AI_URL`). Database là Neon Postgres (có pgvector). Vercel Services đang ở bản **Beta**.
@@ -51,6 +70,7 @@ Preview dùng chung database với Production thì mỗi lần build nhánh khá
 | `ADMIN_PASSWORD` | có | từ 12 ký tự |
 | `AI_TOKEN` | có | `openssl rand -hex 32` |
 | `CRON_SECRET` | có | `openssl rand -hex 32` (một chuỗi khác) |
+| `CAMERA_SECRET` | không | chỉ cần để lưu mật khẩu camera RTSP; RTSP **không chạy trên Vercel** nên `MAX_SOURCES`, `STREAM_FPS`, `AI_MAX_PARALLEL`, `COMPOSE_PROFILES` không dùng ở đây |
 | `APP_TIMEZONE` | không | `Asia/Ho_Chi_Minh` |
 | `SEED_DEMO` | không | chỉ đặt `true` khi muốn dữ liệu mẫu để trình diễn |
 | `FACE_MATCH_THRESHOLD` | không | để trống: mỗi model có ngưỡng riêng. Đã từng đặt `0.363` thì xoá biến này |

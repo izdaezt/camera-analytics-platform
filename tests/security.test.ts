@@ -65,12 +65,12 @@ test("kiểm tra form", () => {
   const base = { code: "A1", name: "An", active: "on", validFrom: "", validUntil: "", accessStart: "", accessEnd: "" };
   assert.throws(() => parse(personSchema, base), /đồng ý/);
   assert.equal(parse(personSchema, { ...base, consent: "on" }).validFrom, null);
-  assert.equal(parse(personSchema, { ...base, id: "p1" }).id, "p1");
+  assert.equal(parse(personSchema, { ...base, id: "01890000-0000-7000-8000-000000000001" }).id, "01890000-0000-7000-8000-000000000001");
   assert.equal(parse(vehicleSchema, { plate: "51g 123.45", ownerName: "An", personId: "" }).plate, "51G12345");
   const camera = parse(cameraSchema, { name: "C", crowdThreshold: "5", linePosition: "" });
   assert.equal(camera.linePosition, null);
   assert.equal(camera.active, false);
   assert.equal(parse(cameraSchema, { name: "C", crowdThreshold: "5", linePosition: "0" }).linePosition, 0);
-  assert.throws(() => parse(userSchema, { email: "a@b.co", name: "A", roleId: "r", password: "" }), /mật khẩu/);
-  assert.throws(() => parse(userSchema, { email: "a@b.co", name: "A", roleId: "r", password: "1234567" }), /8/);
+  assert.throws(() => parse(userSchema, { email: "a@b.co", name: "A", roleId: "01890000-0000-7000-8000-000000000002", password: "" }), /mật khẩu/);
+  assert.throws(() => parse(userSchema, { email: "a@b.co", name: "A", roleId: "01890000-0000-7000-8000-000000000002", password: "1234567" }), /8/);
 });

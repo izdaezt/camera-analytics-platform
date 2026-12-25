@@ -3,6 +3,7 @@ import { apiUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { localizedError, tr } from "@/lib/errors-server";
 import { allowedFeatures } from "@/lib/features";
+import { isUuid } from "@/lib/ids";
 import { MAX_IMAGE_BYTES, readImage } from "@/lib/images";
 import { jsonError, limitedFormData, sameOrigin } from "@/lib/request";
 import { maybePurge } from "@/lib/retention";
@@ -22,7 +23,8 @@ export async function POST(request: Request) {
   if (!features.length) return jsonError(await tr("Không đủ quyền cho chức năng đã chọn"), 403);
 
   try {
-    const camera = await db.camera.findFirst({ where: { id: String(form.get("cameraId") ?? ""), active: true } });
+    const cameraId = form.get("cameraId");
+    const camera = isUuid(cameraId) ? await db.camera.findFirst({ where: { id: cameraId, active: true } }) : null;
     if (!camera) return jsonError(await tr("Camera không tồn tại hoặc đang tắt"), 404);
     const image = await readImage(form.get("image"));
     const stream = String(form.get("streamId") ?? "").replace(/[^\w-]/g, "").slice(0, 64);

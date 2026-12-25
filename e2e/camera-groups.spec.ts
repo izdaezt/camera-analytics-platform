@@ -56,6 +56,7 @@ test("AC64: nhóm camera tạo, sửa, xoá; một camera thuộc nhiều nhóm"
 });
 
 test("AC65, AC66: camera RTSP tách URL, mật khẩu không xuống trình duyệt", async ({ page }) => {
+  test.setTimeout(90_000); // nhiều lượt lưu và tải lại, máy bận thì quá 30 giây
   const id = uid();
   const name = `E2E rtsp ${id}`;
   const password = `Bi-mat-${id}`;

@@ -123,6 +123,9 @@ export async function deleteTestPeople(page: Page) {
 export async function ensurePlate(page: Page, plate: string, owner: string, status: "ALLOWED" | "BLOCKED" = "ALLOWED") {
   await page.goto(`/vehicles?q=${plate}`);
   const edit = page.getByRole("button", { name: `Sửa ${plate}`, exact: true });
+  // Trang được truyền dần: chờ bảng vào đúng chỗ rồi mới đếm.
+  await expect(page.getByRole("button", { name: "Thêm biển số" })).toBeVisible();
+  await expect(page.locator("div[hidden] tbody")).toHaveCount(0);
   const exists = (await edit.count()) > 0;
   await (exists ? edit : page.getByRole("button", { name: "Thêm biển số" })).click();
   const dialog = page.getByRole("dialog");

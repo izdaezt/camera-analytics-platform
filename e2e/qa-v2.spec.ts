@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import pg from "pg";
 import { createRelay } from "../scripts/relay-demo.mjs";
-import { deleteTestPeople, fixture, localDate, login, loginAsAdmin, uid, waitForModels } from "./helpers";
+import { deleteTestPeople, fixture, localDate, login, loginAsAdmin, uid, variants, waitForModels } from "./helpers";
 import { fakeCamera, photo, sized, turned } from "./kiosk-helpers";
 
 test.describe.configure({ timeout: 300_000 });
@@ -101,8 +101,8 @@ async function selfEnroll(browser: Browser, link: string, name: string, image: s
     await tab.getByLabel("Hiệu lực từ").fill(`${localDate(-1)}T00:00`);
     await tab.getByLabel("Hiệu lực đến").fill(`${localDate(1)}T23:00`);
   }
-  await tab.getByLabel("Tải ảnh lên").setInputFiles(fixture(image));
-  await expect(tab.getByRole("img", { name: "Ảnh 1" })).toBeVisible();
+  await tab.getByLabel("Tải ảnh lên").setInputFiles(await variants(image));
+  await expect(tab.getByRole("list", { name: "Ảnh đã chọn" }).getByRole("listitem")).toHaveCount(5);
   await tab.getByRole("checkbox", { name: /đồng ý/ }).check();
   expect(await tab.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await tab.screenshot({ path: test.info().outputPath(`join-375-${visitor ? "khach" : "nv"}.png`), fullPage: true });
@@ -465,7 +465,8 @@ test("AC20/AC21: chọn EN rồi đi hết mọi màn và thông báo lỗi, kh�
     await send.click();
     await expect(send).toBeEnabled();
     await scan("/join thiếu ảnh", tab);
-    await tab.locator("#join-photos").setInputFiles(fixture("people.jpg"));
+    await tab.locator("#join-photos").setInputFiles(await variants("people.jpg"));
+    await expect(tab.getByRole("list", { name: "Selected photos" }).getByRole("listitem")).toHaveCount(5);
     await send.click();
     await expect(tab.locator("form").getByRole("alert")).toContainText(/more than one/i, { timeout: 60_000 });
     await scan("/join nhiều mặt", tab);
@@ -522,7 +523,8 @@ test("AC24/AC36: AI dừng thì kiosk không mở cửa, app vẫn dùng đượ
     await phone.goto(link);
     await phone.getByLabel("Họ tên").fill("E2E x");
     await phone.getByLabel("Liên hệ").fill("1");
-    await phone.getByLabel("Tải ảnh lên").setInputFiles(fixture("face_a.jpg"));
+    await phone.getByLabel("Tải ảnh lên").setInputFiles(await variants("face_a.jpg"));
+    await expect(phone.getByRole("list", { name: "Ảnh đã chọn" }).getByRole("listitem")).toHaveCount(5);
     await phone.getByRole("checkbox", { name: /đồng ý/ }).check();
     await phone.getByRole("button", { name: "Gửi đăng ký" }).click();
     await expect.soft(phone.locator("form").getByRole("alert")).toBeVisible({ timeout: 60_000 });

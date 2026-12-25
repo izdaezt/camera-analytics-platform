@@ -1,5 +1,6 @@
 import path from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
+import sharp from "sharp";
 
 export async function loginAsAdmin(page: Page) {
   const email = process.env.ADMIN_EMAIL;
@@ -15,6 +16,24 @@ export async function loginAsAdmin(page: Page) {
 
 export const uid = () => `${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
 export const fixture = (name: string) => path.join(process.cwd(), "ai/tests/fixtures", name);
+
+// Đăng ký cần ít nhất ENROLL_MIN_PHOTOS ảnh: biến thể nhẹ (sáng, xoay, cắt, lật màu) của ảnh mẫu.
+const VARIANTS = [
+  { brightness: 1, angle: 0 },
+  { brightness: 0.9, angle: 3 },
+  { brightness: 1.1, angle: -3 },
+  { brightness: 0.95, angle: 2 },
+  { brightness: 1.05, angle: -2 },
+];
+export function variants(name: string, count = VARIANTS.length) {
+  return Promise.all(
+    VARIANTS.slice(0, count).map(async ({ brightness, angle }, i) => ({
+      name: `${i}-${name}`,
+      mimeType: "image/jpeg",
+      buffer: await sharp(fixture(name)).rotate(angle, { background: "#808080" }).modulate({ brightness }).jpeg({ quality: 92 }).toBuffer(),
+    })),
+  );
+}
 const TZ = process.env.APP_TIMEZONE || "Asia/Ho_Chi_Minh";
 export const localDate = (offsetDays = 0) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(Date.now() + offsetDays * 86_400_000));
@@ -80,7 +99,8 @@ export async function openPersonForm(page: Page, code: string, name: string) {
 
 export async function registerPerson(page: Page, code: string, name: string, photo = "face_a.jpg") {
   const dialog = await openPersonForm(page, code, name);
-  await dialog.getByLabel("Tải ảnh lên").setInputFiles(fixture(photo));
+  await dialog.getByLabel("Tải ảnh lên").setInputFiles(await variants(photo));
+  await expect(dialog.getByRole("list", { name: "Ảnh đã chọn" }).getByRole("listitem")).toHaveCount(5);
   await dialog.getByRole("checkbox", { name: /đồng ý/ }).check();
   await dialog.getByRole("button", { name: "Đăng ký", exact: true }).click();
   await expect(dialog).toBeHidden({ timeout: 60_000 });

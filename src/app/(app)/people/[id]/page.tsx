@@ -1,6 +1,7 @@
+import { capture } from "@/i18n/messages/capture";
 import { views } from "@/i18n/messages/views";
 import { getLocale, getT } from "@/i18n/server";
-import { ArrowLeft, ScanFace, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ImagePlus, ScanFace, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActiveBadge } from "@/components/badges";
@@ -11,6 +12,7 @@ import { EmptyState, PageHeader } from "@/components/page";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { can, requirePermission } from "@/lib/auth";
+import { enrollMin } from "@/lib/face-quality";
 import { getPerson } from "@/lib/queries";
 
 export default async function PersonPage({ params }: { params: Promise<{ id: string }> }) {
@@ -20,6 +22,8 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
   const manage = can(user, "faces.manage");
   const locale = await getLocale();
   const t = await getT(views);
+  const f = await getT(capture);
+  const min = enrollMin();
   const date = (d: Date) => formatDate(d, locale);
   const info = [
     [t("people.code"), person.code],
@@ -57,6 +61,13 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
           <AlertDescription>{t("people.staleHint")}</AlertDescription>
         </Alert>
       )}
+      {person.faces.length < min && (
+        <Alert>
+          <ImagePlus aria-hidden />
+          <AlertTitle>{f("needsMore")}</AlertTitle>
+          <AlertDescription>{f("needsMoreHint", { n: person.faces.length, min })}</AlertDescription>
+        </Alert>
+      )}
       <Card>
         <CardContent>
           <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -91,7 +102,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
       {manage && (
         <Card>
           <CardHeader><CardTitle>{t("people.addPhotos")}</CardTitle></CardHeader>
-          <CardContent className="max-w-lg"><AddFacesForm personId={person.id} /></CardContent>
+          <CardContent className="max-w-lg"><AddFacesForm personId={person.id} minPhotos={min} /></CardContent>
         </Card>
       )}
     </>

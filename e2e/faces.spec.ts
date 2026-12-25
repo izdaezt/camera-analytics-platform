@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
-  createCamera, deleteCamera, deleteTestPeople, fixture, localDate, localTime, loginAsAdmin, openLive, openPersonForm, recognize, registerPerson, results, uid, waitForModels,
+  createCamera, deleteCamera, deleteTestPeople, fixture, localDate, localTime, loginAsAdmin, openLive, openPersonForm, recognize, registerPerson, results, uid, variants, waitForModels,
 } from "./helpers";
 
 const camera = `E2E mặt ${uid()}`;
@@ -20,29 +20,36 @@ test("AC06: đăng ký khuôn mặt, chặn thiếu đồng ý, 0 hoặc nhiều
   const photos = dialog.getByLabel("Tải ảnh lên");
   const consent = dialog.getByRole("checkbox", { name: /đồng ý/ });
 
-  await photos.setInputFiles(fixture("face_a.jpg"));
+  const count = (n: number) => expect(dialog.getByRole("list", { name: "Ảnh đã chọn" }).getByRole("listitem")).toHaveCount(n);
+  const removeLast = () => dialog.getByRole("button", { name: "Bỏ ảnh 5", exact: true }).click();
+  await photos.setInputFiles(await variants("face_a.jpg"));
+  await count(5);
   await submit.click();
   await expect(dialog.getByRole("alert")).toContainText("đồng ý");
   await expect(dialog.getByRole("textbox", { name: "Họ tên" })).toHaveValue(`E2E ${id}`);
 
   await consent.check();
-  await dialog.getByRole("button", { name: "Bỏ ảnh 1" }).click();
-  await photos.setInputFiles(fixture("plate_car.jpg"));
+  await removeLast();
   await submit.click();
-  await expect(dialog.getByRole("alert")).toContainText("không thấy khuôn mặt", { timeout: 60_000 });
+  await expect(dialog.getByRole("alert")).toContainText("ít nhất 5 ảnh");
 
-  await dialog.getByRole("button", { name: "Bỏ ảnh 1" }).click();
-  await photos.setInputFiles(fixture("people.jpg"));
-  await submit.click();
-  await expect(dialog.getByRole("alert")).toContainText("nhiều hơn một", { timeout: 60_000 });
-
-  await dialog.getByRole("button", { name: "Bỏ ảnh 1" }).click();
+  // AC57, AC58: một ảnh hỏng hoặc của người khác lẫn vào thì cả lượt không được lưu.
+  for (const [bad, message] of [["plate_car.jpg", "Ảnh 5: không thấy khuôn mặt"], ["people.jpg", "nhiều hơn một"], ["face_b.jpg", "không cùng một người"]]) {
+    await photos.setInputFiles(fixture(bad));
+    await count(5);
+    await submit.click();
+    await expect(dialog.getByRole("alert")).toContainText(message, { timeout: 60_000 });
+    await removeLast();
+  }
   await photos.setInputFiles(fixture("face_a.jpg"));
+  await count(5);
   await submit.click();
   await expect(dialog).toBeHidden({ timeout: 60_000 });
   await expect(page.getByRole("link", { name: `E2E ${id}`, exact: true })).toBeVisible();
 
   const again = await openPersonForm(page, `E2E-${id}`, `E2E trùng ${id}`);
+  await again.getByLabel("Tải ảnh lên").setInputFiles(await variants("face_a.jpg"));
+  await expect(again.getByRole("list", { name: "Ảnh đã chọn" }).getByRole("listitem")).toHaveCount(5);
   await again.getByRole("checkbox", { name: /đồng ý/ }).check();
   await again.getByRole("button", { name: "Đăng ký", exact: true }).click();
   await expect(again.getByRole("alert")).toContainText("đã được đăng ký");

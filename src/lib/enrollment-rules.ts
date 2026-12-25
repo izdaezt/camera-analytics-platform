@@ -2,7 +2,6 @@
 import { z } from "zod";
 import { endOfDay, isDateString, localDate, localTime, startOfDay } from "./time";
 
-export const MAX_JOIN_PHOTOS = 3;
 export const JOIN_LIMIT = 10; // số lần gửi mỗi giờ mỗi link
 export const PENDING_DAYS = 7;
 export const INVITE_HOURS = [1, 24, 72, 168, 720] as const;

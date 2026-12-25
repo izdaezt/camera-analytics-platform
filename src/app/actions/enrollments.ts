@@ -12,12 +12,21 @@ import type { ActionResult } from "@/lib/contracts";
 import { photosFrom } from "@/lib/enroll";
 import * as enrollment from "@/lib/enrollment";
 import { appOrigin } from "@/lib/enrollment-rules";
+import { UserError } from "@/lib/errors";
 
 // Lỗi của module là khoá dịch; chuỗi khác (lỗi dùng chung) giữ nguyên.
 async function run(work: () => Promise<string | void>): Promise<ActionResult> {
   const t = await getT(messages);
-  const result = await runAction(work, "errDuplicateCode");
-  return result.ok ? result : { ok: false, error: t(result.error as keyof typeof messages.vi) };
+  let vars: Record<string, string | number> | undefined;
+  const result = await runAction(
+    () =>
+      work().catch((error) => {
+        if (error instanceof UserError) vars = error.vars;
+        throw error;
+      }),
+    "errDuplicateCode",
+  );
+  return result.ok ? result : { ok: false, error: t(result.error as keyof typeof messages.vi, vars) };
 }
 
 const refresh = () => {

@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { addFaces, savePerson } from "@/app/actions/people";
 import { ActionForm, CheckField, Field, FormDialog } from "@/components/forms";
-import { PhotoPicker } from "@/components/faces/photo-picker";
+import { FaceCapture } from "@/components/faces/face-capture";
 import { Button } from "@/components/ui/button";
 
 export type PersonValues = {
@@ -15,7 +15,7 @@ export type PersonValues = {
   validFrom: string; validUntil: string; accessStart: string; accessEnd: string;
 };
 
-function PersonFields({ person, close }: { person?: PersonValues; close: () => void }) {
+function PersonFields({ person, minPhotos, close }: { person?: PersonValues; minPhotos: number; close: () => void }) {
   const [files, setFiles] = useState<File[]>([]);
   const router = useRouter();
   const t = useT(views);
@@ -41,7 +41,7 @@ function PersonFields({ person, close }: { person?: PersonValues; close: () => v
       <CheckField id="active" name="active" label={t("people.allow")} defaultChecked={person?.active ?? true} />
       {!person && (
         <>
-          <PhotoPicker files={files} onChange={setFiles} />
+          <FaceCapture files={files} onChange={setFiles} minPhotos={minPhotos} legend={t("photo.legend")} uploadLabel={t("photo.upload")} inputId="photo-files" />
           <CheckField id="consent" name="consent" label={t("people.consent")} />
         </>
       )}
@@ -49,7 +49,7 @@ function PersonFields({ person, close }: { person?: PersonValues; close: () => v
   );
 }
 
-export function PersonDialog({ person }: { person?: PersonValues }) {
+export function PersonDialog({ person, minPhotos = 0 }: { person?: PersonValues; minPhotos?: number }) {
   const t = useT(views);
   return (
     <FormDialog
@@ -61,12 +61,12 @@ export function PersonDialog({ person }: { person?: PersonValues }) {
         </Button>
       }
     >
-      {(close) => <PersonFields person={person} close={close} />}
+      {(close) => <PersonFields person={person} minPhotos={minPhotos} close={close} />}
     </FormDialog>
   );
 }
 
-export function AddFacesForm({ personId }: { personId: string }) {
+export function AddFacesForm({ personId, minPhotos }: { personId: string; minPhotos: number }) {
   const [files, setFiles] = useState<File[]>([]);
   const router = useRouter();
   const t = useT(views);
@@ -79,7 +79,7 @@ export function AddFacesForm({ personId }: { personId: string }) {
       onSuccess={() => { setFiles([]); router.refresh(); }}
     >
       <input type="hidden" name="personId" value={personId} />
-      <PhotoPicker files={files} onChange={setFiles} />
+      <FaceCapture files={files} onChange={setFiles} minPhotos={minPhotos} legend={t("photo.legend")} uploadLabel={t("photo.upload")} inputId="photo-files" />
     </ActionForm>
   );
 }

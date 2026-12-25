@@ -3,9 +3,11 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { aiAnalyze } from "./ai";
 import { db } from "./db";
-import { approveSchema, inviteSchema, inviteState, JOIN_LIMIT, joinSchema, MAX_JOIN_PHOTOS } from "./enrollment-rules";
+import { collectFaces } from "./enroll";
+import { approveSchema, inviteSchema, inviteState, JOIN_LIMIT, joinSchema } from "./enrollment-rules";
 import { UserError } from "./errors";
 import { matchThreshold, type NewFace, toVector } from "./face-match";
+import { ENROLL_MAX_PHOTOS, enrollMin } from "./face-quality";
 import { idSchema, parse } from "./forms";
 import { readImage } from "./images";
 import { hit } from "./rate";
@@ -32,26 +34,34 @@ export async function findInvite(token: string) {
   return db.inviteLink.findUnique({ where: { tokenHash: hashToken(token) } });
 }
 
-/** Mỗi ảnh đúng một mặt. Lỗi là khoá dịch, không nói gì về người đã đăng ký. */
+const JOIN_ERRORS = {
+  noFace: "errNoFace",
+  manyFaces: "errManyFaces",
+  small: "errSmall",
+  dark: "errDark",
+  bright: "errBright",
+  blurry: "errBlurry",
+  noModel: "errAi",
+  different: "errDifferent",
+} as const;
+
+/** Đủ số ảnh, mỗi ảnh đúng một mặt đạt chất lượng, cùng một người. Lỗi là khoá dịch, không nói gì về người đã đăng ký. */
 async function joinFaces(files: File[], infer: typeof aiAnalyze): Promise<NewFace[]> {
-  if (!files.length) throw new UserError("errNoPhoto");
-  if (files.length > MAX_JOIN_PHOTOS) throw new UserError("errTooManyPhotos");
-  const faces: NewFace[] = [];
-  for (const file of files) {
-    const photo = await readImage(file, 960).catch(() => {
-      throw new UserError("errBadImage", 415);
-    });
-    const result = await infer({ image: photo, features: ["face"], streamId: "enroll" }).catch((error) => {
-      console.error("đăng ký:", error);
-      throw new UserError("errAi", 503);
-    });
-    if (result.unavailable.includes("face")) throw new UserError("errAi", 503);
-    if (result.faces.length === 0) throw new UserError("errNoFace");
-    if (result.faces.length > 1) throw new UserError("errManyFaces");
-    const [{ embedding, modelId }] = result.faces;
-    faces.push({ embedding, modelId, photo });
-  }
-  return faces;
+  const min = enrollMin();
+  if (files.length > ENROLL_MAX_PHOTOS) throw new UserError("errTooManyPhotos", 400, { max: ENROLL_MAX_PHOTOS });
+  if (files.length < min) throw new UserError("errFewPhotos", 400, { min, count: files.length });
+  return collectFaces(files, {
+    fail: (code, n) => new UserError(JOIN_ERRORS[code], code === "noModel" ? 503 : 400, { n }),
+    read: (file) =>
+      readImage(file, 960).catch(() => {
+        throw new UserError("errBadImage", 415);
+      }),
+    infer: (input) =>
+      infer(input).catch((error) => {
+        console.error("đăng ký:", error);
+        throw new UserError("errAi", 503);
+      }),
+  });
 }
 
 export async function submitRequest(token: string, input: unknown, files: File[], infer = aiAnalyze) {

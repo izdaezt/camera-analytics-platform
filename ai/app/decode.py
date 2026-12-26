@@ -21,6 +21,9 @@ except ImportError:  # bản Docker CPU không cài PyAV
 KINDS = ("videotoolbox", "cuda")
 MAX_SKIP = 300  # camera không phát khung khoá (intra refresh): quá ngần này gói thì cứ giải mã
 MAX_ERRORS = 30  # ngần này gói lỗi liên tiếp thì coi như hỏng
+PROTOCOLS = "rtp,udp,tcp,tls,crypto"
+# Bộ đệm nhận của socket UDP: khung khoá 1080p về một cụm vài trăm KB, tràn đệm là vỡ hình.
+UDP_BUFFER = 4 * 1024 * 1024
 
 
 def resolve(requested: str, available: list[str], device: str, platform: str) -> str:
@@ -47,12 +50,21 @@ class HwCapture:
     Lỗi ném ra có thể chứa địa chỉ kèm mật khẩu: bên gọi không được ghi nội dung lỗi vào log.
     """
 
-    def __init__(self, url: str, kind: str, open_timeout: float, read_timeout: float):
+    def __init__(self, url: str, kind: str, open_timeout: float, read_timeout: float, transport: str = "tcp", alive=None):
+        self.alive = alive  # threading.Event: đặt khi có gói hình đầu tiên
+        options = {"rtsp_transport": transport, "protocol_whitelist": PROTOCOLS}
+        if transport == "udp":
+            options["buffer_size"] = str(UDP_BUFFER)
+        # VideoToolbox gặp một gói UDP mất là từ chối mọi khung tới khung khoá lành kế tiếp (đứng hình vài giây).
+        # Giải mã bằng phần mềm thì chỉ vỡ một mảng và hình vẫn chạy, nên đường UDP không dùng VideoToolbox.
+        hwaccel = None
+        if not (transport == "udp" and kind == "videotoolbox"):
+            # Codec phần cứng không nhận (vd MJPEG) thì FFmpeg tự giải mã bằng CPU.
+            hwaccel = HWAccel(device_type=kind, allow_software_fallback=True)
         self.container = av.open(
             url, format="rtsp", timeout=(open_timeout, read_timeout),
-            options={"rtsp_transport": "tcp", "protocol_whitelist": "rtp,udp,tcp,tls,crypto"},
-            # Codec phần cứng không nhận (vd MJPEG) thì FFmpeg tự giải mã bằng CPU.
-            hwaccel=HWAccel(device_type=kind, allow_software_fallback=True),
+            options=options,
+            hwaccel=hwaccel,
         )
         try:
             self.frames = self._decode(self.container.streams.video[0])
@@ -67,6 +79,8 @@ class HwCapture:
         skipped = errors = 0
         started = False
         for packet in self.container.demux(stream):
+            if self.alive is not None and packet.size:
+                self.alive.set()
             # Vào giữa chừng một nhóm khung: VideoToolbox báo lỗi nếu nhận khung không có khung tham chiếu.
             if not (started or packet.is_keyframe or skipped >= MAX_SKIP):
                 skipped += 1

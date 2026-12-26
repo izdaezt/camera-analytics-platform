@@ -19,8 +19,15 @@ Cần Docker Desktop đang chạy. Lần đầu cần mạng (build, tải font 
 | `CAMERA_SECRET` | bắt buộc | khoá mã hoá mật khẩu camera, ít nhất 16 ký tự ngẫu nhiên; đổi khoá thì nhập lại mật khẩu camera |
 | `MAX_SOURCES` | 8 | số camera RTSP đọc cùng lúc |
 | `STREAM_FPS` | 5 | mặc định của dịch vụ AI; app đặt tốc độ riêng cho từng camera ở trang Camera (nhận diện 10, hình trực tiếp 25 khung/giây) |
+| `RTSP_TRANSPORT` | `auto` | đường truyền hình từ camera: `auto`, `udp`, `tcp` (xem dưới) |
 | `AI_MAX_PARALLEL` | 3 | số khung suy luận đồng thời; máy yếu đặt 2 |
 | `COMPOSE_PROFILES` | trống | `rtsp-demo` bật camera giả `rtsp://rtsp-demo:8554/walk` (tài khoản demo trong `.env.example`) |
+
+**UDP hay TCP (`RTSP_TRANSPORT`).** `auto` thử UDP trước (đường xa thường đều khung hơn TCP); không mở được hoặc 5 giây không có gì về thì dùng TCP, và camera đó nối lại thẳng bằng TCP trong 10 phút rồi mới thử lại UDP. Log ghi `Camera <id>: đọc RTSP qua UDP/TCP`. `rtsps` luôn dùng TCP.
+- Hình vỡ, nhoè từng mảng: UDP đang mất gói, đặt `tcp`. UDP không gửi lại gói, nên mất 0,1% gói cũng đủ làm vỡ nhiều khung.
+- Qua UDP, `AI_DECODE=videotoolbox` không áp dụng: hình giải mã bằng CPU (VideoToolbox đứng hình vài giây mỗi khi mất gói).
+- Dịch vụ AI chạy trong Docker trên Mac không nhận được UDP từ camera: `auto` vẫn chạy nhưng lần nối đầu chậm thêm khoảng 5 giây; đặt `tcp` để bỏ qua.
+- Linux giới hạn bộ đệm nhận theo `net.core.rmem_max`; hay vỡ hình thì tăng giá trị này trên máy chạy (dịch vụ xin 4 MB).
 
 ## Chạy bằng GPU
 

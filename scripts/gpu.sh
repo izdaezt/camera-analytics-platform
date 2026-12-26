@@ -58,7 +58,7 @@ start() {
   AI_TOKEN="$token" MODELS_DIR="$ROOT/ai/.models" PYTHONDONTWRITEBYTECODE=1 \
     AUTO_DOWNLOAD=$(setting AI_AUTO_DOWNLOAD true) \
     MAX_SOURCES=$(setting MAX_SOURCES 8) STREAM_FPS=$(setting STREAM_FPS 5) AI_MAX_PARALLEL=$(setting AI_MAX_PARALLEL 3) \
-    AI_DEVICE=$(setting AI_DEVICE auto) AI_DECODE=$(setting AI_DECODE auto) \
+    AI_DEVICE=$(setting AI_DEVICE auto) AI_DECODE=$(setting AI_DECODE auto) RTSP_TRANSPORT=$(setting RTSP_TRANSPORT auto) \
     AI_HOST_ALIASES="rtsp-demo:8554=127.0.0.1:$RTSP_PORT,$(setting AI_HOST_ALIASES)" \
     OMP_NUM_THREADS=4 ORT_DISABLE_TELEMETRY=1 \
     nohup "$PY" -m uvicorn app.main:app --app-dir "$ROOT/ai" --host 127.0.0.1 --port "$AI_PORT" --workers 1 \

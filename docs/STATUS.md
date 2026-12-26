@@ -65,3 +65,7 @@ Sổ chính của dự án. Mở lại dự án thì đọc file này trước.
   - Mac: chạy dịch vụ AI trực tiếp trên macOS (không qua Docker): onnxruntime CoreML, giải mã VideoToolbox (cần kiểm OpenCV có hỗ trợ không). Web và database giữ trong Docker, `AI_URL` trỏ về máy chủ.
   - Server Linux NVIDIA: cấu hình CUDA/NVDEC (chạy được cả trong Docker); chưa thử được vì chưa có máy.
   - Phải đo trước và sau (khung/giây, CPU). Giữ cách chạy Docker CPU làm mặc định.
+
+## 2026-12-26: video RTSP giật
+- Nguyên nhân: mạng Docker trên Mac (2,5 khung/giây), vòng đọc bỏ khung dồn cục, đọc bằng TCP. Đã sửa: chạy AI trên macOS (`scripts/gpu.sh start`), phát theo PTS qua đệm 0,4 giây, UDP trước rồi lùi TCP.
+- Đo Cầu 1 sau sửa (nhận diện tắt): 29,7-30,1 khung/giây, đứng lâu nhất 0,15 giây. QA độc lập: đang chờ.

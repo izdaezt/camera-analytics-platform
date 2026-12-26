@@ -68,4 +68,4 @@ Sổ chính của dự án. Mở lại dự án thì đọc file này trước.
 
 ## 2026-12-26: video RTSP giật
 - Nguyên nhân: mạng Docker trên Mac (2,5 khung/giây), vòng đọc bỏ khung dồn cục, đọc bằng TCP. Đã sửa: chạy AI trên macOS (`scripts/gpu.sh start`), phát theo PTS qua đệm 0,4 giây, UDP trước rồi lùi TCP.
-- Đo Cầu 1 sau sửa (nhận diện tắt): 29,7-30,1 khung/giây, đứng lâu nhất 0,15 giây. QA độc lập: đang chờ.
+- Đo Cầu 1 sau sửa (nhận diện tắt): 29,7-30,1 khung/giây, đứng lâu nhất 0,15 giây. QA độc lập (camera giả): đạt. Còn mở: V1 hình mặc định 25; V2 đệm 0,4 giây không đủ nếu khung về cụm cách 1 giây; V3 UDP mất gói không tự lùi TCP; V4 udp bị chặn báo lỗi sau ~32 giây; V5 cảnh báo libavdevice nạp hai lần.

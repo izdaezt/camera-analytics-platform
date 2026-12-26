@@ -257,6 +257,67 @@ def test_live_and_detect_rates_are_independent(monkeypatch):
     assert 12 <= video <= 16 and 4 <= detect <= 6
 
 
+def test_playout_spaces_bunched_frames_and_bounds_delay():
+    clock = sources.Playout(0.4)
+    times = []
+    for i in range(300):
+        stamp = 100 + i / 30
+        arrived = (i // 6 + 1) * 6 / 30  # mỗi 0,2 giây về một cụm 6 khung
+        at = clock.at(stamp, arrived)
+        assert arrived <= at <= arrived + 0.4 + 1e-9
+        times.append(at)
+    gaps = [b - a for a, b in zip(times[6:], times[7:])]
+    assert max(gaps) < 0.05 and min(gaps) > 0.02, (min(gaps), max(gaps))
+
+
+def test_bunched_source_plays_smoothly(monkeypatch):
+    """Khung về dồn cụm và có quãng ngắt ngắn: vẫn phát đủ 30 khung/giây, đều nhịp."""
+    import numpy as np
+
+    picture = np.zeros((90, 160, 3), dtype=np.uint8)
+
+    class Capture:
+        def __init__(self):
+            self.i, self.pts, self.start = 0, None, time.monotonic()
+
+        def isOpened(self):
+            return True
+
+        def grab(self):
+            i, self.i = self.i, self.i + 1
+            arrival = (i // 6 + 1) * 6 / 30  # cụm 6 khung
+            if i % 60 >= 48:
+                arrival = max(arrival, (i // 60 * 60 + 60) / 30)  # mỗi 2 giây ngắt thêm một quãng
+            time.sleep(max(0.0, self.start + arrival - time.monotonic()))
+            self.pts = 10 + i / 30
+            return True
+
+        def retrieve(self):
+            return True, picture
+
+        def release(self):
+            pass
+
+    monkeypatch.setattr(sources, "open_capture", lambda url: Capture())
+    source = sources.Source(sources.Config("a", "rtsp://h/x", fps=5, live_fps=30, detect=False), None, 5)
+    try:
+        source.live(None)
+        time.sleep(1.5)
+        seen, seq, start = [], None, time.monotonic()
+        while time.monotonic() < start + 4:
+            packet = source.live(seq)
+            if packet:
+                seq = packet[0]
+                seen.append(time.monotonic())
+            assert len(source.queue) <= sources.LIVE_QUEUE
+            time.sleep(0.005)
+    finally:
+        source.stop()
+    gaps = [b - a for a, b in zip(seen, seen[1:])]
+    assert len(seen) / 4 >= 28, len(seen) / 4
+    assert max(gaps) < 0.2, max(gaps)
+
+
 def test_resume_counts_a_different_looking_person():
     class Vector(tuple):
         def __matmul__(self, other):

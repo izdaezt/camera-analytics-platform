@@ -98,6 +98,7 @@ Một repo, `vercel.json` kiểu Services: `web` (Next.js, gốc repo) và `ai` 
 
 **AI service (một tiến trình, trạng thái trong bộ nhớ):**
 - `PUT /sources` JSON `{"sources":[{"id","url","username","password"}]}` = trạng thái mong muốn: mở nguồn mới, dừng nguồn thiếu, mở lại nguồn đổi cấu hình; rỗng = dừng hết. Trả `{"sources":[{"id","state":"connecting|running|error","error":str|null,"count":int,"newPeople":int,"width","height","updatedAt":epoch_giây}]}`. `newPeople` = số người mới xác nhận kể từ lần gọi trước (đọc xong về 0). `error` là câu chung, không chứa URL hay mật khẩu. Chỉ nhận scheme rtsp/rtsps.
+- `GET /sources/stream?ids=a,b` → luồng gói `dòng JSON {id,size,boxes,analyzed,runs}` + JPEG (rộng 960), tối đa 60 giây mỗi lượt. Khung được chọn và phát theo PTS của camera qua đệm 0,4 giây (`LIVE_DELAY`, tối đa 20 khung mỗi camera) nên đường truyền giao khung dồn cục vẫn phát đều; PTS thiếu thì dùng lúc đến. Hình trễ thêm 0,4 giây; khung bao được ghép theo lúc đọc của hình đang phát.
 - `GET /sources/{id}/frame` → 200 `image/jpeg` khung mới nhất, header `X-Boxes` = JSON `[{"box":[x,y,w,h],"trackId":n}]` (toạ độ 0..1), `X-Count`; 404 nếu chưa có khung.
 - `/analyze` với `crowd`: `persons` thêm `newPeople` cho stream đó.
 

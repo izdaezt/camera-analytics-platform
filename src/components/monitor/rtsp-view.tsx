@@ -21,16 +21,14 @@ export function RtspView({ camera, feed, serverless, onCount }: {
 
   useEffect(() => {
     let busy = false;
+    let waiting: LiveFrame | null = null;
     let shown = 0;
     let last = "";
     // Đếm theo số lượt của máy chủ: hình có thể chậm hơn nhận diện nên không đếm theo gói nhận được.
     let runs: number | null = null;
     let counted: number | null = null;
     let started = performance.now();
-    const unsubscribe = feed.subscribe(id, async (frame) => {
-      runs = frame.runs;
-      counted ??= runs;
-      if (busy) return; // máy chậm thì bỏ khung, không dồn hàng
+    const draw = async (frame: LiveFrame) => {
       busy = true;
       try {
         const bitmap = await createImageBitmap(frame.image);
@@ -54,7 +52,17 @@ export function RtspView({ camera, feed, serverless, onCount }: {
         // khung hỏng: chờ khung sau
       } finally {
         busy = false;
+        const next = waiting;
+        waiting = null;
+        if (next) void draw(next);
       }
+    };
+    const unsubscribe = feed.subscribe(id, (frame) => {
+      runs = frame.runs;
+      counted ??= runs;
+      // Đang vẽ thì chỉ giữ khung mới nhất chờ: không dồn hàng, cũng không để hình cũ đứng lại.
+      if (busy) waiting = frame;
+      else void draw(frame);
     });
     // Số đo thật trên trình duyệt, tính mỗi 2 giây.
     const timer = setInterval(() => {
@@ -66,6 +74,7 @@ export function RtspView({ camera, feed, serverless, onCount }: {
       started = performance.now();
     }, 2000);
     return () => {
+      waiting = null;
       unsubscribe();
       clearInterval(timer);
     };

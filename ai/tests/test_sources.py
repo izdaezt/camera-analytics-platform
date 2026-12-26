@@ -318,6 +318,84 @@ def test_bunched_source_plays_smoothly(monkeypatch):
     assert max(gaps) < 0.2, max(gaps)
 
 
+def test_transport_order():
+    assert sources.transport_setting("") == "auto" and sources.transport_setting("sctp") == "auto"
+    assert sources.transports("rtsp://h/x", "auto", 0) == ["udp", "tcp"]
+    assert sources.transports("rtsp://h/x", "tcp", 0) == ["tcp"]
+    assert sources.transports("rtsp://h/x", "udp", 0) == ["udp"]
+    assert sources.transports("rtsps://h/x", "udp", 0) == ["tcp"]
+
+
+class FakeCapture:
+    def __init__(self, frames=True, opened=True, delay=0.0):
+        self.frames, self.opened, self.delay, self.released = frames, opened, delay, threading.Event()
+
+    def isOpened(self):
+        return self.opened
+
+    def grab(self):
+        time.sleep(self.delay)
+        return self.frames
+
+    def release(self):
+        self.released.set()
+
+
+@pytest.fixture
+def auto(monkeypatch):
+    monkeypatch.setattr(sources, "TRANSPORT", "auto")
+    monkeypatch.setattr(sources, "UDP_WAIT", 0.2)
+    monkeypatch.setattr(sources, "_tcp_until", {})
+    made = []
+
+    def use(udp, tcp=lambda: FakeCapture()):
+        def open_decoder(url, transport, open_timeout, started=None, alive=None):
+            if started:
+                started.set()
+            made.append(transport)
+            return (udp if transport == "udp" else tcp)()
+
+        monkeypatch.setattr(sources, "open_decoder", open_decoder)
+        return made
+
+    return use
+
+
+def test_udp_with_frames_is_used(auto):
+    made = auto(FakeCapture)
+    assert not sources.open_capture(f"rtsp://u:{SECRET}@h/x").released.is_set()
+    assert made == ["udp"] and not sources._tcp_until
+
+
+@pytest.mark.parametrize("udp", [
+    {"opened": False, "frames": False},  # máy chủ từ chối UDP
+    {"frames": False},  # mở được nhưng không có khung (Docker trên Mac)
+    {"delay": 1.5},  # mở được rồi im lặng lâu hơn hạn chờ
+])
+def test_fallback_to_tcp_is_remembered(auto, udp, caplog):
+    caplog.set_level(logging.INFO)
+    silent = FakeCapture(**udp)
+    made = auto(lambda: silent)
+    url = f"rtsp://u:{SECRET}@h/x"
+    started = time.monotonic()
+    sources.open_capture(url)
+    assert made == ["udp", "tcp"] and time.monotonic() - started < 1.4
+    assert silent.released.wait(3)  # kết nối UDP bị bỏ được đóng
+    sources.open_capture(url)
+    assert made == ["udp", "tcp", "tcp"]  # nối lại: không chờ UDP nữa
+    assert "TCP" in caplog.text and SECRET not in caplog.text
+    sources._tcp_until[url] = 0.0  # hết thời gian ghi nhớ
+    sources.open_capture(url)
+    assert made[-2:] == ["udp", "tcp"]
+
+
+def test_offline_camera_is_not_pinned_to_tcp(auto):
+    made = auto(lambda: FakeCapture(False, False), lambda: FakeCapture(False, False))
+    sources.open_capture("rtsp://h/x")
+    sources.open_capture("rtsp://h/x")
+    assert made == ["udp", "tcp", "udp", "tcp"]
+
+
 def test_resume_counts_a_different_looking_person():
     class Vector(tuple):
         def __matmul__(self, other):

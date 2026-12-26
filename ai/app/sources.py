@@ -10,12 +10,11 @@ import os
 import threading
 import time
 from collections import deque
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from urllib.parse import quote, urlsplit
 
-# Đặt trước khi OpenCV mở nguồn đầu tiên. Danh sách giao thức chặn FFmpeg bị dẫn sang file/http;
-# mức log -8 tắt hẳn log FFmpeg (nó in cả địa chỉ kèm mật khẩu).
-os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp|protocol_whitelist;rtp,udp,tcp,tls,crypto"
+# Đặt trước khi OpenCV mở nguồn đầu tiên. Mức log -8 tắt hẳn log FFmpeg (nó in cả địa chỉ kèm mật khẩu).
 os.environ["OPENCV_FFMPEG_LOGLEVEL"] = "-8"
 
 import cv2  # noqa: E402
@@ -29,6 +28,8 @@ log = logging.getLogger("uvicorn.error")
 OPEN_TIMEOUT_MS = 8000
 READ_TIMEOUT_MS = 8000
 MAX_BACKOFF = 30.0
+UDP_WAIT = 5.0  # chế độ auto: ngần này giây không nhận được gì qua UDP thì lùi về TCP
+TCP_PIN_SECONDS = 600.0  # camera đã lùi về TCP: trong ngần này giây nối lại thẳng bằng TCP, sau đó thử lại UDP
 MAX_WIDTH = 1280  # khung lớn hơn được thu lại trước khi đếm
 JPEG_WIDTH = 960
 STREAM_SECONDS = 60.0  # hết giờ thì trình duyệt nối lại, nhờ đó quyền được kiểm tra lại
@@ -141,22 +142,134 @@ def shrink(image, width: int):
     return cv2.resize(image, (width, round(h * width / w)), interpolation=cv2.INTER_AREA)
 
 
-def open_capture(url: str):
-    url = alias(url, HOST_ALIASES)
+def transport_setting(value: str) -> str:
+    value = (value or "auto").strip().lower()
+    if value not in ("auto", "udp", "tcp"):
+        log.warning("RTSP_TRANSPORT không hợp lệ (auto, udp, tcp), dùng auto.")
+        return "auto"
+    return value
+
+
+TRANSPORT = transport_setting(os.environ.get("RTSP_TRANSPORT", ""))
+_tcp_until: dict[str, float] = {}  # địa chỉ (có mật khẩu, chỉ trong bộ nhớ) -> còn dùng thẳng TCP tới lúc nào
+
+
+def transports(url: str, setting: str, now: float) -> list[str]:
+    """Các kiểu truyền sẽ thử theo thứ tự. rtsps luôn đi trong kết nối TLS (TCP): UDP thì hình không được mã hoá."""
+    if url.startswith("rtsps:"):
+        return ["tcp"]
+    if setting != "auto":
+        return [setting]
+    return ["tcp"] if now < _tcp_until.get(url, 0.0) else ["udp", "tcp"]
+
+
+# OpenCV chỉ nhận tuỳ chọn FFmpeg qua biến môi trường của cả tiến trình: các lượt mở cùng kiểu chạy song song,
+# lượt khác kiểu chờ chúng mở xong.
+_options = threading.Condition()
+_opening = {"transport": None, "count": 0}
+
+
+@contextmanager
+def opencv_transport(transport: str):
+    with _options:
+        _options.wait_for(lambda: not _opening["count"] or _opening["transport"] == transport)
+        if not _opening["count"]:
+            extra = f"|buffer_size;{decode.UDP_BUFFER}" if transport == "udp" else ""
+            # Danh sách giao thức chặn FFmpeg bị dẫn sang file/http.
+            os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = (
+                f"rtsp_transport;{transport}|protocol_whitelist;{decode.PROTOCOLS}{extra}"
+            )
+        _opening["transport"] = transport
+        _opening["count"] += 1
+    try:
+        yield
+    finally:
+        with _options:
+            _opening["count"] -= 1
+            _options.notify_all()
+
+
+def open_decoder(url: str, transport: str, open_timeout: float, started=None, alive=None):
+    """Mở bằng phần cứng, không được thì bằng OpenCV.
+
+    `alive` (chỉ khi thăm dò UDP): được đặt khi có gói hình về; phần cứng lỗi mà chưa có gói nào thì trả None,
+    không thử tiếp bằng OpenCV để khỏi chờ thêm một lượt.
+    """
     failed = None
     if decode.DECODE != "cpu":
+        if started:
+            started.set()
         try:
-            return decode.HwCapture(url, decode.DECODE, OPEN_TIMEOUT_MS / 1000, READ_TIMEOUT_MS / 1000)
+            return decode.HwCapture(url, decode.DECODE, open_timeout, READ_TIMEOUT_MS / 1000, transport, alive)
         except Exception as exc:  # không log nội dung lỗi: có thể chứa địa chỉ
             # Camera tắt cũng rơi vào đây: thử tiếp bằng CPU, lần nối sau lại thử phần cứng.
             failed = type(exc).__name__
-    # Chỉ backend FFmpeg: không để OpenCV thử backend khác (đọc file, chuỗi ảnh, gstreamer...).
-    capture = cv2.VideoCapture(
-        url, cv2.CAP_FFMPEG,
-        [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, OPEN_TIMEOUT_MS, cv2.CAP_PROP_READ_TIMEOUT_MSEC, READ_TIMEOUT_MS],
-    )
+            if alive is not None and not alive.is_set():
+                return None
+    with opencv_transport(transport):
+        if started:
+            started.set()
+        # Chỉ backend FFmpeg: không để OpenCV thử backend khác (đọc file, chuỗi ảnh, gstreamer...).
+        capture = cv2.VideoCapture(
+            url, cv2.CAP_FFMPEG,
+            [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, int(open_timeout * 1000), cv2.CAP_PROP_READ_TIMEOUT_MSEC, READ_TIMEOUT_MS],
+        )
     if failed and capture.isOpened():  # camera vẫn mở được: lỗi nằm ở đường phần cứng
         log.warning("Không giải mã được bằng %s (%s), dùng CPU", decode.DECODE, failed)
+    return capture
+
+
+def probe_udp(url: str):
+    """Mở qua UDP và chờ có hình; None nếu không mở được hoặc im lặng quá UDP_WAIT giây.
+
+    Chạy ở luồng phụ vì FFmpeg không cho đổi hạn đọc sau khi mở: hạn 8 giây khi đang đọc vẫn giữ nguyên.
+    Luồng phụ bị bỏ lại tự đóng kết nối của nó khi FFmpeg hết hạn.
+    """
+    started, alive, done, lock = threading.Event(), threading.Event(), threading.Event(), threading.Lock()
+    result = {"capture": None, "abandoned": False}
+
+    def run() -> None:
+        capture = None
+        try:
+            capture = open_decoder(url, "udp", UDP_WAIT, started, alive)
+            # HwCapture đã giải mã sẵn một khung (pending); OpenCV thì phải đọc thử.
+            if capture is not None and (getattr(capture, "pending", None) is not None or capture.grab()):
+                with lock:
+                    if not result["abandoned"]:
+                        result["capture"], capture = capture, None
+        except Exception as exc:  # không log nội dung lỗi: có thể chứa địa chỉ
+            log.warning("Lỗi khi thử RTSP qua UDP (%s)", type(exc).__name__)
+        finally:
+            if capture is not None:
+                capture.release()
+            started.set()
+            done.set()
+
+    threading.Thread(target=run, daemon=True, name="udp-probe").start()
+    started.wait()  # thời gian chờ lượt mở của camera khác không tính vào hạn UDP
+    if not done.wait(UDP_WAIT + 0.5) and alive.is_set():  # gói đang về, còn chờ khung khoá
+        done.wait(READ_TIMEOUT_MS / 1000)
+    with lock:
+        result["abandoned"] = True
+        return result["capture"]
+
+
+def open_capture(url: str):
+    url = alias(url, HOST_ALIASES)
+    camera = threading.current_thread().name.removeprefix("source-")
+    order = transports(url, TRANSPORT, time.monotonic())
+    if order[0] == "udp" and len(order) > 1:
+        capture = probe_udp(url)
+        if capture is not None:
+            log.info("Camera %s: đọc RTSP qua UDP", camera)
+            return capture
+        log.info("Camera %s: không nhận được hình qua UDP, thử TCP", camera)
+    transport = order[-1]
+    capture = open_decoder(url, transport, OPEN_TIMEOUT_MS / 1000)
+    if capture.isOpened():
+        if len(order) > 1:  # chỉ ghi nhớ khi TCP thật sự mở được: camera đang tắt thì lần sau vẫn thử UDP
+            _tcp_until[url] = time.monotonic() + TCP_PIN_SECONDS
+        log.info("Camera %s: đọc RTSP qua %s", camera, transport.upper())
     return capture
 
 

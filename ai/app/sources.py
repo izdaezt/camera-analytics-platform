@@ -9,6 +9,7 @@ import logging
 import os
 import threading
 import time
+from collections import deque
 from dataclasses import dataclass, field
 from urllib.parse import quote, urlsplit
 
@@ -32,6 +33,9 @@ MAX_WIDTH = 1280  # khung lớn hơn được thu lại trước khi đếm
 JPEG_WIDTH = 960
 STREAM_SECONDS = 60.0  # hết giờ thì trình duyệt nối lại, nhờ đó quyền được kiểm tra lại
 WATCHED_SECONDS = 3.0  # không ai xem thì chỉ giải mã đủ khung để đếm
+# Đệm hình trực tiếp: đường truyền giao khung dồn cục, giữ lại chừng này giây để phát đều nhịp (như VLC).
+LIVE_DELAY = 0.4
+LIVE_QUEUE = int(LIVE_DELAY * 30) + 8  # trần số khung đang chờ phát của mỗi camera (RAM)
 
 E_CONNECT = "Không kết nối được camera, đang thử lại."
 E_SCHEME = "Địa chỉ camera phải là rtsp:// hoặc rtsps://."
@@ -74,10 +78,7 @@ def build_url(url: str, username: str = "", password: str = "") -> str | None:
 
 
 def encode(image) -> bytes | None:
-    h, w = image.shape[:2]
-    if w > JPEG_WIDTH:
-        image = cv2.resize(image, (JPEG_WIDTH, round(h * JPEG_WIDTH / w)), interpolation=cv2.INTER_AREA)
-    ok, data = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 75])
+    ok, data = cv2.imencode(".jpg", shrink(image, JPEG_WIDTH), [cv2.IMWRITE_JPEG_QUALITY, 75])
     return data.tobytes() if ok else None
 
 
@@ -96,6 +97,48 @@ def alias(url: str, aliases: dict[str, str]) -> str:
     if host not in aliases:
         return url
     return url.replace(f"//{netloc}", f"//{userinfo}{at}{aliases[host]}", 1)
+
+
+class Playout:
+    """Đổi mốc thời gian của khung (PTS) thành lúc phát theo đồng hồ máy, trễ thêm `delay` giây.
+
+    Khung đến sớm nhất trong `window` giây gần đây làm chuẩn, nên khung đến dồn cục hay chậm (dưới `delay`)
+    vẫn được phát đúng nhịp của camera; cửa sổ trượt bù được lệch đồng hồ giữa camera và máy.
+    """
+
+    def __init__(self, delay: float, window: float = 5.0):
+        self.delay, self.window = delay, window
+        self.reset()
+
+    def reset(self) -> None:
+        self.offsets = deque()  # (lúc đến, lúc đến - PTS), tăng dần theo độ lệch
+        self.last = 0.0
+
+    def at(self, stamp: float, now: float) -> float:
+        offset = now - stamp
+        while self.offsets and self.offsets[-1][1] >= offset:
+            self.offsets.pop()
+        self.offsets.append((now, offset))
+        while now - self.offsets[0][0] > self.window:
+            self.offsets.popleft()
+        # Luôn nằm trong [now, now + delay] và không đi lùi.
+        self.last = max(self.last, now, stamp + self.offsets[0][1] + self.delay)
+        return self.last
+
+
+def media_time(capture) -> float | None:
+    """PTS (giây) của khung vừa grab; None nếu nguồn không cho biết."""
+    if hasattr(capture, "pts"):
+        return capture.pts
+    get = getattr(capture, "get", None)
+    return get(cv2.CAP_PROP_POS_MSEC) / 1000 if get else None
+
+
+def shrink(image, width: int):
+    h, w = image.shape[:2]
+    if w <= width:
+        return image
+    return cv2.resize(image, (width, round(h * width / w)), interpolation=cv2.INTER_AREA)
 
 
 def open_capture(url: str):
@@ -128,7 +171,9 @@ class Source:
         self.stopped = threading.Event()
         self.state, self.error = ("error", error) if error else ("connecting", None)
         self.frame = None  # (seq, lúc đọc, ảnh) mới nhất
-        self.shown = None  # (seq, ảnh) cho hình trực tiếp, theo tốc độ hình
+        self.shown = None  # (seq, ảnh, lúc đọc) đang lên hình trực tiếp
+        self.queue = deque(maxlen=LIVE_QUEUE)  # (lúc phát, seq, ảnh, lúc đọc) chờ lên hình
+        self.results = deque(maxlen=16)  # (lúc đọc, seq, khung bao): ghép khung bao đúng với hình đang trễ
         self.runs = 0  # số lượt nhận diện đã xong: trang tính tốc độ nhận diện thật
         self.result = None  # (seq, ảnh, [{"box","trackId"}], lúc đọc)
         self.jpeg = None  # (seq, bytes)
@@ -159,10 +204,13 @@ class Source:
         """Khung mới nhất kèm khung bao của lượt đếm gần nhất; None nếu chưa có khung mới hơn `after`."""
         with self.cond:
             self.watched = time.monotonic()
+            self._advance(self.watched)
             if self.state != "running" or self.shown is None or self.shown[0] == after:
                 return None
-            seq, image = self.shown
-            analyzed, boxes = (self.result[0], self.result[2]) if self.result and self.config.detect else (0, [])
+            seq, image, read_at = self.shown
+            analyzed, boxes = 0, []
+            if self.result and self.config.detect:  # lượt đếm mới nhất không đi trước hình đang phát
+                analyzed, boxes = next(((s, b) for at, s, b in reversed(self.results) if at <= read_at), (0, []))
             cached = self.live_jpeg
         if not cached or cached[0] != seq:
             data = encode(image)
@@ -170,6 +218,11 @@ class Source:
                 return None
             self.live_jpeg = cached = (seq, data)
         return seq, cached[1], boxes, analyzed
+
+    def _advance(self, now: float) -> None:
+        """Đưa lên hình khung mới nhất đã tới giờ phát. Gọi khi đang giữ self.cond."""
+        while self.queue and self.queue[0][0] <= now:
+            self.shown = self.queue.popleft()[1:]
 
     def stop(self) -> None:
         self.stopped.set()
@@ -181,49 +234,65 @@ class Source:
             self.state, self.error, self.updated = state, error, time.time()
             if state != "running":
                 self.count, self.result, self.frame, self.shown = 0, None, None, None
+                self.queue.clear()
+                self.results.clear()
 
     def _fail(self, problem: str) -> None:
         with self.cond:
             self.problem, self.count, self.result, self.updated = problem, 0, None, time.time()
+            self.results.clear()
 
     def _read(self, url: str) -> None:
         delay = 1.0
         seq = 0
-        show_at = 0.0
+        playout = Playout(LIVE_DELAY)
         while not self.stopped.is_set():
             capture = None
             try:
                 capture = open_capture(url)
-                due = 0.0
+                due = show_at = 0.0
+                last_pts, timed = None, None
+                playout.reset()
                 while capture.isOpened() and not self.stopped.is_set():
                     if not capture.grab():  # đọc hết mọi khung để luôn ở khung mới nhất
                         break
                     now = time.monotonic()
-                    if now < due - 0.005:
+                    # Chọn khung theo PTS của camera, không theo lúc đến: khung đến dồn cục không bị bỏ oan.
+                    # PTS thiếu hoặc nhảy thì dùng lúc đến.
+                    pts = media_time(capture)
+                    usable = pts is not None and (pts > 0 if last_pts is None else 0 < pts - last_pts < 5)
+                    last_pts = pts
+                    if usable != timed:  # đổi đồng hồ: bắt đầu lại
+                        timed, due, show_at = usable, 0.0, 0.0
+                        playout.reset()
+                    stamp = pts if usable else now
+                    rate = self.read_fps(now)
+                    if stamp < due - 0.5 / rate:
                         continue
                     ok, image = capture.retrieve()
                     if not ok:
                         break
                     # cộng dồn: camera 30 khung/giây vẫn lấy được đúng 25, không bị tụt còn 15
-                    due = max(due + 1.0 / self.read_fps(now), now)
+                    due = max(due + 1.0 / rate, stamp)
                     h, w = image.shape[:2]
-                    if w > MAX_WIDTH:
-                        image = cv2.resize(image, (MAX_WIDTH, round(h * MAX_WIDTH / w)), interpolation=cv2.INTER_AREA)
                     delay = 1.0
                     seq += 1
                     # Nhận diện nhanh hơn hình thì khung đọc cho nhận diện không được lên hình hết.
                     live = self.config.live_fps or self.fps
-                    show = live >= self.fps or now >= show_at - 0.005
+                    show = live >= self.fps or stamp >= show_at - 0.5 / live
                     if show:
-                        show_at = max(show_at + 1.0 / live, now)
+                        show_at = max(show_at + 1.0 / live, stamp)
+                    counted = shrink(image, MAX_WIDTH) if self.config.detect else None
+                    picture = shrink(image, JPEG_WIDTH) if show else None
                     with self.cond:
                         if self.state != "running":
                             self.state, self.error = "running", None
                             log.info("Camera %s: đã kết nối", self.config.id)
                         self.height, self.width = h, w
-                        self.frame = (seq, now, image)
+                        self.frame = None if counted is None else (seq, now, counted)
                         if show:
-                            self.shown = (seq, image)
+                            self.queue.append((playout.at(stamp, now), seq, picture, now))
+                        self._advance(now)
                         self.cond.notify_all()
             except Exception as exc:  # không log nội dung lỗi: có thể chứa địa chỉ
                 log.warning("Camera %s: lỗi đọc (%s)", self.config.id, type(exc).__name__)
@@ -247,6 +316,7 @@ class Source:
             if not self.config.detect:
                 with self.cond:
                     self.count, self.result, self.jpeg, self.problem = 0, None, None, None
+                    self.results.clear()
                 paused = True
                 self.stopped.wait(0.1)
                 continue
@@ -282,6 +352,7 @@ class Source:
                 self.new += tracks.new
                 self.runs += 1
                 self.result = (done, image, [{"box": list(b), "trackId": i} for b, i in zip(boxes, ids)], read_at)
+                self.results.append((read_at, done, self.result[2]))
                 self.updated = time.time()
 
     def snapshot(self) -> dict:

@@ -92,6 +92,10 @@ class HwCapture:
             self.frame = next(self.frames, None)
         return self.frame is not None
 
+    @property
+    def pts(self) -> float | None:
+        return None if self.frame is None else self.frame.time
+
     def retrieve(self):
         if self.frame is None:
             return False, None

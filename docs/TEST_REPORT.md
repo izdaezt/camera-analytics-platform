@@ -229,3 +229,40 @@ QA độc lập, làn `qa-gpu` (http://localhost:3101), Mac Apple Silicon, commi
 
 ### Chưa kiểm
 Khởi động lại cả máy; webcam thật, camera IP thật, H.265; chạy nhiều giờ; đo tốc độ (chưa được chủ dự án đồng ý); kiosk và chống giả mạo thụ động ở GPU; `AI_DEVICE=cpu` và lùi về CPU khi GPU lỗi; Linux NVIDIA; bộ E2E và `verify.py`.
+
+## Video RTSP trực tiếp mượt: "làn smooth", "làn udp" (2026-12-26)
+
+QA độc lập, làn `qa-video` (web 3101), Mac Apple Silicon, commit `3a99864`. Camera RTSP giả (mediamtx chạy trên máy và trong mạng Docker), video 960x540 30 khung/giây có mã số khung trong hình, Playwright chạy ngầm và đọc canvas. Không dùng camera thật. Không thêm E2E, không chạy `verify.py`. Script đo là script tạm, không nằm trong repo.
+
+| Case | Kết quả | Số đo |
+|------|---------|-------|
+| GPU: hình trên trình duyệt và ở `/sources/stream`, camera đặt 30, nhận diện bật | PASS | 30,0 khung/giây, đứng lâu nhất 47 ms, không quãng nào trên 100 ms |
+| Docker: như trên (UDP trong mạng Docker; camera ngoài máy lùi TCP) | PASS | Trình duyệt và `/sources/stream` 30,0; đứng lâu nhất 44-63 ms; container AI khoảng 120-130% CPU |
+| Camera 15 khung/giây, đặt 30 (cả hai chế độ) | PASS | 15,0 |
+| Camera 30, để mặc định 25 | PASS (ghi chú V1) | 25,0; bước hình không đều, đứng 74 ms |
+| Nguồn giao khung dồn cục 0,25 và 0,35 giây | PASS | 30,0; bản trước sửa (`37ca3b6`) chỉ 4,2 và 3,1 |
+| Nguồn giao khung dồn cục 1 giây | Vẫn giật (V2) | 13,6 khung/giây, đứng 0,6 giây (bản cũ 1,25) |
+| Nguồn 1080p và 1440p, GPU, UDP và TCP | PASS | 30,0 ở `/sources/stream`, nhận diện 10 |
+| Độ trễ (từ lúc camera giả gửi đến lúc lên hình) | Ghi nhận | GPU: 0,43-0,44 giây; bản cũ 0,04 giây (thêm 0,39 giây do đệm). Docker, camera ngoài Docker: 0,74 giây |
+| Khung bao khớp người khi nhận diện bật | PASS | IoU trung vị 0,86-0,90, lệch ngang 3-7 px, không khung nào thiếu khung bao |
+| Đếm người, không đếm trùng | PASS | GPU 10 phút: 34 lượt trong 33,9 vòng video. Docker: 3 lượt trong 2,8 vòng |
+| Tắt, bật, tắt bật liên tiếp 6 lần | PASS | Tắt: không khung bao, số người "-", tổng không đổi, vẫn 30 khung/giây. Bật lại: không đếm trùng |
+| UDP rồi lùi TCP (`auto`) | PASS | Máy chủ chỉ TCP: có hình sau 2,9 giây. UDP bị chặn lặng lẽ: 6,7 giây, lần sau 1,5 giây |
+| `RTSP_TRANSPORT=tcp`, `udp`, giá trị sai | PASS (ghi chú V4) | `tcp` chỉ TCP; `udp` không lùi; giá trị sai: cảnh báo trong log, chạy như `auto` |
+| Camera mất rồi có lại | PASS | Báo "Không kết nối được camera". Có lại hình sau khoảng 4,5 giây (GPU, mất 25 giây), 12 giây (Docker) |
+| Sai mật khẩu | PASS | Trạng thái Lỗi, thông báo chung, trang không chứa mật khẩu; camera đúng cùng địa chỉ vẫn chạy |
+| Log không lộ địa chỉ, mật khẩu (AI, web) | PASS | 0 dòng chứa `rtsp://` hoặc mật khẩu thử |
+| Chạy liên tục 11 phút (GPU, một camera, có người xem) | PASS | RAM 234-250 MB sau phút đầu (lúc đầu 319), 40-41 luồng, 131 tệp mở, CPU khoảng 10% một nhân; 30 khung/giây suốt |
+| Test AI (`ai/tests`, trên máy) | PASS | 84 đạt, 13 bỏ qua |
+
+### Lỗi và ghi chú
+| Mã | Mức | Tái hiện | Mong đợi / Thực tế |
+|----|-----|----------|--------------------|
+| V1 | Ghi chú | Thêm camera RTSP, không đổi "Hình trực tiếp (khung/giây)" | Camera 30 khung/giây chỉ hiện 25 (mặc định). Muốn 30 phải sửa từng camera, kể cả camera đã lưu |
+| V2 | Ghi chú, cần chủ dự án biết | Camera giả gửi mỗi giây một cụm 30 khung | Đệm 0,4 giây không đủ: đứng 0,6 giây mỗi giây. VLC mặc định đệm khoảng 1 giây nên có thể vẫn mượt với nguồn kiểu này |
+| V3 | Nhẹ, cần PM quyết | `RTSP_TRANSPORT=auto`, camera nhận UDP, đường truyền rớt gói | UDP giữ nguyên, không lùi TCP. Rớt 0,1% gói: 5% khung vỡ hình. Rớt 1%: 23% khung vỡ, còn 27 khung/giây, đứng tới 0,34 giây. Đặt `tcp` thì tránh được (DEPLOY.md có ghi) |
+| V4 | Nhẹ | `RTSP_TRANSPORT=udp`, UDP bị chặn | Trang ghi "Đang kết nối" khoảng 32 giây mới báo lỗi |
+| V5 | Ghi chú | Chế độ GPU, xem `ai/.run/ai.log` | macOS cảnh báo `libavdevice` bị nạp hai lần (PyAV và OpenCV), "may cause mysterious crashes". Chưa thấy treo trong lúc test |
+
+### Chưa kiểm
+Camera thật (nên chưa biết camera của chủ dự án giao khung thế nào, có rớt gói không), H.265, Wi-Fi yếu thật, nhiều camera cùng lúc, chạy nhiều giờ, màn hình thật (chỉ trình duyệt chạy ngầm), nhận mặt và biển số trong lúc đo, Linux NVIDIA, bộ E2E và `verify.py`.

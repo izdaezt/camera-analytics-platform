@@ -266,3 +266,54 @@ QA độc lập, làn `qa-video` (web 3101), Mac Apple Silicon, commit `3a99864`
 
 ### Chưa kiểm
 Camera thật (nên chưa biết camera của chủ dự án giao khung thế nào, có rớt gói không), H.265, Wi-Fi yếu thật, nhiều camera cùng lúc, chạy nhiều giờ, màn hình thật (chỉ trình duyệt chạy ngầm), nhận mặt và biển số trong lúc đo, Linux NVIDIA, bộ E2E và `verify.py`.
+
+## Lịch sử lượt người trên /live (AC-A, 2026-12-27)
+
+Chạy `e2e/qa-people-log.spec.ts` (2 test, đạt) trên một bản web tạm cổng 3199 với database trống riêng, vì app ở cổng 3100 đã bị dừng lúc 20:21:44 (không phải QA dừng). Dữ liệu lượt người là dữ liệu chèn tay. Đã xoá bản tạm. `verify.py` không chạy được (máy không có git, Docker).
+
+| Case | Kết quả |
+| --- | --- |
+| Số "Lượt người hôm nay" của camera RTSP bấm được, mở hộp thoại, mới nhất trước, có ngày giờ và ảnh | PASS |
+| "Xem thêm" theo trang 24 (30 lượt: 24 rồi đủ 30, không trùng) | PASS |
+| Camera chưa có ảnh hiện thông báo trống; camera webcam không có nút | PASS |
+| Chưa đăng nhập: 401; thiếu `events.view`: 403 và không có nút | PASS |
+| Xoá bản ghi quá `EVENT_RETENTION_DAYS` (31 ngày bị xoá, 29 ngày còn) | PASS |
+| Camera thật tạo ra lượt người có ảnh, người được khoanh khung | BLOCKED: app đã dừng; bản sao database có 0 dòng `PersonSighting` |
+
+Ghi chú (Nhẹ):
+- Nút ghi số của hôm nay nhưng hộp thoại liệt kê mọi lượt còn trong hạn lưu, không chỉ hôm nay.
+- Lỗi khi bấm "Xem thêm" làm mất nút, phải đóng rồi mở lại hộp thoại để thử lại (đọc từ code, chưa chạy).
+- Số lượt đã đếm trước khi bật tính năng không có ảnh (hộp thoại có ghi rõ).
+
+## Retest hộp thoại lượt người: Hôm nay/Tất cả, lỗi "Xem thêm" (2026-12-27)
+
+QA độc lập, Windows, app vừa build lại ở http://localhost:3100, Chromium headless của Playwright. Test mới: `e2e/qa-people-range.spec.ts`, 3/3 đạt. Lượt người là dữ liệu chèn tay trên camera/nhóm `QA-RANGE`, đã xoá sau test; camera, nhóm, liên kết và 7 ảnh có sẵn giữ nguyên. Thay cho hai ghi chú đầu của mục AC-A ở trên.
+
+| AC | Case | Kết quả |
+| --- | --- | --- |
+| AC1 | Mặc định "Hôm nay" (30 lượt: 24 rồi đủ 30); "Tất cả" (60 lượt 3 ngày: 24, 48, 60, mỗi lượt có ngày); ranh giới 00:00:01 / 23:59:59 theo Asia/Ho_Chi_Minh; đóng khi đang ở "Tất cả", mở lại về "Hôm nay"; camera chỉ có ảnh ngày trước hiện câu trống | PASS |
+| AC2 | "Xem thêm" lỗi hai lần liền (500 ở "Hôm nay", mất mạng ở "Tất cả"): 24 ảnh còn nguyên, có báo lỗi, nút bấm lại được; thử lại thành công thì báo lỗi mất, đủ 30 / 48 | PASS |
+
+Chưa chạy: `verify.py`, các E2E khác (đổi dữ liệu), `qa-people-log.spec.ts` (tạo thêm tài khoản và vai); đổi ngày lúc qua nửa đêm khi hộp thoại đang mở; bản EN; lượt người từ camera thật.
+
+## YuNet, SFace, MiniFASNet và model tải lên chạy trên GPU (DirectML, 2026-12-27)
+
+QA độc lập, Windows. So sánh và E2E chạy trên bản riêng (web 3199, AI 8199 `auto`, AI 8198 `cpu`, database trống `qa_gpu`, bản sao thư mục model), đã xoá sau khi chạy. App chính 3100/8010 không dừng, chỉ đọc (đăng nhập xem `/live` rồi đăng xuất).
+
+| AC | Case | Kết quả | Bằng chứng |
+|----|------|---------|------------|
+| 1 | `/analyze` `auto` so với `cpu`: 30 ảnh (6 ảnh mẫu, mỗi ảnh thêm 4 cỡ 300-1920), mặt + biển số + người + người thật | PASS | Hai bên đều 50 mặt, 10 biển (51G12345, 59X123456), 50 người, không lệch nhãn. Lệch lớn nhất: vector mặt 3,6e-4, box người 1e-5, điểm người thật 0 |
+| 1 | Như trên với YuNet, SFace, YOLOX-tiny tải lên làm model mới | PASS | Đo lúc nạp chọn GPU, kết quả như trên; đã chọn lại model cũ và xoá |
+| 2 | E2E `enroll-video` 5, `enroll` 5, `faces` 3, `live` 3, `plates` 2, `smoke` 4, `passive` (enforce, 0.99) 1, `models` 2 | PASS (ghi chú Q1) | 25/25 đạt; các model mặt, biển số, người thật chạy `directml` |
+| 3 | 4 camera đang chạy | PASS | `/health` `directml` + `dxva2`; `ai.log` không cảnh báo, lỗi hay lùi CPU; hình đổi liên tục ở API và trên `/live` (23-25 khung/giây, nhận diện 15-16); số người lúc kiểm là 0 |
+| 3 | Đếm qua RTSP giả (`ai/demo/walk.mp4`, 45 giây, gần 3 vòng) | PASS | `auto` và `cpu` cùng 3 lượt, tối đa 1 người |
+| 4 | `AI_DEVICE=cpu` cổng riêng | PASS | `/health` `cpu`, mọi model `cpu`, phân tích và đếm chạy đủ. Chưa thử trên máy thật sự không có GPU |
+| 5 | `pytest` trong `ai/` (`TEST_MODELS_DIR=ai/.models`) | FAIL (Q2, do môi trường) | 99 đạt, 1 hỏng, 3 bỏ qua (thiếu adaface-ir101, w600k-r50, chưa đặt `RTSP_TEST_URL`) |
+
+| Mã | Mức | Mô tả |
+|----|-----|-------|
+| Q1 | Ghi chú, lỗi của test | `live.spec.ts` AC18 cần có sẵn camera; database trống thì `/live-demo` không có ô tải ảnh và test treo tới hết giờ. Chạy lại khi có camera: đạt |
+| Q2 | Nhẹ | `test_serverless_is_read_only` hỏng trên Windows không có quyền tạo symlink (`WinError 1314`); không thuộc thay đổi này |
+| Q3 | Ghi chú | `ai.log` ghi lại "Model yunet-2023mar chạy trên directml" mỗi khi gặp cỡ ảnh mới; model biển số có thêm một dòng "chạy trên cpu" lúc nạp dù chạy GPU |
+
+Chưa kiểm: yolox-s, lpd-yunet, yolov9-s-608, w600k-r50, adaface-ir101 (ngoài phần `models.spec` tự tải); `verify.py`; chạy nhiều giờ; đo tốc độ.

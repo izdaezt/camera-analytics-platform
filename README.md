@@ -9,6 +9,7 @@ Nền tảng phân tích camera: **nhận diện khuôn mặt** để kiểm so�
 - **Đăng ký biển số:** chủ xe, trạng thái cho phép hoặc chặn, hạn dùng.
 - **Đăng nhập và phân quyền:** tự tạo vai trò, cấp quyền theo từng chức năng.
 - **Quản lý model:** tải về, chọn model đang dùng, tải lên file ONNX riêng.
+- **Lượt người có ảnh (camera RTSP):** ở trang Giám sát, bấm vào số "Lượt người hôm nay" để xem giờ và ảnh từng lượt. Ảnh giữ theo `EVENT_RETENTION_DAYS`, chỉ người có quyền xem sự kiện thấy.
 - **Dashboard và sự kiện:** biểu đồ theo giờ và ngày, lọc lịch sử, xuất CSV.
 - **Cửa ra vào:** màn kiosk chỉ có camera và kết quả Mời vào / Không được vào, thử thách quay đầu chống ảnh tĩnh, quyền theo từng cửa, gửi lệnh mở tới thiết bị (webhook ký HMAC).
 - **Tự đăng ký:** link mời kèm QR, người duyệt phê duyệt, khách có thời hạn.
@@ -112,6 +113,34 @@ docker compose logs -f web ai     # xem log
 docker compose stop               # dừng, giữ dữ liệu
 docker compose down -v            # XOÁ toàn bộ dữ liệu và model
 ```
+
+## Chạy trên Windows không cần Docker
+
+Không cần quyền admin, không cần cài sẵn gì. Lần đầu cần mạng: script tải Node.js, PostgreSQL, pgvector và uv vào `.local/`, Python 3.12 do uv quản lý, rồi cài thư viện và build.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\local.ps1 start
+```
+
+Từ lần sau chỉ cần nhấp đúp `start.cmd` ở thư mục gốc (không build lại).
+
+Đã cài Node.js 24 trên máy thì dùng được `npm run local` (không build lại), `npm run local:build` và `npm run local:stop`.
+
+Mở http://localhost:3100. Chưa có `.env` thì script tự tạo với mật khẩu ngẫu nhiên; tài khoản quản trị là `ADMIN_EMAIL` và `ADMIN_PASSWORD` trong file đó.
+
+| Lệnh (thay `start` ở trên) | Tác dụng |
+|---|---|
+| `start` | Build lại và khởi động (chạy lại sau khi sửa mã hoặc khởi động lại máy) |
+| `start -SkipBuild` | Khởi động, dùng bản build web lần trước |
+| `status` | Xem dịch vụ nào đang chạy |
+| `logs` | Xem log gần nhất |
+| `stop` | Dừng, giữ dữ liệu |
+
+- Dịch vụ AI tự chạy trên GPU (DirectML, giải mã DXVA2) nếu máy có card DirectX 12; không được thì dùng CPU. Tắt: `AI_DEVICE=cpu` trong `.env`. Số đo: [docs/DEPLOY.md](docs/DEPLOY.md).
+- Database nằm ở `.local/pgdata`, model ở `ai/.models`. Dữ liệu **tách riêng** với bản Docker. Xoá toàn bộ dữ liệu: `stop` rồi xoá `.local/pgdata`.
+- Dùng PostgreSQL 16 (bản Docker dùng 18) vì conda-forge chưa có pgvector cho 18 trên Windows.
+- Cổng đổi bằng `WEB_PORT`, `AI_PORT` (mặc định 8010), `DB_PORT` trong `.env`.
+- Camera RTSP giả (`rtsp-demo`) chỉ có ở bản Docker; camera RTSP thật thì thêm ở trang Camera như thường.
 
 ## Cấu hình thêm
 

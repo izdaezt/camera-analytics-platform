@@ -12,3 +12,6 @@ e2e
 tests
 ai
 .vercel
+
+# chạy không Docker (scripts/local.ps1): công cụ, database, log
+.local/

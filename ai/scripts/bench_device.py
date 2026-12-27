@@ -2,8 +2,9 @@
 
     cd ai && MODELS_DIR=<thư mục model> python scripts/bench_device.py [số lượt]
 
-Đo cả những model app/device.py đang để CPU, để biết có nên đổi COREML_MODELS không.
-Cột "lệch": face_embed là 1 - cosine nhỏ nhất; phát hiện là lệch toạ độ (pixel) lớn nhất; còn lại là lệch giá trị.
+Đo cả những model app/device.py đang để CPU, để biết có nên đổi COREML_MODELS / DIRECTML_MODELS không.
+Cột "ms" là thời gian mỗi lượt, "cpu" là thời gian CPU tiến trình tiêu tốn mỗi lượt (gồm chép dữ liệu CPU-GPU).
+YuNet, SFace: phía CPU chạy bằng OpenCV; phía GPU qua ONNX Runtime (chỉ DirectML). Cột "lệch": face_embed là 1 - cosine nhỏ nhất; phát hiện là lệch toạ độ (pixel) lớn nhất; còn lại là lệch giá trị.
 """
 
 import os
@@ -58,17 +59,22 @@ def calls(spec, engine, faces, frame, car, person):
 def load(spec, target):
     engines.session = partial(SESSION, device=target)
     path = str(config.MODELS_DIR / filename(spec.id))
-    return engines.ArcFaceEmbedder(path, spec.arcface) if spec.arcface else engines.FACTORIES[spec.task](path)
+    if spec.arcface:
+        return engines.ArcFaceEmbedder(path, spec.arcface)
+    if spec.id.startswith(OPENCV):
+        return engines.FACTORIES[spec.task](path, device=target)
+    return engines.FACTORIES[spec.task](path)
 
 
 def measure(functions):
     out = [f() for f in functions]  # lượt đầu gồm khởi tạo, không tính
     times = []
+    busy = time.process_time()
     for i in range(RUNS):
         started = time.perf_counter()
         functions[i % len(functions)]()
         times.append((time.perf_counter() - started) * 1000)
-    return statistics.median(times), out
+    return statistics.median(times), (time.process_time() - busy) * 1000 / RUNS, out
 
 
 def difference(spec, a, b):
@@ -84,26 +90,29 @@ read_cache = {"people": read("people.jpg")}
 OPENCV = ("yunet-", "sface-")
 
 
+def load_average() -> str:
+    return f"{os.getloadavg()[0]:.1f}" if hasattr(os, "getloadavg") else "?"  # Windows không có
+
+
 def main():
     gpu = device.DEVICE
-    device.COREML_MODELS = frozenset(s.id for s in BUILTIN)  # đo tất cả, kể cả model đang để CPU
+    device.COREML_MODELS = device.DIRECTML_MODELS = frozenset(s.id for s in BUILTIN)  # đo tất cả, kể cả model đang để CPU
     data = inputs()
-    print(f"thiết bị GPU: {gpu}; {RUNS} lượt, trung vị; tải máy {os.getloadavg()[0]:.1f}")
-    print(f"{'model':22} {'CPU ms':>8} {'GPU ms':>8}  lệch CPU/GPU")
+    print(f"thiết bị GPU: {gpu}; {RUNS} lượt, trung vị; tải máy {load_average()}")
+    print(f"{'model':22} {'CPU ms':>8} {'cpu':>7} {'GPU ms':>8} {'cpu':>7}  lệch CPU/GPU")
     for spec in BUILTIN:
         if not (config.MODELS_DIR / filename(spec.id)).is_file():
             continue
-        cpu_ms, expected = measure(calls(spec, load(spec, "cpu"), *data))
-        row = f"{spec.id:22} {cpu_ms:8.1f}"
-        if gpu == "cpu" or spec.id.startswith(OPENCV):
+        cpu_ms, cpu_busy, expected = measure(calls(spec, load(spec, "cpu"), *data))
+        row = f"{spec.id:22} {cpu_ms:8.1f} {cpu_busy:7.1f}"
+        if gpu == "cpu" or (spec.id.startswith(OPENCV) and gpu != "directml"):
             print(row, "       -  (chỉ CPU)")
             continue
-        engine = load(spec, gpu)
         try:
-            gpu_ms, got = measure(calls(spec, engine, *data))
+            gpu_ms, gpu_busy, got = measure(calls(spec, load(spec, gpu), *data))
             used = device.Session.used[spec.id]
             note = difference(spec, expected, got) if used == gpu else "lỗi GPU, đã lùi về CPU"
-            print(row, f"{gpu_ms:8.1f}  {note}")
+            print(row, f"{gpu_ms:8.1f} {gpu_busy:7.1f}  {note}")
         except Exception as exc:
             print(row, f"   lỗi  {type(exc).__name__}")
 

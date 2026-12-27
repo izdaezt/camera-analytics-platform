@@ -1,6 +1,7 @@
 "use client";
 
 import { TriangleAlert } from "lucide-react";
+import { PeopleLog } from "@/components/monitor/people-log";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { useT } from "@/i18n/client";
@@ -8,7 +9,9 @@ import { monitor } from "@/i18n/messages/monitor";
 import type { Box, MonitorStatus } from "@/lib/contracts";
 import { cn } from "@/lib/utils";
 
-export function Tile({ camera, count, children }: { camera: MonitorStatus["cameras"][number]; count: number | null; children: React.ReactNode }) {
+export function Tile({ camera, count, canViewImages, children }: {
+  camera: MonitorStatus["cameras"][number]; count: number | null; canViewImages: boolean; children: React.ReactNode;
+}) {
   const t = useT(monitor);
   const crowded = count !== null && count >= camera.crowdThreshold;
   return (
@@ -33,7 +36,9 @@ export function Tile({ camera, count, children }: { camera: MonitorStatus["camer
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">{t("totalToday")}</dt>
-              <dd className="text-3xl font-semibold tabular-nums" data-testid="total">{camera.total}</dd>
+              <dd className="text-3xl font-semibold tabular-nums" data-testid="total">
+                {canViewImages && camera.source === "RTSP" ? <PeopleLog cameraId={camera.id} name={camera.name} total={camera.total} /> : camera.total}
+              </dd>
             </div>
           </dl>
         </CardContent>

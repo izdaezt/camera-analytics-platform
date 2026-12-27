@@ -492,3 +492,21 @@ def test_live_rtsp_counts_one_per_loop(real_models_dir, capfd):
     with capfd.disabled():
         print(f"\nRTSP thật: {loops} vòng, đếm {total} người")
     assert SECRET not in out.out + out.err and password not in out.out + out.err
+
+
+def test_sightings_one_picture_per_newly_counted_person():
+    import base64
+
+    import numpy as np
+
+    from app import sources, tracking
+
+    image = np.zeros((720, 1280, 3), dtype=np.uint8)
+    old = tracking.Track(1, (0.1, 0.1, 0.1, 0.3), seen=1.0, confirmed=True)
+    new = tracking.Track(2, (0.5, 0.2, 0.1, 0.3), seen=1.0, confirmed=True)
+    tentative = tracking.Track(3, (0.8, 0.2, 0.1, 0.3), seen=1.0)
+
+    found = sources.sightings(image, tracking.State((old,)), tracking.State((old, new, tentative)))
+
+    assert len(found) == 1 and base64.b64decode(found[0]["image"])[:2] == b"\xff\xd8"
+    assert not image.any()  # khung gốc không bị vẽ đè

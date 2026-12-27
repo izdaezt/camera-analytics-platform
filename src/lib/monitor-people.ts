@@ -1,4 +1,5 @@
 // Lượt người cộng dồn theo ngày địa phương. Một câu upsert nên hai lượt đồng thời không mất số.
+import type { AiSighting } from "./ai";
 import { db } from "./db";
 import { localDate } from "./time";
 
@@ -8,5 +9,11 @@ export async function addPeople(cameraId: string, count: number, now = new Date(
     where: { cameraId_day: { cameraId, day } },
     create: { cameraId, day, total: count },
     update: { total: { increment: count } },
+  });
+}
+
+export async function addSightings(cameraId: string, sightings: AiSighting[]) {
+  await db.personSighting.createMany({
+    data: sightings.map((s) => ({ cameraId, createdAt: new Date(s.at * 1000), snapshot: new Uint8Array(Buffer.from(s.image, "base64")) })),
   });
 }

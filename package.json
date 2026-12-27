@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local.ps1 start -SkipBuild",
+    "local:build": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local.ps1 start",
+    "local:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local.ps1 stop",
     "dev": "next dev",
     "build": "prisma generate && next build",
     "build:vercel": "node scripts/vercel-build.mjs",

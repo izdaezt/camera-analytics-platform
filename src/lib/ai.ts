@@ -97,7 +97,8 @@ export async function aiUploadModel(file: Blob, filename: string, task: ModelTas
 }
 
 export type AiSource = { id: string; url: string; username: string; password: string; fps: number; liveFps: number; detect: boolean };
-export type AiSourceStatus = { id: string; state: "connecting" | "running" | "error"; error: string | null; count: number; newPeople: number };
+export type AiSighting = { at: number; image: string }; // at: giây Unix, image: JPEG base64
+export type AiSourceStatus = { id: string; state: "connecting" | "running" | "error"; error: string | null; count: number; newPeople: number; sightings?: AiSighting[] };
 
 /** Trạng thái mong muốn của mọi nguồn RTSP (nguồn thiếu thì AI dừng). */
 export async function aiPutSources(sources: AiSource[]) {

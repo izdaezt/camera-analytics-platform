@@ -35,8 +35,8 @@ Docker CPU ở trên vẫn là mặc định và không đổi. Dịch vụ AI c
 
 | Biến | Giá trị | Ý nghĩa |
 |---|---|---|
-| `AI_DEVICE` | `auto` (mặc định), `cpu`, `coreml`, `cuda` | thiết bị suy luận. YuNet và SFace chạy bằng OpenCV nên luôn ở CPU |
-| `AI_DECODE` | `auto` (mặc định), `cpu`, `videotoolbox`, `cuda` | giải mã video RTSP; `auto` đi theo `AI_DEVICE` |
+| `AI_DEVICE` | `auto` (mặc định), `cpu`, `coreml`, `cuda`, `directml` (Windows) | thiết bị suy luận. YuNet và SFace chạy bằng OpenCV trên CPU, trừ `directml`: chạy qua ONNX Runtime trên GPU |
+| `AI_DECODE` | `auto` (mặc định), `cpu`, `videotoolbox`, `cuda`, `dxva2`, `d3d11va` (Windows) | giải mã video RTSP; `auto` đi theo `AI_DEVICE` |
 
 Đang chạy trên gì: `GET /health` của dịch vụ AI trả `device`, `decode` và `models` (thiết bị thật của từng model đã nạp); log có dòng `Suy luận: ..., giải mã video: ...` và `Model <id> chạy trên <thiết bị>`.
 
@@ -116,6 +116,56 @@ Cần driver NVIDIA đủ mới cho CUDA 13 và NVIDIA Container Toolkit.
     docker compose exec ai python -c "import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8000/health').read().decode())"
 
 `/health` phải trả `"device":"cuda"`. `models` chỉ có sau khi đã phân tích ít nhất một khung; `cpu` ở đó nghĩa là model đã lùi về CPU. Quay lại CPU: bỏ `-f docker-compose.nvidia.yml`.
+
+### Windows (DirectML + DXVA2, `scripts/local.ps1`)
+`local.ps1 start` cài `onnxruntime-directml` thay cho `onnxruntime` (hai gói chung thư mục, chỉ cài một) và PyAV (`ai/requirements-windows.txt`). Chạy được với mọi card DirectX 12, không cần CUDA hay driver mới. Không có GPU dùng được thì tự lùi về CPU. Tắt: `AI_DEVICE=cpu` trong `.env`. `/health` phải trả `"device":"directml","decode":"dxva2"`.
+
+Nguyên tắc (27/12/2026): khâu nào GPU tốt hơn CPU thì chạy GPU, còn lại để CPU. "Tốt hơn" = nhanh hơn, hoặc nhanh tương đương mà tốn ít CPU hơn.
+
+Số đo trên i5-12400F, GTX 1660 SUPER, driver 461.92 (`scripts/bench_device.py 30`). "ms" là thời gian mỗi lượt (trung vị), "CPU" là thời gian CPU mà tiến trình tiêu tốn mỗi lượt, gồm cả chép dữ liệu CPU-GPU. App đang chạy camera thật trong lúc đo nên số có nhiễu, coi là gần đúng.
+
+| Model | CPU: ms / CPU | DirectML: ms / CPU | Lệch kết quả | Chạy trên |
+|---|---|---|---|---|
+| yolox-tiny (người, mặc định) | 31,4 / 92 | 9,0 / 10 | 5e-6 | GPU |
+| yolox-s | 109 / 341 | 24,9 / 23 | 6e-5 | GPU |
+| youtureid (nhận lại người) | 24,2 / 85 | 8,0 / 8 | 2e-7 | GPU |
+| yunet-2023mar (tìm mặt) | 18,6 / 62 | 13,3 / 17 | 1e-4 pixel | GPU |
+| sface-2021dec | 8,5 / 34 | 3,1 / 3 | 1-cos 7e-7 | GPU |
+| sface-2021dec-int8 | 18,8 / 61 | 20,5 / 18 | 1-cos 2e-4 | GPU (tốc độ tương đương, ít CPU hơn) |
+| w600k-r50 / adaface-ir101 | 90 / 350 và 662 / 2506 | 13 / 13 và 21 / 19 | 1-cos 1e-6 | GPU |
+| yolov9-t-384 / s-608 (biển số) | 21,5 / 89 và 129 / 484 | 13,1 / 14 và 30 / 28 | 1e-4 | GPU |
+| lpd-yunet (biển số) | 11,7 / 39 | 4,2 / 5 | 0 | GPU |
+| cct-s OCR | 14,9 / 58 | 7,5 / 8 | 0 | GPU |
+| MiniFASNet (người thật, 2 tệp) | 3,9 / 26 | 3,9 / 4 | 0 | GPU (tốc độ tương đương, ít CPU hơn) |
+| cct-xs OCR | 2,0 / 10 | 4,0 / 5 | 0 | **CPU**: GPU chậm gấp đôi |
+| yunet-2023mar-int8 | 35 / 96 | 74 / 79 | lệch tới 290 pixel | **CPU**: GPU chậm và sai |
+| Model tải lên | đo lúc nạp | đo lúc nạp | phải dưới 1% | GPU chỉ khi khớp và không chậm hơn quá 10% |
+
+- YuNet trên GPU: mỗi cỡ ảnh một phiên có đầu vào cố định (giữ 16 cỡ gần nhất). Lần đầu gặp một cỡ ảnh mới mất thêm khoảng 0,1 giây. Phiên cỡ tự do thì ảnh nhỏ chậm hơn CPU (320x240: 8 ms so với 2 ms).
+- Kết quả `/analyze` trên 5 ảnh mẫu (mặt, người, biển số) giữa `AI_DEVICE=cpu` và `directml`: cùng số mặt, người, chữ biển số, điểm người thật; vector mặt lệch từng phần tử tối đa 4e-4 (không phải đăng ký lại).
+- Model tải lên có chiều đầu vào để trống ngoài chiều batch thì không đo được, chạy CPU.
+- DirectML chạy từng lệnh một (khoá chung trong `app/device.py`). GPU lỗi lúc nạp hay lúc chạy thì model đó chuyển sang CPU.
+
+Phần còn lại của đường camera (khung 1080p; ms / CPU mỗi lượt):
+
+| Khâu | CPU | GPU | Chọn |
+|---|---|---|---|
+| Giải mã H.264/H.265 | OpenCV: 5,3 / 10,8 (đổi mọi khung) | DXVA2: 3,8 / 7,0 | GPU (DXVA2) |
+| Đổi NV12 sang BGR | 1,5 / 5,1 | OpenCL: 4,4 / 4,3 | CPU: chậm gần gấp ba |
+| Thu 1080p về 1280 | 2,8 / 9,4 | OpenCL: 4,1 / 2,7 | CPU: GPU chậm hơn rõ (khoảng 1,5 lần) dù ít CPU hơn |
+| Thu 1080p về 960 | 0,5 / 1,6 | OpenCL: 3,0 / 2,3 | CPU |
+| Thu nhỏ cho model (1080p về 416) | 0,2 | OpenCL: 2,2 / 2,0 | CPU |
+| Cắt căn mặt (warpAffine 112) | 0,04 | OpenCL: 3,3 / 2,3 | CPU |
+| Đổi thứ tự kênh, chuẩn hoá đầu vào | 0,6 | chưa đo (quá nhỏ so với chi phí chép đi về) | CPU |
+| Hậu xử lý (lọc trùng, bám người) | dưới 1 ms, mã tuần tự | không có bản GPU | CPU |
+| Nén JPEG 960 xem trực tiếp | 0,9 / 0,8 | không có: NVIDIA không nén MJPEG qua DXVA/NVENC, `mjpeg_qsv` cần GPU Intel (máy không có), nvJPEG cần CUDA và thêm thư viện | CPU |
+
+- Giải mã xong, khung vẫn được tải về RAM vì mọi khâu sau chạy trên CPU hoặc nhận mảng từ CPU.
+- NVDEC qua CUDA (`AI_DECODE=cuda`) mở được trên máy này, ảnh giống DXVA2 từng pixel, tốn CPU ít hơn 0-30% trên tệp thử. Chưa đổi mặc định vì chưa thử với camera RTSP thật và mỗi luồng tạo thêm ngữ cảnh CUDA trên GPU 6 GB.
+- Giải mã 4 luồng tệp 1080p25 (% một nhân CPU, lấy 1 khung trên 5 / lấy mọi khung): H.264 OpenCV 67 / 129, DXVA2 36 / 103; H.265 OpenCV 85 / 177, DXVA2 37 / 113. D3D11VA tốn hơn DXVA2 (H.264: 86 / 150).
+- Cả dịch vụ AI với 4 camera giả 1080p25 (RTSP/TCP, nhận diện 5 khung/giây), % toàn CPU: không ai xem 26% còn 7%; đang xem 25 khung/giây 50% còn 17% (riêng việc hoãn thu nhỏ khung nhận diện: 50% còn 39% khi chưa dùng GPU). Đo trước khi chuyển thêm model mặt lên GPU; đường camera không dùng các model đó.
+
+Chưa đo: chạy nhiều giờ, bộ nhớ GPU khi nhiều camera và nhiều cỡ ảnh.
 
 ## Nâng cấp sang ID UUID v7 (migration `20261225200000_uuid_v7`)
 Migration đổi **mọi** ID bản ghi đang có sang UUID v7, giữ nguyên liên kết; chạy tự động khi container web khởi động (`prisma migrate deploy`).

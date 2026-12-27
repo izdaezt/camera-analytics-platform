@@ -1,8 +1,9 @@
+import cv2
 import numpy as np
 import onnxruntime as ort
 import pytest
 
-from app import decode, device, sources
+from app import decode, device, engines, sources
 
 ALL = ["CoreMLExecutionProvider", "CUDAExecutionProvider", "CPUExecutionProvider"]
 CPU_ONLY = ["AzureExecutionProvider", "CPUExecutionProvider"]
@@ -23,6 +24,55 @@ def test_only_measured_models_use_coreml():
     for slower in ("cct-s-v2-ocr", "minifasnet-v2-v1se", "yolov9-t-384-plate", "yolov9-s-608-plate", "sface-2021dec", "custom-0123"):
         assert device.providers(slower, "coreml") == ["CPUExecutionProvider"]
     assert device.providers("yolox-tiny", "cpu") == ["CPUExecutionProvider"]
+
+
+def test_directml_on_windows():
+    dml = ["DmlExecutionProvider", "CPUExecutionProvider"]
+    assert device.resolve("", dml) == "directml" and device.resolve("directml", dml) == "directml"
+    assert device.resolve("directml", CPU_ONLY) == "cpu" and device.resolve("cpu", dml) == "cpu"
+    assert device.providers("yolox-tiny", "directml")[0] == "DmlExecutionProvider"
+    for slower in ("cct-xs-v2-ocr", "yunet-2023mar-int8"):
+        assert device.providers(slower, "directml") == ["CPUExecutionProvider"]
+    for faster in ("yunet-2023mar", "sface-2021dec", "minifasnet-v2-v1se", "custom-0123"):  # custom: còn phải đo lúc nạp
+        assert device.providers(faster, "directml")[0] == "DmlExecutionProvider"
+    windows = ["d3d11va", "dxva2"]
+    assert decode.resolve("", windows, "directml", "win32") == "dxva2"
+    assert decode.resolve("", ["d3d11va"], "directml", "win32") == "d3d11va"
+    assert decode.resolve("", [], "directml", "win32") == "cpu"
+    assert decode.resolve("", windows, "cpu", "win32") == "cpu"
+    assert decode.resolve("d3d11va", windows, "directml", "win32") == "d3d11va"
+
+
+def test_directml_runs_one_at_a_time(monkeypatch):
+    class Dml(Fake):
+        def run(self, outputs, feeds):
+            assert device.DML_LOCK.locked()
+            return [np.zeros(1)]
+
+    def make(path, options, providers):
+        assert device.DML_LOCK.locked() and not options.enable_mem_pattern
+        assert options.execution_mode == ort.ExecutionMode.ORT_SEQUENTIAL
+        return Dml("DmlExecutionProvider")
+
+    monkeypatch.setattr(ort, "InferenceSession", make)
+    monkeypatch.setattr(device.Session, "used", {})
+    session = device.Session("/m/yolox-tiny.onnx", ort.SessionOptions(), "directml")
+    session.run(None, {})
+    assert session.device == "directml" and not device.DML_LOCK.locked()
+
+
+def test_dead_camera_is_not_opened_twice_on_windows(monkeypatch):
+    def silent(*args):
+        raise TimeoutError
+
+    def opencv(*args):
+        assert not args, "OpenCV không được mở lại camera không trả lời"
+        return "đóng"
+
+    monkeypatch.setattr(decode, "DECODE", "dxva2")
+    monkeypatch.setattr(decode, "HwCapture", silent)
+    monkeypatch.setattr(sources.cv2, "VideoCapture", opencv)
+    assert sources.open_decoder("rtsp://h/x", "tcp", 1) == "đóng"
 
 
 def test_decode_choice():
@@ -103,3 +153,32 @@ def test_hardware_decode_starts_at_a_keyframe_and_skips_bad_packets(monkeypatch)
     assert seen == ["key", "p3"]
     capture.release()
     assert not capture.isOpened()
+
+
+@pytest.mark.skipif("DmlExecutionProvider" not in ort.get_available_providers(), reason="không có DirectML")
+def test_yunet_and_sface_on_directml_match_opencv(fixtures, real_models_dir):
+    detector_path = str(real_models_dir / "yunet-2023mar.onnx")
+    embedder_path = str(real_models_dir / "sface-2021dec.onnx")
+    cpu, gpu = (engines.FaceDetector(detector_path, device=d) for d in ("cpu", "directml"))
+    slow, fast = (engines.FaceEmbedder(embedder_path, device=d) for d in ("cpu", "directml"))
+    assert gpu.graph is not None and fast.gpu is not None and slow.gpu is None
+    for name in ("face_a.jpg", "face_b.jpg", "people.jpg", "plate_car.jpg"):
+        image = cv2.imread(str(fixtures / name))
+        expected, got = cpu.detect(image), gpu.detect(image)
+        assert expected.shape == got.shape and np.allclose(expected, got, atol=1e-2)
+        for face in expected:
+            assert np.allclose(slow.embed(image, face), fast.embed(image, face), atol=1e-4)
+    assert device.Session.used["yunet-2023mar"] == "directml"
+
+
+@pytest.mark.skipif("DmlExecutionProvider" not in ort.get_available_providers(), reason="không có DirectML")
+def test_uploaded_model_is_measured_once_and_matches(fixtures, real_models_dir, tmp_path, monkeypatch):
+    monkeypatch.setattr(device.Session, "verdicts", {})
+    image = cv2.imread(str(fixtures / "face_a.jpg"))
+    for builtin, cls in (("yunet-2023mar", engines.FaceDetector), ("sface-2021dec", engines.FaceEmbedder)):
+        path = tmp_path / f"custom-{builtin[:5]}.onnx"
+        path.write_bytes((real_models_dir / f"{builtin}.onnx").read_bytes())
+        engine = cls(str(path), device="directml")
+        assert set(device.Session.verdicts) >= {path.stem}  # đã đo, kết quả đo tuỳ máy
+        if cls is engines.FaceDetector:
+            assert len(engine.detect(image)) == 1

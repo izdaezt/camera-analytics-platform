@@ -69,3 +69,14 @@ Sổ chính của dự án. Mở lại dự án thì đọc file này trước.
 ## 2026-12-26: video RTSP giật
 - Nguyên nhân: mạng Docker trên Mac (2,5 khung/giây), vòng đọc bỏ khung dồn cục, đọc bằng TCP. Đã sửa: chạy AI trên macOS (`scripts/gpu.sh start`), phát theo PTS qua đệm 0,4 giây, UDP trước rồi lùi TCP.
 - Đo Cầu 1 sau sửa (nhận diện tắt): 29,7-30,1 khung/giây, đứng lâu nhất 0,15 giây. QA độc lập (camera giả): đạt. Còn mở: V1 hình mặc định 25; V2 đệm 0,4 giây không đủ nếu khung về cụm cách 1 giây; V3 UDP mất gói không tự lùi TCP; V4 udp bị chặn báo lỗi sau ~32 giây; V5 cảnh báo libavdevice nạp hai lần.
+
+## 2026-12-27: chạy không Docker, lịch sử lượt người, GPU
+- Chạy trên Windows: `npm run local` hoặc `start.cmd` (`scripts/local.ps1`). Máy này không có Docker nên **chưa chạy `verify.py`**.
+- AC-A (bấm số lượt người xem giờ và ảnh, camera RTSP): QA đạt, `e2e/qa-people-log.spec.ts`; đã kiểm đầu cuối bằng camera giả.
+- AC-B (suy luận DirectML, giải mã DXVA2): QA đạt trên camera giả; đo trên 4 camera thật: dịch vụ AI 47% -> 26% CPU.
+- Còn lại: (nhẹ) danh sách hiện mọi ngày còn lưu trong khi số trên thẻ là hôm nay; (nhẹ) "Xem thêm" lỗi thì mất nút; chưa rà bảo mật cho ảnh lượt người; chưa thử chạy dài.
+
+## 2026-12-27 (tối): lịch sử đếm người và GPU đợt 2
+- Lịch sử đếm người: mặc định "Hôm nay", có "Tất cả"; "Xem thêm" lỗi thì giữ danh sách và bấm lại được. QA đạt.
+- GPU: chỉ chuyển khâu mà GPU tốt hơn CPU (YuNet, SFace, MiniFASNet lên DirectML; yunet int8, cct-xs, đổi màu/resize, nén JPEG ở CPU). QA đạt; pytest còn 1 test hỏng do Windows không cho tạo symlink.
+- Còn lại: chưa chạy verify.py (không có Docker), chưa rà bảo mật ảnh người đã lưu, chưa thử chạy dài; NVDEC (`AI_DECODE=cuda`) mở được nhưng chưa thử với camera thật.

@@ -1,0 +1,5 @@
+# Windows chạy trực tiếp (scripts/local.ps1): GPU qua DirectML (mọi card DirectX 12) và giải mã DXVA2 bằng PyAV.
+# Cài cùng requirements.txt đã bỏ dòng onnxruntime: onnxruntime và onnxruntime-directml chung thư mục gói.
+onnxruntime-directml==1.24.4
+onnx==1.24.0
+av==19.1.0

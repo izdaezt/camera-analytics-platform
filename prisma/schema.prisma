@@ -57,6 +57,7 @@ model Camera {
   detect         Boolean       @default(true) // tắt: chỉ xem hình, không nhận diện, không đếm, không cảnh báo
   groups         CameraGroup[]
   peopleDaily    PeopleDaily[]
+  sightings      PersonSighting[]
   events         Event[]
   samples        CrowdSample[]
 }
@@ -81,6 +82,18 @@ model PeopleDaily {
   total    Int    @default(0)
 
   @@id([cameraId, day])
+}
+
+// Ảnh của từng lượt người (camera RTSP), xoá theo EVENT_RETENTION_DAYS.
+model PersonSighting {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  cameraId  String   @db.Uuid
+  camera    Camera   @relation(fields: [cameraId], references: [id], onDelete: Cascade)
+  snapshot  Bytes
+  createdAt DateTime @default(now())
+
+  @@index([cameraId, createdAt])
+  @@index([createdAt])
 }
 
 model Person {

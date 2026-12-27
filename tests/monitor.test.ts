@@ -15,6 +15,7 @@ function fakes(cameras: RtspCamera[], statuses: () => AiSourceStatus[]) {
   const samples: [string, number][] = [];
   const added: [string, number][] = [];
   const logs: string[] = [];
+  const shots: [string, number][] = [];
   const deps: MonitorDeps = {
     cameras: async () => cameras,
     putSources: async (sources) => (sent.push(sources), statuses()),
@@ -24,13 +25,14 @@ function fakes(cameras: RtspCamera[], statuses: () => AiSourceStatus[]) {
       return `mk-${stored}`;
     },
     addPeople: async (id, n) => void added.push([id, n]),
+    addSightings: async (id, list) => void shots.push([id, list.length]),
     sampleCrowd: async (id, n) => void samples.push([id, n]),
     recordDetection: async (d, snapshot) => (await snapshot(), events.push(d.label), true),
     thumbnail: async () => null,
     now: () => new Date(),
     log: (message) => void logs.push(message),
   };
-  return { deps, sent, events, samples, added, logs };
+  return { deps, sent, events, samples, added, logs, shots };
 }
 
 test("giám sát: gửi mật khẩu đã giải mã, ghi mẫu, cảnh báo khi đạt ngưỡng, cộng lượt người", async () => {
@@ -118,4 +120,20 @@ test("vòng lặp không chạy chồng và vẫn tiếp tục sau lỗi", async
   });
   console.error = original;
   assert.equal(most, 1);
+});
+
+test("giám sát: ảnh lượt người ghi lỗi thì giữ lại, lượt sau ghi tiếp; camera tắt nhận diện không ghi", async () => {
+  sourceStates().clear();
+  let sightings = [{ at: 1, image: "AA==" }];
+  const f = fakes([camera("a"), camera("b", { detect: false })], () => [status("a", { sightings }), status("b", { sightings })]);
+  const add = f.deps.addSightings;
+  f.deps.addSightings = async () => {
+    throw new Error("db");
+  };
+  const tick = createMonitor(f.deps);
+  await tick();
+  sightings = [{ at: 2, image: "AA==" }];
+  f.deps.addSightings = add;
+  await tick();
+  assert.deepEqual(f.shots, [["a", 2]]);
 });

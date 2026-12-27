@@ -4,6 +4,7 @@
 """
 
 import asyncio
+import base64
 import json
 import logging
 import os
@@ -32,6 +33,7 @@ UDP_WAIT = 5.0  # chế độ auto: ngần này giây không nhận được gì
 TCP_PIN_SECONDS = 600.0  # camera đã lùi về TCP: trong ngần này giây nối lại thẳng bằng TCP, sau đó thử lại UDP
 MAX_WIDTH = 1280  # khung lớn hơn được thu lại trước khi đếm
 JPEG_WIDTH = 960
+SIGHTINGS = 32  # ảnh lượt người chờ web lấy (mỗi camera); web không lấy kịp thì bỏ ảnh cũ nhất
 STREAM_SECONDS = 60.0  # hết giờ thì trình duyệt nối lại, nhờ đó quyền được kiểm tra lại
 WATCHED_SECONDS = 3.0  # không ai xem thì chỉ giải mã đủ khung để đếm
 # Đệm hình trực tiếp: đường truyền giao khung dồn cục, giữ lại chừng này giây để phát đều nhịp (như VLC).
@@ -142,6 +144,23 @@ def shrink(image, width: int):
     return cv2.resize(image, (width, round(h * width / w)), interpolation=cv2.INTER_AREA)
 
 
+def sightings(image, before: tracking.State, after: tracking.State) -> list[dict]:
+    """Một ảnh cho mỗi người vừa được tính lượt: cả khung hình, khoanh đúng người đó."""
+    known = {t.id for t in before.tracks if t.confirmed}
+    found = []
+    for track in after.tracks:
+        if not track.confirmed or track.id in known:
+            continue
+        frame = image.copy()
+        h, w = frame.shape[:2]
+        x, y, bw, bh = track.box
+        cv2.rectangle(frame, (int(x * w), int(y * h)), (int((x + bw) * w), int((y + bh) * h)), (248, 189, 56), 2)
+        data = encode(shrink(frame, JPEG_WIDTH))
+        if data is not None:
+            found.append({"at": time.time(), "image": base64.b64encode(data).decode()})
+    return found
+
+
 def transport_setting(value: str) -> str:
     value = (value or "auto").strip().lower()
     if value not in ("auto", "udp", "tcp"):
@@ -206,6 +225,9 @@ def open_decoder(url: str, transport: str, open_timeout: float, started=None, al
             failed = type(exc).__name__
             if alive is not None and not alive.is_set():
                 return None
+            # Windows: camera không trả lời thì OpenCV cũng vậy, thử tiếp chỉ làm lâu gấp đôi mỗi lượt nối.
+            if decode.DECODE in decode.WINDOWS_KINDS and isinstance(exc, (TimeoutError, ConnectionError)):
+                return cv2.VideoCapture()
     with opencv_transport(transport):
         if started:
             started.set()
@@ -293,6 +315,7 @@ class Source:
         self.count = 0
         self.problem = None  # lỗi đếm người (kết nối vẫn tốt)
         self.new = pending
+        self.seen = deque(maxlen=SIGHTINGS)  # ảnh lượt người chưa trả về web
         self.width = self.height = 0
         self.updated = time.time()
         url = None if error else build_url(config.url, config.username, config.password)
@@ -395,7 +418,8 @@ class Source:
                     show = live >= self.fps or stamp >= show_at - 0.5 / live
                     if show:
                         show_at = max(show_at + 1.0 / live, stamp)
-                    counted = shrink(image, MAX_WIDTH) if self.config.detect else None
+                    # Thu nhỏ cho nhận diện làm ở luồng _process: chỉ khung được đếm mới tốn CPU.
+                    counted = image if self.config.detect else None
                     picture = shrink(image, JPEG_WIDTH) if show else None
                     with self.cond:
                         if self.state != "running":
@@ -439,6 +463,7 @@ class Source:
                 if self.stopped.is_set():
                     return
                 done, read_at, image = self.frame
+            image = shrink(image, MAX_WIDTH)
             next_at = max(next_at + 1.0 / self.fps, time.monotonic())
             if paused:  # bật lại: người còn đứng đó không bị đếm thêm lượt
                 tracks, paused = tracking.resume(tracks, read_at), False
@@ -455,8 +480,10 @@ class Source:
                 continue
             if not self.config.detect:  # tắt trong lúc đang đếm: bỏ cả kết quả lẫn lượt
                 continue
+            shots = sightings(image, tracks, found[0])
             tracks, boxes, ids = found
             with self.cond:
+                self.seen.extend(shots)
                 if self.state != "running":  # mất kết nối trong lúc đang đếm
                     self.new += tracks.new
                     continue
@@ -469,15 +496,17 @@ class Source:
                 self.updated = time.time()
 
     def snapshot(self) -> dict:
-        """Đọc newPeople xong thì về 0."""
+        """Đọc newPeople và sightings xong thì xoá."""
         with self.cond:
             new, self.new = self.new, 0
+            shots = list(self.seen)
+            self.seen.clear()
             detect = self.config.detect
             failed = detect and self.state == "running" and self.problem
             return {
                 "id": self.config.id, "state": "error" if failed else self.state,
                 "error": self.problem if failed else self.error, "count": self.count if detect else 0,
-                "newPeople": new, "width": self.width, "height": self.height, "updatedAt": self.updated,
+                "newPeople": new, "sightings": shots, "width": self.width, "height": self.height, "updatedAt": self.updated,
             }
 
     def latest(self) -> tuple[bytes, str, int] | None:

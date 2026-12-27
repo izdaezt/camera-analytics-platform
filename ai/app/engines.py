@@ -1,10 +1,11 @@
 """Bọc từng loại model. Nhận ảnh BGR, trả box tính theo pixel (x1, y1, x2, y2).
-Thiết bị chạy (CPU/GPU) do app/device.py chọn cho model ONNX Runtime; model cv2 ở CPU.
+Thiết bị chạy (CPU/GPU) do app/device.py chọn. YuNet, SFace: cv2 trên CPU, hoặc ONNX Runtime khi lên được DirectML.
 
 onnxruntime chạy song song an toàn; đối tượng cv2 thì không nên có khoá riêng.
 """
 
 import threading
+from collections import OrderedDict
 from pathlib import Path
 
 import cv2
@@ -12,7 +13,7 @@ import numpy as np
 import onnxruntime as ort
 
 from .config import ORT_THREADS
-from .device import DEVICE, Session
+from .device import DEVICE, Session, providers
 
 cv2.setNumThreads(ORT_THREADS)
 # Bỏ cảnh báo vô hại của OpenCV 5 ("Targets are not supported by the new graph engine").
@@ -21,14 +22,56 @@ cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_ERROR)
 ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_"
 
 
-def session(path: str, spin: bool = True, device: str = DEVICE) -> Session:
+def _options(spin: bool = True) -> ort.SessionOptions:
     opts = ort.SessionOptions()
     opts.intra_op_num_threads = ORT_THREADS
     opts.log_severity_level = 3
     # Model chạy liên tục cho camera: không để luồng quay chờ đốt CPU giữa hai khung.
     if not spin:
         opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
-    return Session(path, opts, device)
+    return opts
+
+
+def session(path: str, spin: bool = True, device: str = DEVICE) -> Session:
+    return Session(path, _options(spin), device)
+
+
+def _on_directml(path: str, device: str) -> bool:
+    return providers(Path(path).name.split(".")[0], device)[0] == "DmlExecutionProvider"
+
+
+def _dynamic_size(path: str) -> bytes:
+    """Tệp YuNet ghi cứng đầu vào 640x640 (cv2 bỏ qua). Đổi thành cỡ tự do h, w để ONNX Runtime nhận cỡ khác."""
+    import onnx  # chỉ cần cho đường DirectML (requirements-windows.txt)
+
+    model = onnx.load(path)
+    graph = model.graph
+    dims = graph.input[0].type.tensor_type.shape.dim
+    dims[2].dim_param, dims[3].dim_param = "h", "w"
+    del graph.value_info[:]
+    for output in graph.output:
+        output.type.tensor_type.ClearField("shape")
+    return model.SerializeToString()
+
+
+def yunet_decode(outputs: dict[str, np.ndarray], width: int, height: int, score_th: float) -> np.ndarray:
+    """Hậu xử lý giống cv2.FaceDetectorYN; width, height là cỡ ảnh đã đệm cho chia hết 32."""
+    rows = []
+    for stride in (8, 16, 32):
+        cols = width // stride
+        cls, obj = (np.clip(outputs[f"{k}_{stride}"].reshape(-1), 0, 1) for k in ("cls", "obj"))
+        score = np.sqrt(cls * obj)
+        found = np.nonzero(score > score_th)[0]
+        box = outputs[f"bbox_{stride}"].reshape(-1, 4)[found]
+        points = outputs[f"kps_{stride}"].reshape(-1, 10)[found]
+        cell = np.stack([found % cols, found // cols], 1).astype(np.float32)
+        center, size = (cell + box[:, :2]) * stride, np.exp(box[:, 2:]) * stride
+        rows.append(np.hstack([center - size / 2, size, (points + np.tile(cell, 5)) * stride, score[found, None]]))
+    faces = np.vstack(rows).astype(np.float32)
+    if len(faces) > 1:  # cv2 lọc trùng trên box làm tròn xuống số nguyên, giữ tối đa 500
+        keep = cv2.dnn.NMSBoxes(faces[:, :4].astype(np.int32).tolist(), faces[:, 14].tolist(), score_th, 0.3, top_k=500)
+        faces = faces[np.asarray(keep, int).reshape(-1)]
+    return faces
 
 
 def _nms(boxes: np.ndarray, scores: np.ndarray, score_th: float, iou_th: float) -> list[int]:
@@ -41,19 +84,54 @@ def _nms(boxes: np.ndarray, scores: np.ndarray, score_th: float, iou_th: float) 
 
 class FaceDetector:
     MAX_SIDE = 960
+    MAX_SHAPES = 16  # số cỡ ảnh giữ sẵn phiên GPU (mỗi cỡ ảnh thêm một cỡ thử lại 320)
 
-    def __init__(self, path: str, score: float = 0.8):
+    def __init__(self, path: str, score: float = 0.8, device: str = DEVICE):
         self.model = cv2.FaceDetectorYN.create(path, "", (320, 320), score, 0.3, 500)
         self.lock = threading.Lock()
+        self.path, self.score, self.device = path, score, device
+        self.graph, self.sessions = None, OrderedDict()  # (cao, rộng) -> Session trên GPU
+        if _on_directml(path, device):
+            self.graph = _dynamic_size(path)
+            if self._session(640, 640).device != "directml":
+                self.graph = None
+                self.sessions.clear()
+        else:
+            Session.used[Path(path).stem] = "cpu"
+
+    def _session(self, height: int, width: int) -> Session:
+        """DirectML chỉ nhanh khi cỡ vào cố định: mỗi cỡ một phiên (tạo mất khoảng 0,1 giây)."""
+        found = self.sessions.pop((height, width), None)
+        if found is None:
+            options = _options(spin=False)
+            options.add_free_dimension_override_by_name("h", height)
+            options.add_free_dimension_override_by_name("w", width)
+            found = Session(self.path, options, self.device, graph=self.graph)
+        self.sessions[height, width] = found
+        if len(self.sessions) > self.MAX_SHAPES:
+            self.sessions.popitem(last=False)
+        return found
+
+    def _run_gpu(self, img: np.ndarray) -> np.ndarray:
+        h, w = img.shape[:2]
+        width, height = (w + 31) // 32 * 32, (h + 31) // 32 * 32
+        padded = cv2.copyMakeBorder(img, 0, height - h, 0, width - w, cv2.BORDER_CONSTANT)
+        model = self._session(height, width)
+        names = [o.name for o in model.get_outputs()]
+        out = model.run(None, {model.get_inputs()[0].name: cv2.dnn.blobFromImage(padded)})
+        return yunet_decode(dict(zip(names, out)), width, height, self.score)
 
     def _detect(self, img: np.ndarray, max_side: int) -> np.ndarray:
         h, w = img.shape[:2]
         r = min(1.0, max_side / max(h, w))
         small = img if r == 1.0 else cv2.resize(img, (round(w * r), round(h * r)), interpolation=cv2.INTER_AREA)
         with self.lock:
-            self.model.setInputSize((small.shape[1], small.shape[0]))
-            _, faces = self.model.detect(small)
-        if faces is None:
+            if self.graph is None:
+                self.model.setInputSize((small.shape[1], small.shape[0]))
+                _, faces = self.model.detect(small)
+            else:
+                faces = self._run_gpu(small)
+        if faces is None or not len(faces):
             return np.empty((0, 15), np.float32)
         faces = faces.copy()
         faces[:, :14] /= r
@@ -76,14 +154,22 @@ def _unit(vec: np.ndarray) -> list[float]:
 class FaceEmbedder:
     """Định dạng SFace: OpenCV tự cắt căn chỉnh, đầu vào RGB thô 0..255."""
 
-    def __init__(self, path: str):
+    def __init__(self, path: str, device: str = DEVICE):
         self.model = cv2.FaceRecognizerSF.create(path, "")
         self.lock = threading.Lock()
+        self.gpu = session(path, spin=False, device=device) if _on_directml(path, device) else None
+        if self.gpu and self.gpu.device != "directml":
+            self.gpu = None
+        if not self.gpu:
+            Session.used[Path(path).stem] = "cpu"
 
     def embed(self, img: np.ndarray, face: np.ndarray) -> list[float]:
         with self.lock:
             aligned = self.model.alignCrop(img, face)
-            vec = self.model.feature(aligned).flatten().copy()
+            vec = None if self.gpu else self.model.feature(aligned).flatten().copy()
+        if self.gpu:
+            blob = cv2.dnn.blobFromImage(aligned, 1, (112, 112), (0, 0, 0), swapRB=True)
+            vec = self.gpu.run(None, {self.gpu.get_inputs()[0].name: blob})[0].reshape(-1)
         return _unit(vec)
 
 

@@ -1,10 +1,10 @@
 // Vòng giám sát camera RTSP ở máy chủ: chạy cả khi không ai mở trang.
-import { aiPutSources, aiSourceFrame, type AiSource, type AiSourceStatus } from "./ai";
+import { aiPutSources, aiSourceFrame, type AiSighting, type AiSource, type AiSourceStatus } from "./ai";
 import { decryptSecret } from "./camera-secret";
 import { db } from "./db";
 import { recordDetection, sampleCrowd } from "./events";
 import { thumbnail } from "./images";
-import { addPeople } from "./monitor-people";
+import { addPeople, addSightings } from "./monitor-people";
 import { sourceStates } from "./monitor-state";
 
 export type RtspCamera = { id: string; rtspUrl: string | null; rtspUser: string | null; rtspSecret: string | null; crowdThreshold: number; analyzeFps: number; liveFps: number; detect: boolean };
@@ -19,6 +19,7 @@ export const defaultMonitorDeps = {
   frame: async (id: string) => (await aiSourceFrame(id))?.image ?? null,
   decrypt: decryptSecret,
   addPeople,
+  addSightings,
   sampleCrowd,
   recordDetection,
   thumbnail,
@@ -35,6 +36,7 @@ const describe = (error: unknown) => {
 
 export function createMonitor(deps: MonitorDeps = defaultMonitorDeps) {
   const pending = new Map<string, number>(); // lượt người AI đã trả nhưng chưa ghi được
+  const shots = new Map<string, AiSighting[]>(); // ảnh lượt người chưa ghi được
   let logged = new Set<string>();
 
   return async function tick() {
@@ -50,6 +52,7 @@ export function createMonitor(deps: MonitorDeps = defaultMonitorDeps) {
       const byId = new Map(cameras.map((c) => [c.id, c]));
       for (const id of states.keys()) if (!byId.has(id)) states.delete(id);
       for (const id of pending.keys()) if (!byId.has(id)) pending.delete(id);
+      for (const id of shots.keys()) if (!byId.has(id)) shots.delete(id);
 
       const sources: AiSource[] = [];
       for (const camera of cameras) {
@@ -83,6 +86,8 @@ export function createMonitor(deps: MonitorDeps = defaultMonitorDeps) {
           setState(camera.id, status.state, status.error, camera.detect ? status.count : 0);
           if (!camera.detect) return;
           if (status.newPeople > 0) pending.set(camera.id, (pending.get(camera.id) ?? 0) + status.newPeople);
+          // Giữ tối đa 100 ảnh mỗi camera khi database lỗi kéo dài.
+          if (status.sightings?.length) shots.set(camera.id, [...(shots.get(camera.id) ?? []), ...status.sightings].slice(-100));
           if (status.state !== "running") return;
           try {
             await deps.sampleCrowd(camera.id, status.count, now);
@@ -111,6 +116,14 @@ export function createMonitor(deps: MonitorDeps = defaultMonitorDeps) {
           pending.delete(id);
         } catch (error) {
           report("cộng lượt người", error);
+        }
+      }
+      for (const [id, list] of shots) {
+        try {
+          await deps.addSightings(id, list);
+          shots.delete(id);
+        } catch (error) {
+          report("ghi ảnh lượt người", error);
         }
       }
     } catch (error) {

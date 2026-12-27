@@ -69,7 +69,7 @@ export function MonitorBoard({ groupId, initial, serverless, canViewImages }: {
         <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {status.cameras.map((camera) => (
             <li key={camera.id} className="min-w-0">
-              <Tile camera={camera} count={countOf(camera)}>
+              <Tile camera={camera} count={countOf(camera)} canViewImages={canViewImages}>
                 {camera.source === "RTSP" ? (
                   <RtspView camera={camera} feed={feed} serverless={serverless} onCount={report} />
                 ) : (

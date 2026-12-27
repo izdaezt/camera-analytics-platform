@@ -1,34 +1,50 @@
-"""Chọn thiết bị suy luận ONNX Runtime: AI_DEVICE = auto | cpu | coreml | cuda. Không có thì lùi về CPU.
+"""Chọn thiết bị suy luận ONNX Runtime: AI_DEVICE = auto | cpu | coreml | cuda | directml. Không có thì lùi về CPU.
 
-Model chạy bằng OpenCV (YuNet, SFace) luôn ở CPU.
+YuNet và SFace chạy bằng OpenCV trên CPU; với DirectML thì chạy qua ONNX Runtime trên GPU (app/engines.py).
 """
 
 import logging
 import os
 import threading
+import time
+from contextlib import nullcontext
 from pathlib import Path
 
+import numpy as np
 import onnxruntime as ort
 
 log = logging.getLogger("uvicorn.error")
 
 CPU = "cpu"
-PROVIDERS = {"coreml": "CoreMLExecutionProvider", "cuda": "CUDAExecutionProvider"}
+PROVIDERS = {
+    "coreml": "CoreMLExecutionProvider", "cuda": "CUDAExecutionProvider", "directml": "DmlExecutionProvider",
+}
+# DirectML (Windows, gói onnxruntime-directml): một lệnh chạy trên GPU tại một thời điểm. Run đồng thời trên cùng
+# phiên không an toàn, và các phiên dùng chung một GPU nên khoá chung cho cả tiến trình.
+DML_LOCK = threading.Lock()
 # CoreML không nhanh hơn với mọi model: chỉ những model ĐO thấy nhanh hơn (scripts/bench_device.py, Apple Silicon).
 # Để CPU: cct OCR (không biên dịch được), MiniFASNet (chậm hơn, điểm lệch), YOLOv9 biển số (CoreML lỗi mỗi khi
 # khung không có biển số), model tải lên (chưa đo).
 COREML_MODELS = frozenset({
     "yolox-tiny", "yolox-s", "youtureid-2021nov", "lpd-yunet-2023mar", "w600k-r50", "adaface-ir101",
 })
+# DirectML: cũng theo số đo (GTX 1660 SUPER, driver 461.92), xem docs/DEPLOY.md. Chỉ lên GPU khi GPU hơn CPU.
+# Để CPU: cct-xs OCR (2 ms CPU, 4-6 ms GPU), YuNet int8 (GPU chậm gấp đôi và sai kết quả).
+# Model tải lên: đo cả hai lúc nạp (Session._gpu_wins).
+DIRECTML_MODELS = frozenset({
+    "yolox-tiny", "yolox-s", "youtureid-2021nov", "lpd-yunet-2023mar", "yolov9-t-384-plate", "yolov9-s-608-plate",
+    "cct-s-v2-ocr", "w600k-r50", "adaface-ir101", "yunet-2023mar", "sface-2021dec", "sface-2021dec-int8", "minifasnet-v2-v1se",
+})
+CUSTOM = "custom-"
 
 
 def resolve(requested: str, available: list[str]) -> str:
     requested = (requested or "auto").strip().lower()
     if requested not in ("auto", CPU, *PROVIDERS):
-        log.warning("AI_DEVICE=%s không hợp lệ (auto, cpu, coreml, cuda), dùng auto.", requested)
+        log.warning("AI_DEVICE=%s không hợp lệ (auto, cpu, coreml, cuda, directml), dùng auto.", requested)
         requested = "auto"
     if requested == "auto":
-        return next((name for name in ("cuda", "coreml") if PROVIDERS[name] in available), CPU)
+        return next((name for name in ("cuda", "coreml", "directml") if PROVIDERS[name] in available), CPU)
     if requested != CPU and PROVIDERS[requested] not in available:
         log.warning("AI_DEVICE=%s nhưng ONNX Runtime ở đây không hỗ trợ, dùng CPU.", requested)
         return CPU
@@ -49,6 +65,8 @@ def providers(model_id: str, device: str = DEVICE) -> list:
         # MLProgram giữ float32: kết quả khớp CPU. Định dạng mặc định (NeuralNetwork) lệch nhiều.
         options = {"ModelFormat": "MLProgram", "MLComputeUnits": "ALL"}
         return [("CoreMLExecutionProvider", options), "CPUExecutionProvider"]
+    if device == "directml" and (model_id in DIRECTML_MODELS or model_id.startswith(CUSTOM)):
+        return ["DmlExecutionProvider", "CPUExecutionProvider"]
     return ["CPUExecutionProvider"]
 
 
@@ -56,23 +74,74 @@ class Session:
     """InferenceSession chạy trên thiết bị đã chọn; nạp hoặc chạy lỗi thì chuyển hẳn sang CPU."""
 
     used: dict[str, str] = {}  # model -> thiết bị đang thật sự chạy (cho /health)
+    verdicts: dict[str, bool] = {}  # model tải lên -> GPU có hơn CPU không (đo một lần)
 
-    def __init__(self, path: str, options: ort.SessionOptions, device: str = DEVICE):
-        self.path, self.options = path, options
+    def __init__(self, path: str, options: ort.SessionOptions, device: str = DEVICE, graph: bytes | None = None):
+        """`graph`: nội dung model đã sửa để nạp thay cho tệp ở `path` (tên model vẫn lấy từ `path`)."""
+        self.path, self.options = graph or path, options
         self.model_id = Path(path).name.removesuffix(".onnx")
         self.lock = threading.Lock()
         wanted = providers(Path(path).name.split(".")[0], device)
+        dml = "DmlExecutionProvider" in wanted
+        if dml:  # DirectML bắt buộc chạy tuần tự và tắt mem pattern
+            options.enable_mem_pattern = False
+            options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+            try:  # engines.session(spin=False) có thể đã đặt rồi: đặt lại thì ONNX Runtime cảnh báo
+                options.get_session_config_entry("session.intra_op.allow_spinning")
+            except RuntimeError:
+                options.add_session_config_entry("session.intra_op.allow_spinning", "0")
         try:
-            self.inner = ort.InferenceSession(path, options, providers=wanted)
+            with DML_LOCK if dml else nullcontext():
+                self.inner = ort.InferenceSession(self.path, options, providers=wanted)
         except Exception as exc:
             if wanted == ["CPUExecutionProvider"]:
                 raise
             self.inner = self._cpu(exc)
         # ONNX Runtime có thể tự lùi về CPU (ví dụ thiếu thư viện CUDA): hỏi lại nó đang dùng gì.
         first = self.inner.get_providers()[0]
+        if dml and first == "DmlExecutionProvider" and self.model_id.startswith(CUSTOM):
+            if self.model_id not in self.verdicts:
+                self.verdicts[self.model_id] = self._gpu_wins()
+            if not self.verdicts[self.model_id]:
+                self.inner = ort.InferenceSession(self.path, options, providers=["CPUExecutionProvider"])
+                first = "CPUExecutionProvider"
         self.device = next((name for name, p in PROVIDERS.items() if p == first), CPU)
         self.used[self.model_id] = self.device
         log.info("Model %s chạy trên %s", self.model_id, self.device)
+
+    def _gpu_wins(self) -> bool:
+        """Chạy thử cùng một đầu vào trên CPU và GPU: GPU phải khớp kết quả và không chậm hơn quá 10%."""
+        try:
+            random = np.random.default_rng(0)
+            feeds = {}
+            for item in self.inner.get_inputs():
+                first, *rest = item.shape
+                # Chiều batch để trống thì lấy 1; chiều khác để trống thì không biết cỡ thật: giữ CPU.
+                shape = [first if isinstance(first, int) else 1, *rest]
+                if not all(isinstance(d, int) for d in shape):
+                    return False
+                values = random.integers(0, 256, shape)
+                feeds[item.name] = values.astype(np.uint8 if item.type == "tensor(uint8)" else np.float32)
+            cpu = ort.InferenceSession(self.path, self.options, providers=["CPUExecutionProvider"])
+
+            def measure(session):
+                lock = DML_LOCK if session is self.inner else nullcontext()
+                started = time.perf_counter()
+                with lock:
+                    out = session.run(None, feeds)
+                return time.perf_counter() - started, out
+
+            _, expected = measure(cpu)
+            _, got = measure(self.inner)
+            if not all(a.shape == b.shape and np.allclose(a, b, rtol=1e-2, atol=1e-2, equal_nan=True)
+                       for a, b in zip(expected, got)):
+                return False
+            times = [(measure(cpu)[0], measure(self.inner)[0]) for _ in range(7)]
+            cpu_time, gpu_time = np.median(times, axis=0)
+            return bool(gpu_time <= cpu_time * 1.1)
+        except Exception as exc:
+            log.warning("Model %s: không đo được trên GPU (%s), dùng CPU.", self.model_id, type(exc).__name__)
+            return False
 
     def _cpu(self, exc: Exception) -> ort.InferenceSession:
         log.warning("Model %s không chạy được trên GPU (%s), chuyển sang CPU.", self.model_id, type(exc).__name__)
@@ -87,7 +156,8 @@ class Session:
     def run(self, outputs, feeds):
         inner = self.inner
         try:
-            return inner.run(outputs, feeds)
+            with DML_LOCK if inner.get_providers()[0] == "DmlExecutionProvider" else nullcontext():
+                return inner.run(outputs, feeds)
         except Exception as exc:
             if inner.get_providers()[0] == "CPUExecutionProvider":
                 raise

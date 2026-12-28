@@ -1,5 +1,7 @@
 """QA R20: GPU lỗi thì /health báo, thử lại mà vẫn lỗi thì tiếp tục chạy CPU."""
 
+import weakref
+
 import onnxruntime as ort
 import pytest
 from fastapi.testclient import TestClient
@@ -18,6 +20,7 @@ def broken_gpu(monkeypatch):
     monkeypatch.setattr(ort, "InferenceSession", lambda path, options, providers: Fake(CPU) if providers == [CPU] else Fake(COREML, fail=True))
     monkeypatch.setattr(device.Session, "used", {})
     monkeypatch.setattr(device.Session, "degraded", set())
+    monkeypatch.setattr(device.Session, "fallen", weakref.WeakSet())  # không dính phiên của test trước
 
 
 def test_health_reports_degraded_with_200(broken_gpu, tmp_path):
@@ -34,11 +37,15 @@ def test_health_reports_degraded_with_200(broken_gpu, tmp_path):
             assert session.device == "cpu" and session.retry_at > 0
 
 
-@pytest.mark.xfail(strict=True, reason="Bug nhẹ: model có nhiều phiên (YuNet theo cỡ ảnh), phiên khác chạy GPU được thì xoá cờ degraded")
-def test_degraded_stays_while_one_session_of_the_model_is_on_cpu(broken_gpu):
+def test_degraded_stays_while_one_session_of_the_model_is_on_cpu(broken_gpu, monkeypatch):
     broken = device.Session("/m/yolox-tiny.onnx", None, "coreml")
     healthy = device.Session("/m/yolox-tiny.onnx", None, "coreml")
     healthy.inner.fail = False
     broken.run(None, {})
     healthy.run(None, {})
     assert broken.device == "cpu" and device.Session.degraded == {"yolox-tiny"}
+    # Phiên lỗi lành lại thì hết degraded.
+    broken.retry_at = 0
+    monkeypatch.setattr(ort, "InferenceSession", lambda path, options, providers: Fake(COREML))
+    broken.run(None, {})
+    assert broken.device == "coreml" and not device.Session.degraded

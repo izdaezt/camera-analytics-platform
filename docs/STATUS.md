@@ -102,4 +102,4 @@ Chờ chủ dự án: kiosk chống giả mạo cho cửa thật; có đòi quy�
 
 ### Kết quả đợt 2026-12-28
 R1-R24 xong, đã đưa lên app (chế độ `scripts/gpu.sh`), sao lưu trước ở `docs/evidence/backup/truoc-ra-soat.dump`.
-Còn mở: giới hạn 20 phút của `verify.py` (chờ chủ dự án cho sửa skill); các mục "Chờ chủ dự án" ở trên.
+Đã sửa skill: giới hạn E2E của `verify.py` là 40 phút (`E2E_TIMEOUT`). Còn mở: các mục "Chờ chủ dự án" ở trên.

@@ -80,3 +80,16 @@ Sổ chính của dự án. Mở lại dự án thì đọc file này trước.
 - Lịch sử đếm người: mặc định "Hôm nay", có "Tất cả"; "Xem thêm" lỗi thì giữ danh sách và bấm lại được. QA đạt.
 - GPU: chỉ chuyển khâu mà GPU tốt hơn CPU (YuNet, SFace, MiniFASNet lên DirectML; yunet int8, cct-xs, đổi màu/resize, nén JPEG ở CPU). QA đạt; pytest còn 1 test hỏng do Windows không cho tạo symlink.
 - Còn lại: chưa chạy verify.py (không có Docker), chưa rà bảo mật ảnh người đã lưu, chưa thử chạy dài; NVDEC (`AI_DECODE=cuda`) mở được nhưng chưa thử với camera thật.
+
+## 2026-12-28: rà soát toàn bộ UI/UX, backend, bảo mật
+Bảo mật: đã rà độc lập v2 đến nay (đọc mã): không có mức Cao, trừ khi nối cửa thật (kiosk chống giả mạo yếu).
+
+Đợt sửa (4 làn, không đụng file nhau):
+| Làn | Việc (AC) |
+|---|---|
+| shell | R1 hộp thoại form không mất chữ khi bấm ra ngoài; R2 lỗi form nhìn thấy và được chuyển tới; R3 menu không sáng hai mục; R4 nút và ô nhập 44px trên cảm ứng; R5 bảng cho tên dài xuống dòng; R6 "Close" theo ngôn ngữ; R7 đăng ký khuôn mặt gọn trên điện thoại |
+| pages | R8 bảng Camera/Người/Biển số/Sự kiện/Vai trò thấy được trạng thái và nút ở 375; R9 chọn được mọi người khi gắn biển số; R10 cảnh báo đông có trong trang Cảnh báo; R11 duyệt đăng ký gọn; R12 ô vạch vào/ra ghi rõ chỉ dùng cho webcam; R13 chữ lặp và trang trống |
+| monitor | R14 Demo nhận diện không ghi sự kiện vào camera RTSP (cả API); R15 cảnh báo đông ở Giám sát gọn, có ngày; R16 nút xem lượt người và thẻ Dashboard |
+| backend | R17 ảnh lượt người có hạn riêng, trần số lượng, tắt được (mặc định giữ 30 ngày như cũ); R18 không mất lượt người khi web chậm; R19 dọn bảng cũ, mỗi bước độc lập; R20 GPU lỗi thì thử lại, health báo; R21 vòng đếm và vòng giám sát không chết hay treo; R22 giới hạn log và RAM container; R23 thêm ảnh khuôn mặt sau đổi model phải tạo lại đặc trưng; R24 index ảnh, giới hạn 64 camera, CSV báo khi bị cắt |
+
+Chờ chủ dự án: kiosk chống giả mạo cho cửa thật; có đòi quyền doors.manage khi duyệt đăng ký kèm cửa; tự chạy lại và bản build cũ của Windows (phải làm và thử trên máy Windows); hạn lưu ảnh lượt người ngắn hơn 30 ngày.

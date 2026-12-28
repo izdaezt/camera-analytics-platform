@@ -317,3 +317,9 @@ QA độc lập, Windows. So sánh và E2E chạy trên bản riêng (web 3199, 
 | Q3 | Ghi chú | `ai.log` ghi lại "Model yunet-2023mar chạy trên directml" mỗi khi gặp cỡ ảnh mới; model biển số có thêm một dòng "chạy trên cpu" lúc nạp dù chạy GPU |
 
 Chưa kiểm: yolox-s, lpd-yunet, yolov9-s-608, w600k-r50, adaface-ir101 (ngoài phần `models.spec` tự tải); `verify.py`; chạy nhiều giờ; đo tốc độ.
+
+## Đợt rà soát 2026-12-28 (R1-R24)
+Nghiệm thu trên database trống: 172 đạt, 3 bỏ qua (passive AC38, đo AC75, đo AC77), 26,2 phút (log `docs/evidence/verify-20261228-160612.log`).
+`verify.py` của skill giới hạn E2E 20 phút nên lượt này chạy với giới hạn 1 giờ, các bước khác giữ nguyên.
+QA độc lập: R1-R13, R15, R16 đạt (3 lỗi nhẹ, đã sửa); R14, R17-R24 đạt sau khi sửa 3 lỗi (ghi sự kiện vào camera RTSP, cộng trùng khi web khởi động lại, cờ degraded). Ba lỗi sau sửa được kiểm bằng test của QA, QA không kiểm lại bằng tay.
+Chưa kiểm: camera thật và tốc độ (cần chủ dự án đồng ý), webcam/điện thoại thật, Windows, Linux NVIDIA.

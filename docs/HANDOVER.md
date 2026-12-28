@@ -45,3 +45,8 @@ AC01-AC72 trừ phần ghi dưới đây (xem `TEST_REPORT.md`). Nghiệm thu cu
 2. Thử người thật, hiệu chỉnh ngưỡng.
 3. Deploy thử Vercel.
 4. Camera IP/RTSP; thiết bị cửa tự hỏi lệnh; ca làm và nghỉ phép.
+
+## Cập nhật 2026-12-28
+- Trang Cảnh báo có thêm cảnh báo đông người. Demo nhận diện chỉ dùng camera webcam.
+- Ảnh lượt người: hạn, trần số lượng và công tắc tắt lưu ở `DEPLOY.md`. Nhật ký, lịch sử gửi lệnh cửa, cảnh báo đã xử lý quá 365 ngày được xoá tự động.
+- Bảo mật đã rà độc lập (đọc mã): không có mức Cao, **trừ khi nối cửa thật** (kiosk chống giả mạo còn yếu).

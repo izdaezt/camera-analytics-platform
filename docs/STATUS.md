@@ -99,3 +99,7 @@ Chờ chủ dự án: kiosk chống giả mạo cho cửa thật; có đòi quy�
 - AC75 tự động chỉ còn kiểm: đổi tốc độ không nối lại camera, không đếm lại, đầu vào và phân quyền. Tốc độ thật đổi theo cài đặt: "AC75 (đo)" và `ai/tests/test_sources.py`.
 - Trace Playwright mặc định tắt; cần lần lỗi thì `QA_TRACE=1`.
 - `verify.py --stop` trên làn baseline: đạt, E2E 131 đạt, 3 bỏ qua (`passive`, "AC75 (đo)", AC77), 17,1 phút (giới hạn 20 phút; chưa đạt mức mong muốn 15 phút). Chưa chạy lại `--fresh`.
+
+### Kết quả đợt 2026-12-28
+R1-R24 xong, đã đưa lên app (chế độ `scripts/gpu.sh`), sao lưu trước ở `docs/evidence/backup/truoc-ra-soat.dump`.
+Còn mở: giới hạn 20 phút của `verify.py` (chờ chủ dự án cho sửa skill); các mục "Chờ chủ dự án" ở trên.

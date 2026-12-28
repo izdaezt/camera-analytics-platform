@@ -4,9 +4,7 @@
 import { Camera, Check, ScanFace, Upload, Video, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { eachFrame } from "@/components/faces/video-frames";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { enrollJpeg, IMAGE_TYPES, imageFileError, useWebcam } from "@/components/webcam";
 import { useLocale, useT } from "@/i18n/client";
 import { capture } from "@/i18n/messages/capture";
@@ -18,6 +16,32 @@ type Checked = { issue: Issue | null; pose: HeadPose | null };
 const STUCK = 8; // số khung không lấy được trước khi hiện nút chụp thủ công
 const VIDEO_FRAMES = 40;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Ô chọn tệp của trình duyệt ghi chữ theo ngôn ngữ máy: ẩn đi, nhãn đã dịch đóng vai nút.
+function FileButton({ id, label, icon: Icon, onPick, ...props }: React.ComponentProps<"input"> & { id: string; label: string; icon: typeof Upload; onPick: (files: File[]) => void }) {
+  return (
+    <span className="relative inline-flex max-w-full">
+      <input
+        id={id}
+        type="file"
+        className="peer sr-only"
+        onChange={(e) => {
+          const picked = Array.from(e.target.files ?? []);
+          e.target.value = "";
+          if (picked.length) onPick(picked);
+        }}
+        {...props}
+      />
+      <label
+        htmlFor={id}
+        className={buttonVariants({ variant: "outline", className: "h-auto min-h-8 max-w-full shrink cursor-pointer py-1 whitespace-normal peer-focus-visible:border-ring peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 peer-disabled:pointer-events-none peer-disabled:opacity-50 pointer-coarse:h-auto pointer-coarse:min-h-11" })}
+      >
+        <Icon aria-hidden />
+        {label}
+      </label>
+    </span>
+  );
+}
 
 export function FaceCapture({ files, onChange, minPhotos, legend, uploadLabel, inputId, token, onBusy }: {
   files: File[];
@@ -225,41 +249,6 @@ export function FaceCapture({ files, onChange, minPhotos, legend, uploadLabel, i
     <fieldset className="min-w-0 space-y-3">
       <legend className="mb-2 text-sm font-medium">{legend}</legend>
       <p className={`text-sm ${files.length >= minPhotos ? "text-success" : "text-muted-foreground"}`}>{c("count", { n: files.length, min: minPhotos })}</p>
-      <div className="space-y-2">
-        <Label htmlFor={inputId} className="font-normal">
-          <Upload className="size-4" aria-hidden />
-          {uploadLabel}
-        </Label>
-        <Input
-          id={inputId}
-          type="file"
-          accept={IMAGE_TYPES.join(",")}
-          multiple
-          disabled={busy || full}
-          onChange={(e) => {
-            const picked = Array.from(e.target.files ?? []);
-            e.target.value = "";
-            void addPhotos(picked);
-          }}
-        />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor={`${inputId}-video`} className="leading-snug font-normal">
-          <Video className="size-4 shrink-0" aria-hidden />
-          {c("video")}
-        </Label>
-        <Input
-          id={`${inputId}-video`}
-          type="file"
-          accept="video/*"
-          disabled={busy || full}
-          onChange={(e) => {
-            const picked = e.target.files?.[0];
-            e.target.value = "";
-            if (picked) void addVideo(picked);
-          }}
-        />
-      </div>
       {/* Lời hướng dẫn nằm trên khung hình để luôn thấy trên điện thoại. */}
       {guided && (
         <div className="space-y-2 rounded-lg border bg-muted/40 p-3">
@@ -287,43 +276,52 @@ export function FaceCapture({ files, onChange, minPhotos, legend, uploadLabel, i
       )}
       <video ref={video} muted playsInline className={active ? "max-h-[50dvh] w-full -scale-x-100 rounded-lg bg-black" : "hidden"} />
 
-      <div className="flex flex-wrap gap-2">
-        {active ? (
-          <>
-            {guided ? (
-              misses >= STUCK && (
-                <Button type="button" disabled={webcam.state !== "on" || full} onClick={() => void takeFrame(true).catch((e: Error) => setError(e.message))}>
-                  <Camera aria-hidden />
-                  {c("manual")}
-                </Button>
-              )
-            ) : (
-              <Button
-                type="button"
-                disabled={webcam.state !== "on" || busy || full}
-                onClick={async () => {
-                  if (video.current?.videoWidth) add([await enrollJpeg(video.current)]);
-                }}
-              >
+      {active ? (
+        <div className="flex flex-wrap gap-2">
+          {guided ? (
+            misses >= STUCK && (
+              <Button type="button" disabled={webcam.state !== "on" || full} onClick={() => void takeFrame(true).catch((e: Error) => setError(e.message))}>
                 <Camera aria-hidden />
-                {t("photo.capture")}
+                {c("manual")}
               </Button>
-            )}
-            <Button type="button" variant="outline" onClick={stop}>{t("photo.stop")}</Button>
-          </>
-        ) : (
-          <>
-            <Button type="button" disabled={busy || full} onClick={record}>
-              <ScanFace aria-hidden />
-              {c("record")}
+            )
+          ) : (
+            <Button
+              type="button"
+              disabled={webcam.state !== "on" || busy || full}
+              onClick={async () => {
+                if (video.current?.videoWidth) add([await enrollJpeg(video.current)]);
+              }}
+            >
+              <Camera aria-hidden />
+              {t("photo.capture")}
             </Button>
+          )}
+          <Button type="button" variant="outline" onClick={stop}>{t("photo.stop")}</Button>
+        </div>
+      ) : (
+        <Button type="button" size="lg" className="w-full sm:w-auto" disabled={busy || full} onClick={record}>
+          <ScanFace aria-hidden />
+          {c("record")}
+        </Button>
+      )}
+      {/* Không mở được camera thì mở sẵn các cách còn lại. */}
+      <details open={webcam.error ? true : undefined}>
+        <summary className="w-fit cursor-pointer rounded-md py-1 text-sm font-medium text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:py-3">
+          {c("other")}
+        </summary>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {!active && (
             <Button type="button" variant="outline" disabled={busy || full} onClick={() => { setGuided(false); void webcam.start(); }}>
               <Camera aria-hidden />
               {t("photo.fromWebcam")}
             </Button>
-          </>
-        )}
-      </div>
+          )}
+          <FileButton id={inputId} label={uploadLabel} icon={Upload} accept={IMAGE_TYPES.join(",")} multiple disabled={busy || full} onPick={(picked) => void addPhotos(picked)} />
+          <FileButton id={`${inputId}-video`} label={c("video")} icon={Video} accept="video/*" disabled={busy || full} aria-describedby={`${inputId}-video-hint`} onPick={([picked]) => void addVideo(picked)} />
+        </div>
+        <p id={`${inputId}-video-hint`} className="mt-2 text-xs text-muted-foreground">{c("videoHint")}</p>
+      </details>
       {(error || webcam.error) && <p role="alert" className="text-sm text-danger">{error || webcam.error}</p>}
       {status && <p role="status" className="text-sm text-muted-foreground">{status}</p>}
       {busy && !status && <p role="status" className="text-sm text-muted-foreground">{c("preparing")}</p>}

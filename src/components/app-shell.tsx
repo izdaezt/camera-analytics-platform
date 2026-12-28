@@ -42,7 +42,8 @@ function Nav({ permissions, compact, onNavigate }: { permissions: Permission[]; 
     <nav aria-label={t("shell.mainMenu")} className="flex flex-col gap-1 p-2">
       {NAV.filter((item) => item.any.some((p) => permissions.includes(p))).map(({ href, label: key, icon: Icon }) => {
         const label = t(key);
-        const active = href === "/" ? path === "/" : path.startsWith(href);
+        // So cả đoạn đường dẫn: "/live" không được sáng khi đang ở "/live-demo".
+        const active = path === href || (href !== "/" && path.startsWith(`${href}/`));
         return (
           <Link
             key={href}
@@ -51,7 +52,7 @@ function Nav({ permissions, compact, onNavigate }: { permissions: Permission[]; 
             aria-current={active ? "page" : undefined}
             title={compact ? label : undefined}
             className={cn(
-              "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+              "flex items-center gap-3 rounded-lg px-3 py-2 pointer-coarse:min-h-11 text-sm font-medium text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
               active && "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
               compact && "justify-center px-2",
             )}

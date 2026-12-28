@@ -8,17 +8,20 @@ import { Tile } from "@/components/monitor/tile";
 import { WebcamView } from "@/components/monitor/webcam-view";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { useT } from "@/i18n/client";
+import { formatDate } from "@/components/labels";
+import { useLocale, useT } from "@/i18n/client";
 import { monitor } from "@/i18n/messages/monitor";
 import type { MonitorStatus } from "@/lib/contracts";
 import { cn } from "@/lib/utils";
 
 const REFRESH_MS = 2000;
+const ALERT_CAMERAS = 5;
 
 export function MonitorBoard({ groupId, initial, serverless, canViewImages }: {
   groupId: string; initial: MonitorStatus; serverless: boolean; canViewImages: boolean;
 }) {
   const t = useT(monitor);
+  const locale = useLocale();
   const [status, setStatus] = useState(initial);
   const [failed, setFailed] = useState<"" | "refreshFailed" | "sessionExpired">("");
   // Số người theo khung đang hiện trên từng ô, để ô và cột bên luôn khớp.
@@ -55,6 +58,10 @@ export function MonitorBoard({ groupId, initial, serverless, canViewImages }: {
 
   const countOf = (camera: MonitorStatus["cameras"][number]) =>
     !camera.detect || (camera.source === "RTSP" && camera.state !== "running") ? null : (seen[camera.id] ?? camera.count);
+
+  // Một camera đông thì báo lặp liên tục: chỉ giữ cảnh báo mới nhất của mỗi camera (máy chủ trả mới nhất trước).
+  const alerts = status.alerts.filter((a, i) => status.alerts.findIndex((b) => b.cameraName === a.cameraName) === i).slice(0, ALERT_CAMERAS);
+  const today = formatDate(new Date(), locale);
 
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
@@ -105,26 +112,35 @@ export function MonitorBoard({ groupId, initial, serverless, canViewImages }: {
           <Card>
             <CardHeader><CardTitle>{t("alerts")}</CardTitle></CardHeader>
             <CardContent>
-              {status.alerts.length === 0 ? (
+              {alerts.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("noAlerts")}</p>
               ) : (
-                <ul className="space-y-3">
-                  {status.alerts.map((alert) => (
-                    <li key={alert.id} className="flex items-start justify-between gap-3 border-b pb-3 last:border-0 last:pb-0">
-                      <div className="min-w-0 text-sm [overflow-wrap:anywhere]">
-                        <p className="font-medium">{alert.cameraName}</p>
-                        <p>{alert.label}</p>
-                        <p className="text-xs text-muted-foreground">{alert.time}</p>
-                      </div>
-                      {canViewImages && alert.hasSnapshot && (
-                        <a href={`/api/events/${alert.id}/snapshot`} target="_blank" rel="noreferrer" className="shrink-0">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={`/api/events/${alert.id}/snapshot`} alt={t("viewImage", { name: alert.cameraName, time: alert.time })} loading="lazy" className="h-12 w-16 rounded border object-cover" />
-                        </a>
-                      )}
-                    </li>
-                  ))}
-                </ul>
+                <>
+                  <p className="mb-3 text-xs text-muted-foreground">{t("alertsPerCamera")}</p>
+                  <ul className="space-y-3">
+                    {alerts.map((alert) => {
+                      const time = alert.time.replace(today, t("alertsToday"));
+                      return (
+                        <li key={alert.id} className="flex items-start justify-between gap-3 border-b pb-3 last:border-0 last:pb-0">
+                          <div className="min-w-0 text-sm [overflow-wrap:anywhere]">
+                            <p className="font-medium">{alert.cameraName}</p>
+                            <p>{alert.label}</p>
+                            <p className="text-xs text-muted-foreground">{time}</p>
+                          </div>
+                          {canViewImages && alert.hasSnapshot && (
+                            <a href={`/api/events/${alert.id}/snapshot`} target="_blank" rel="noreferrer" className="shrink-0">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={`/api/events/${alert.id}/snapshot`} alt={t("viewImage", { name: alert.cameraName, time })} loading="lazy" className="h-12 w-16 rounded border object-cover" />
+                            </a>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              )}
+              {canViewImages && (
+                <Link href="/events?type=CROWD" className="mt-3 flex min-h-11 items-center text-sm text-primary hover:underline">{t("allAlerts")}</Link>
               )}
             </CardContent>
           </Card>

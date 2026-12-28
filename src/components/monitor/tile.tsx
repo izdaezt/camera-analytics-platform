@@ -36,9 +36,10 @@ export function Tile({ camera, count, canViewImages, children }: {
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">{t("totalToday")}</dt>
-              <dd className="text-3xl font-semibold tabular-nums" data-testid="total">
-                {canViewImages && camera.source === "RTSP" ? <PeopleLog cameraId={camera.id} name={camera.name} total={camera.total} /> : camera.total}
-              </dd>
+              <dd className="text-3xl font-semibold tabular-nums" data-testid="total">{camera.total}</dd>
+              {canViewImages && camera.source === "RTSP" && (
+                <dd className="mt-1"><PeopleLog cameraId={camera.id} name={camera.name} total={camera.total} /></dd>
+              )}
             </div>
           </dl>
         </CardContent>

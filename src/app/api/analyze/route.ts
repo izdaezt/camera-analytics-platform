@@ -27,12 +27,14 @@ export async function POST(request: Request) {
     const camera = isUuid(cameraId) ? await db.camera.findFirst({ where: { id: cameraId, active: true } }) : null;
     if (!camera) return jsonError(await tr("Camera không tồn tại hoặc đang tắt"), 404);
     if (!camera.detect) return jsonError(await tr("Camera này đang tắt nhận diện"), 409);
+    const source = form.get("source") === "UPLOAD" ? "UPLOAD" : "LIVE";
+    // Camera RTSP do máy chủ tự đọc: hình từ máy người dùng mà ghi vào đó sẽ thành sự kiện giả của camera thật.
+    if (source === "LIVE" && camera.source === "RTSP") return jsonError(await tr("Camera RTSP do máy chủ tự đọc, không nhận hình trực tiếp gửi từ máy này"), 409);
     const image = await readImage(form.get("image"));
     const stream = String(form.get("streamId") ?? "").replace(/[^\w-]/g, "").slice(0, 64);
     maybePurge();
     // Gắn user + camera vào stream để bộ đếm của hai người không lẫn nhau.
     // Ảnh tải lên được ghi riêng, không bao giờ tính là sự kiện trực tiếp.
-    const source = form.get("source") === "UPLOAD" ? "UPLOAD" : "LIVE";
     return Response.json(await analyzeFrame({ image, features, camera, source, streamId: `${user.id}:${camera.id}:${stream}` }));
   } catch (error) {
     const { message, status } = await localizedError(error);

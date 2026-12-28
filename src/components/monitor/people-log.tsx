@@ -1,5 +1,6 @@
 "use client";
 
+import { Images } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -8,7 +9,7 @@ import { monitor } from "@/i18n/messages/monitor";
 
 type Sighting = { id: string; time: string };
 
-/** Số lượt người bấm được: mở danh sách thời gian và ảnh của từng lượt. */
+/** Nút mở danh sách thời gian và ảnh của từng lượt người. */
 export function PeopleLog({ cameraId, name, total }: { cameraId: string; name: string; total: number }) {
   const t = useT(monitor);
   const [items, setItems] = useState<Sighting[]>([]);
@@ -48,9 +49,9 @@ export function PeopleLog({ cameraId, name, total }: { cameraId: string; name: s
   return (
     <Dialog onOpenChange={(open) => { if (open) show(true); }}>
       <DialogTrigger asChild>
-        <button type="button" className="cursor-pointer underline decoration-dotted underline-offset-4 hover:text-primary" aria-label={t("viewPeople", { name, n: total })}>
-          {total}
-        </button>
+        <Button variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal" aria-label={t("viewPeople", { name, n: total })}>
+          <Images aria-hidden />{t("viewPeopleShort")}
+        </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-4xl">
         <DialogHeader>

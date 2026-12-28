@@ -3,7 +3,7 @@ import { expect, test, type Page, type Request } from "@playwright/test";
 import { deleteCamera, deleteTestPeople, login, loginAsAdmin, registerPerson, uid, waitForModels } from "./helpers";
 import { analyzeOk, cameraId, createRole, createUser, deleteRole, deleteUser, eventRows, jpeg, makeCamera, ORIGIN, PASSWORD, postFrame, session } from "./qa-helpers";
 
-test.describe.configure({ timeout: 700_000 });
+test.describe.configure({ timeout: 180_000 }); // hai ca chờ AI cài model
 test.beforeEach(async ({ page }) => loginAsAdmin(page));
 
 const actionRequest = (page: Page) => page.waitForRequest((r) => r.method() === "POST" && !!r.headers()["next-action"]);
@@ -200,6 +200,7 @@ test("nhập sai: camera, người, người dùng, vai trò trả lỗi rõ", a
   await dialog.getByRole("textbox", { name: "Mã", exact: true }).fill(`QA-${id}`);
   await dialog.getByRole("textbox", { name: "Họ tên" }).fill("QA");
   await dialog.getByRole("checkbox", { name: /đồng ý/ }).check();
+  await dialog.getByText("Giới hạn thời gian ra vào").click(); // ô hạn nằm trong phần mở rộng
   await dialog.getByLabel("Hiệu lực từ").fill("2030-02-01");
   await dialog.getByLabel("Hiệu lực đến").fill("2030-01-01");
   await dialog.getByRole("button", { name: "Đăng ký", exact: true }).click();

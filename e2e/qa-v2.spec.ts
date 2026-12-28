@@ -84,6 +84,7 @@ const resetLocks = () => db.query(`DELETE FROM "RateLimit" WHERE key LIKE 'kiosk
 
 async function invite(page: Page, note: string, type: "STAFF" | "VISITOR" = "STAFF") {
   await page.goto("/enrollments");
+  await page.getByRole("button", { name: "Tạo link", exact: true }).click();
   await page.getByLabel("Loại").selectOption(type);
   await page.getByLabel("Ghi chú").fill(note);
   await page.getByRole("button", { name: "Tạo link" }).click();
@@ -115,9 +116,12 @@ async function selfEnroll(browser: Browser, link: string, name: string, image: s
 async function approve(page: Page, name: string, code: string, door: string) {
   await page.goto("/enrollments");
   const card = page.getByRole("article", { name });
-  await card.getByRole("textbox", { name: "Mã" }).fill(code);
-  await card.getByRole("checkbox", { name: door }).check();
   await card.getByRole("button", { name: "Duyệt", exact: true }).click();
+  const form = page.getByRole("dialog");
+  await form.getByRole("textbox", { name: "Mã" }).fill(code);
+  await form.getByRole("checkbox", { name: door }).check();
+  await form.getByRole("button", { name: "Duyệt", exact: true }).click();
+  await expect(form).toBeHidden({ timeout: 30_000 });
   await expect(card).toBeHidden({ timeout: 30_000 });
 }
 

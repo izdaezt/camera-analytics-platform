@@ -77,6 +77,7 @@ const chosen = (scope: Page | Locator) => scope.getByRole("list", { name: "Ảnh
 
 async function invite(page: Page) {
   await page.goto("/enrollments");
+  await page.getByRole("button", { name: "Tạo link", exact: true }).click();
   await page.getByLabel("Số lượt tối đa").fill("3");
   await page.getByLabel("Ghi chú").fill(`E2E quay ${uid()}`);
   await page.getByRole("button", { name: "Tạo link" }).click();

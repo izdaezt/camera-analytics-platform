@@ -85,6 +85,12 @@ export async function listPeople(opts: { q?: string; page?: number }): Promise<P
   return { items: people.map((p) => personRow(p, model)), total, page: pageNumber(opts.page), pageSize: PAGE_SIZE };
 }
 
+/** Cho ô chọn người (liên kết biển số): lấy đủ, ô chọn tự lọc ở trình duyệt. */
+export function listPersonOptions() {
+  // ponytail: gửi cả danh sách; hàng chục nghìn người thì chuyển sang tìm ở máy chủ.
+  return db.person.findMany({ select: { id: true, name: true, code: true }, orderBy: [{ name: "asc" }, { id: "asc" }] });
+}
+
 export async function getPerson(id: string): Promise<PersonDetail | null> {
   if (!isUuid(id)) return null;
   const [person, model] = await Promise.all([db.person.findUnique({ where: { id }, select: personSelect }), activeEmbedModel()]);

@@ -12,6 +12,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { requirePermission } from "@/lib/auth";
 import { listCameraGroups, listCameraSetup } from "@/lib/queries";
 
+const WIDE = "hidden @4xl:table-cell";
+const WRAP = `${WIDE} whitespace-normal [overflow-wrap:anywhere]`;
+
 export default async function CamerasPage() {
   await requirePermission("cameras.manage");
   const [cameras, groups] = await Promise.all([listCameraSetup(), listCameraGroups()]);
@@ -29,44 +32,62 @@ export default async function CamerasPage() {
       {cameras.length === 0 ? (
         <EmptyState icon={Cctv} title={t("cameras.empty")} description={t("cameras.emptyHint")} />
       ) : (
-        <div className="rounded-xl border bg-card">
+        // Khung hẹp: chỉ còn tên và thao tác, thông tin khác nằm dưới tên.
+        <div className="@container rounded-xl border bg-card">
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>{t("cameras.name")}</TableHead>
-                <TableHead>{t("cameras.location")}</TableHead>
-                <TableHead>{m("source")}</TableHead>
-                <TableHead>{m("groups")}</TableHead>
-                <TableHead>{t("cameras.threshold")}</TableHead>
-                <TableHead>{t("cameras.line")}</TableHead>
-                <TableHead>{m("detect")}</TableHead>
-                <TableHead>{c_("status")}</TableHead>
+                <TableHead className={WIDE}>{t("cameras.location")}</TableHead>
+                <TableHead className={WIDE}>{m("source")}</TableHead>
+                <TableHead className={WIDE}>{m("groups")}</TableHead>
+                <TableHead className={`${WIDE} whitespace-normal`}>{t("cameras.threshold")}</TableHead>
+                <TableHead className={`${WIDE} whitespace-normal`}>{t("cameras.line")}</TableHead>
+                <TableHead className={`${WIDE} whitespace-normal`}>{m("detect")}</TableHead>
+                <TableHead className={WIDE}>{c_("status")}</TableHead>
                 <TableHead className="text-right">{c_("actions")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {cameras.map((c) => (
-                <TableRow key={c.id}>
-                  <TableCell className="font-medium">{c.name}</TableCell>
-                  <TableCell>{c.location || "-"}</TableCell>
-                  <TableCell>
-                    {c.source === "RTSP" ? m("sourceRtsp") : m("sourceBrowser")}
-                    {c.rtspUrl && <span className="block max-w-56 truncate text-xs text-muted-foreground" title={c.rtspUrl}>{c.rtspUrl}</span>}
-                  </TableCell>
-                  <TableCell>{c.groups.map((g) => g.name).join(", ") || "-"}</TableCell>
-                  <TableCell>{c.crowdThreshold}</TableCell>
-                  <TableCell>{c.linePosition ?? t("cameras.off")}</TableCell>
-                  <TableCell><ActiveBadge active={c.detect} on={m("detectOn")} off={m("detectOff")} /></TableCell>
-                  <TableCell><ActiveBadge active={c.active} on={t("cameras.inUse")} off={t("cameras.paused")} /></TableCell>
-                  <TableCell>
-                    <div className="flex justify-end gap-2">
-                      <CameraDialog camera={c} groups={groupChoices} serverless={serverless} />
-                      <CameraDialog copyOf={c} groups={groupChoices} serverless={serverless} />
-                      <DeleteCameraButton id={c.id} name={c.name} />
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
+              {cameras.map((c) => {
+                const source = c.source === "RTSP" ? m("sourceRtsp") : m("sourceBrowser");
+                const groupNames = c.groups.map((g) => g.name).join(", ");
+                // RTSP không đếm vạch: vạch đã lưu vẫn giữ nhưng không hiện như đang chạy.
+                const line = c.linePosition === null ? t("cameras.off") : c.source === "RTSP" ? m("lineWebcamOnly") : c.linePosition;
+                const detect = <ActiveBadge active={c.detect} on={m("detectOn")} off={m("detectOff")} />;
+                const status = <ActiveBadge active={c.active} on={t("cameras.inUse")} off={t("cameras.paused")} />;
+                return (
+                  <TableRow key={c.id}>
+                    <TableCell className="font-medium whitespace-normal">
+                      <div className="max-w-64 min-w-28 [overflow-wrap:anywhere]">
+                        {c.name}
+                        <div className="mt-1 space-y-1 text-xs font-normal text-muted-foreground @4xl:hidden">
+                          <p>{[c.location, source, groupNames].filter(Boolean).join(" · ")}</p>
+                          <p>{t("cameras.threshold")}: {c.crowdThreshold} · {t("cameras.line")}: {line}</p>
+                          <p className="flex flex-wrap items-center gap-1">{m("detect")}: {detect} {status}</p>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell className={WRAP}><div className="max-w-40 min-w-16">{c.location || "-"}</div></TableCell>
+                    <TableCell className={WIDE}>
+                      {source}
+                      {c.rtspUrl && <span className="block max-w-28 truncate text-xs text-muted-foreground" title={c.rtspUrl}>{c.rtspUrl}</span>}
+                    </TableCell>
+                    <TableCell className={WRAP}><div className="max-w-40 min-w-16">{groupNames || "-"}</div></TableCell>
+                    <TableCell className={WIDE}>{c.crowdThreshold}</TableCell>
+                    <TableCell className={WIDE}>{line}</TableCell>
+                    <TableCell className={WIDE}>{detect}</TableCell>
+                    <TableCell className={WIDE}>{status}</TableCell>
+                    <TableCell>
+                      <div className="flex flex-col items-end gap-2 @4xl:flex-row @4xl:justify-end @4xl:gap-1">
+                        <CameraDialog camera={c} groups={groupChoices} serverless={serverless} />
+                        <CameraDialog copyOf={c} groups={groupChoices} serverless={serverless} />
+                        <DeleteCameraButton id={c.id} name={c.name} />
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         </div>

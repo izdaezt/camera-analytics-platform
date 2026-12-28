@@ -1,6 +1,6 @@
 import { ClipboardCheck, Link2, TriangleAlert } from "lucide-react";
-import { InviteForm } from "@/components/enrollments/invite-form";
-import { ApproveForm, RejectButton, RevokeButton } from "@/components/enrollments/review-actions";
+import { InviteDialog } from "@/components/enrollments/invite-form";
+import { ApproveDialog, RejectButton, RevokeButton } from "@/components/enrollments/review-actions";
 import { EmptyState, PageHeader } from "@/components/page";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +15,8 @@ import { similarPeople } from "@/lib/enrollment";
 import { inviteState, PENDING_DAYS, toLocalDateTime } from "@/lib/enrollment-rules";
 import { maybePurge } from "@/lib/retention";
 import { appTimezone } from "@/lib/time";
+
+const WIDE = "hidden @2xl:table-cell";
 
 export default async function EnrollmentsPage() {
   await requirePermission("enroll.approve");
@@ -44,13 +46,13 @@ export default async function EnrollmentsPage() {
 
   return (
     <>
-      <PageHeader title={t("title")} description={t("subtitle")} />
+      <PageHeader title={t("title")} description={t("subtitle")}><InviteDialog /></PageHeader>
 
       <section aria-labelledby="pending-heading" className="space-y-3">
         <h2 id="pending-heading" className="text-lg font-semibold">{t("pending", { n: total })}</h2>
         <p className="text-sm text-muted-foreground">{t("pendingNote", { n: PENDING_DAYS })}</p>
         {requests.length === 0 && <EmptyState icon={ClipboardCheck} title={t("noPending")} />}
-        <div className="grid gap-4 xl:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {requests.map((r) => {
             const type = r.invite.type;
             const match = similar.get(r.id);
@@ -70,7 +72,7 @@ export default async function EnrollmentsPage() {
                   <div className="flex flex-wrap gap-2">
                     {r.samples.map((s, i) => (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img key={s.id} src={`/api/enrollments/samples/${s.id}/photo`} alt={t("photoOf", { n: i + 1, name: r.name })} className="size-28 rounded-lg border object-cover" />
+                      <img key={s.id} src={`/api/enrollments/samples/${s.id}/photo`} alt={t("photoOf", { n: i + 1, name: r.name })} className="size-16 rounded-lg border object-cover" />
                     ))}
                   </div>
                   {match && (
@@ -79,11 +81,14 @@ export default async function EnrollmentsPage() {
                       <AlertDescription>{t("similar", { name: match.name, code: match.code, score: match.similarity.toFixed(2) })}</AlertDescription>
                     </Alert>
                   )}
-                  <ApproveForm
-                    doors={doors}
-                    request={{ id: r.id, type, name: r.name, department: r.department, host: r.host, validFrom: period(r.validFrom), validUntil: period(r.validUntil) }}
-                  />
-                  <RejectButton id={r.id} name={r.name} />
+                  {/* Hai nút ở hai đầu để không bấm nhầm. */}
+                  <div className="flex flex-wrap items-center justify-between gap-6">
+                    <ApproveDialog
+                      doors={doors}
+                      request={{ id: r.id, type, name: r.name, department: r.department, host: r.host, validFrom: period(r.validFrom), validUntil: period(r.validUntil) }}
+                    />
+                    <RejectButton id={r.id} name={r.name} />
+                  </div>
                 </CardContent>
               </Card>
             );
@@ -91,29 +96,20 @@ export default async function EnrollmentsPage() {
         </div>
       </section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("newInvite")}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <InviteForm />
-        </CardContent>
-      </Card>
-
       <section aria-labelledby="invites-heading" className="space-y-3">
         <h2 id="invites-heading" className="text-lg font-semibold">{t("invites")}</h2>
         {invites.length === 0 ? (
           <EmptyState icon={Link2} title={t("noInvites")} />
         ) : (
-          <div className="overflow-x-auto rounded-xl border bg-card">
+          <div className="@container rounded-xl border bg-card">
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>{t("note")}</TableHead>
-                  <TableHead>{t("inviteType")}</TableHead>
-                  <TableHead>{t("used")}</TableHead>
-                  <TableHead>{t("expires")}</TableHead>
-                  <TableHead>{t("status")}</TableHead>
+                  <TableHead className={WIDE}>{t("inviteType")}</TableHead>
+                  <TableHead className={WIDE}>{t("used")}</TableHead>
+                  <TableHead className={WIDE}>{t("expires")}</TableHead>
+                  <TableHead className={WIDE}>{t("status")}</TableHead>
                   <TableHead><span className="sr-only">{t("actions")}</span></TableHead>
                 </TableRow>
               </TableHeader>
@@ -121,13 +117,23 @@ export default async function EnrollmentsPage() {
                 {invites.map((invite) => {
                   const state = inviteState(invite);
                   const name = invite.note || format.format(invite.createdAt);
+                  const badge = <Badge variant={state === "ok" ? "default" : "outline"}>{t(`state_${state}`)}</Badge>;
                   return (
                     <TableRow key={invite.id}>
-                      <TableCell>{name}</TableCell>
-                      <TableCell>{t(`type${invite.type}`)}</TableCell>
-                      <TableCell>{invite.usedCount}/{invite.maxUses}</TableCell>
-                      <TableCell>{format.format(invite.expiresAt)}</TableCell>
-                      <TableCell><Badge variant={state === "ok" ? "default" : "outline"}>{t(`state_${state}`)}</Badge></TableCell>
+                      <TableCell className="whitespace-normal">
+                        <div className="min-w-32 [overflow-wrap:anywhere]">
+                          {name}
+                          <div className="mt-1 space-y-1 text-xs text-muted-foreground @2xl:hidden">
+                            <p>{t(`type${invite.type}`)} · {t("used")}: {invite.usedCount}/{invite.maxUses}</p>
+                            <p>{t("expires")}: {format.format(invite.expiresAt)}</p>
+                            <p>{badge}</p>
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell className={WIDE}>{t(`type${invite.type}`)}</TableCell>
+                      <TableCell className={WIDE}>{invite.usedCount}/{invite.maxUses}</TableCell>
+                      <TableCell className={WIDE}>{format.format(invite.expiresAt)}</TableCell>
+                      <TableCell className={WIDE}>{badge}</TableCell>
                       <TableCell className="text-right">{state === "ok" && <RevokeButton id={invite.id} name={name} />}</TableCell>
                     </TableRow>
                   );

@@ -11,6 +11,12 @@ import { useT } from "@/i18n/client";
 import { messages } from "@/i18n/messages/enroll";
 import { ENROLL_MAX_PHOTOS } from "@/lib/face-quality";
 
+// Lỗi nằm cuối form: vừa hiện thì cuộn tới và chuyển focus, điện thoại mới thấy (như ActionForm trong forms.tsx).
+const reveal = (element: HTMLDivElement | null) => {
+  element?.focus({ preventScroll: true });
+  element?.scrollIntoView({ block: "nearest" });
+};
+
 export function JoinForm({ token, visitor, retentionDays, minPhotos }: { token: string; visitor: boolean; retentionDays: number; minPhotos: number }) {
   const t = useT(messages);
   const [photos, setPhotos] = useState<File[]>([]);
@@ -83,7 +89,7 @@ export function JoinForm({ token, visitor, retentionDays, minPhotos }: { token: 
       <CheckField id="consent" name="consent" label={t("consent")} />
 
       {error && (
-        <Alert variant="destructive">
+        <Alert variant="destructive" ref={reveal} tabIndex={-1} className="outline-none focus-visible:ring-3 focus-visible:ring-destructive/40">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}

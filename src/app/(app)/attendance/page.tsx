@@ -18,6 +18,7 @@ import { requirePermission } from "@/lib/auth";
 import { localTime } from "@/lib/time";
 
 const PAGE_SIZE = 50;
+const WIDE = "hidden @4xl:table-cell";
 const WARN = "border-warning/40 bg-warning/10 text-warning";
 
 export default async function AttendancePage({ searchParams }: { searchParams: Promise<AttendanceParams & { page?: string }> }) {
@@ -30,6 +31,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   const query = Object.fromEntries(
     Object.entries({ from: data.from, to: data.to, q: data.q, department: data.department }).filter(([, v]) => v),
   );
+  const filtered = Boolean(params.from || params.to || params.q || params.department);
   const page = Math.min(Math.max(1, Math.floor(Number(params.page)) || 1), Math.max(1, Math.ceil(data.rows.length / PAGE_SIZE)));
   const rows = data.rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const time = (value: Date | null) => (value ? localTime(value) : <span className="text-muted-foreground">{t("missing")}</span>);
@@ -75,38 +77,59 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
         </Alert>
       )}
       {rows.length === 0 ? (
-        <EmptyState icon={Clock} title={t("noAttendance")} description={t("noAttendanceDesc")} />
+        <EmptyState
+          icon={Clock}
+          title={t(filtered ? "noAttendanceMatch" : "noAttendance")}
+          description={t(filtered ? "noAttendanceMatchDesc" : "noAttendanceDesc")}
+        />
       ) : (
         <>
-          <div className="rounded-xl border bg-card">
+          <div className="@container rounded-xl border bg-card">
             <Table>
               <TableHeader>
                 <TableRow>
                   {(["date", "code", "name", "department", "firstIn", "lastOut", "total", "note"] as const).map((key) => (
-                    <TableHead key={key}>{t(key)}</TableHead>
+                    <TableHead key={key} className={key === "name" ? undefined : WIDE}>{t(key)}</TableHead>
                   ))}
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rows.map((r) => (
-                  <TableRow key={`${r.date}-${r.personId}`}>
-                    <TableCell>{day.format(new Date(`${r.date}T00:00:00Z`))}</TableCell>
-                    <TableCell>{r.code}</TableCell>
-                    <TableCell className="font-medium">{r.name}</TableCell>
-                    <TableCell>{r.department || "-"}</TableCell>
-                    <TableCell>{time(r.firstIn)}</TableCell>
-                    <TableCell>{time(r.lastOut)}</TableCell>
-                    <TableCell>{r.minutes === null ? "-" : formatMinutes(r.minutes)}</TableCell>
-                    <TableCell>
-                      <div className="flex gap-1">
-                        {!r.firstIn && <Badge variant="outline">{t("missingIn")}</Badge>}
-                        {!r.lastOut && <Badge variant="outline">{t("missingOut")}</Badge>}
-                        {r.late && <Badge variant="outline" className={WARN}>{t("late")}</Badge>}
-                        {r.early && <Badge variant="outline" className={WARN}>{t("early")}</Badge>}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {rows.map((r) => {
+                  const date = day.format(new Date(`${r.date}T00:00:00Z`));
+                  const total = r.minutes === null ? "-" : formatMinutes(r.minutes);
+                  const notes = (
+                    <>
+                      {!r.firstIn && <Badge variant="outline">{t("missingIn")}</Badge>}
+                      {!r.lastOut && <Badge variant="outline">{t("missingOut")}</Badge>}
+                      {r.late && <Badge variant="outline" className={WARN}>{t("late")}</Badge>}
+                      {r.early && <Badge variant="outline" className={WARN}>{t("early")}</Badge>}
+                    </>
+                  );
+                  return (
+                    <TableRow key={`${r.date}-${r.personId}`}>
+                      <TableCell className={WIDE}>{date}</TableCell>
+                      <TableCell className={WIDE}>{r.code}</TableCell>
+                      <TableCell className="font-medium whitespace-normal">
+                        <div className="min-w-32 [overflow-wrap:anywhere]">
+                          {r.name}
+                          <div className="mt-1 space-y-1 text-xs font-normal text-muted-foreground @4xl:hidden">
+                            <p>{[date, r.code, r.department].filter(Boolean).join(" · ")}</p>
+                            <p>{t("firstIn")}: {time(r.firstIn)} · {t("lastOut")}: {time(r.lastOut)}</p>
+                            <p>{t("total")}: {total}</p>
+                            <p className="flex flex-wrap gap-1">{notes}</p>
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell className={`${WIDE} whitespace-normal [overflow-wrap:anywhere]`}>{r.department || "-"}</TableCell>
+                      <TableCell className={WIDE}>{time(r.firstIn)}</TableCell>
+                      <TableCell className={WIDE}>{time(r.lastOut)}</TableCell>
+                      <TableCell className={WIDE}>{total}</TableCell>
+                      <TableCell className={WIDE}>
+                        <div className="flex flex-wrap gap-1">{notes}</div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           </div>

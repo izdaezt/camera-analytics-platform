@@ -34,7 +34,7 @@ export function LanguageSwitch({ className }: { className?: string }) {
             document.cookie = `${LOCALE_COOKIE}=${value}; path=/; max-age=31536000; samesite=lax`;
             router.refresh();
           }}
-          className={`rounded-md px-2 py-1 uppercase ${locale === value ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
+          className={`rounded-md px-2 py-1 uppercase pointer-coarse:min-h-11 pointer-coarse:min-w-11 ${locale === value ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
         >
           {value}
         </button>

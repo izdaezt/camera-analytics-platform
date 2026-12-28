@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { messages } from "@/i18n/messages/enroll";
+import { views } from "@/i18n/messages/views";
 import { getT } from "@/i18n/server";
 import { requirePermission } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -19,8 +20,9 @@ export default async function DoorAccessPage({ params }: { params: Promise<{ id:
   const door = await db.door.findUnique({ where: { id }, select: { id: true, name: true, accessMode: true } });
   if (!door) notFound();
   // ponytail: tải cả danh sách người vào ô chọn; vài nghìn người thì cần ô tìm kiếm.
-  const [t, people] = await Promise.all([
+  const [t, v, people] = await Promise.all([
     getT(messages),
+    getT(views),
     db.person.findMany({
       select: { id: true, code: true, name: true, department: true, grants: { where: { doorId: id }, select: { doorId: true } } },
       orderBy: [{ name: "asc" }, { id: "asc" }],
@@ -45,13 +47,25 @@ export default async function DoorAccessPage({ params }: { params: Promise<{ id:
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader><CardTitle>{t("addPerson")}</CardTitle></CardHeader>
-          <CardContent><GrantForm doorId={door.id} kind="personId" options={others} /></CardContent>
+          <CardContent>
+            {others.length > 0 ? (
+              <GrantForm doorId={door.id} kind="personId" options={others} />
+            ) : (
+              <p className="text-sm text-muted-foreground">{v(people.length ? "access.allGranted" : "access.noPeople")}</p>
+            )}
+          </CardContent>
         </Card>
         <Card>
           <CardHeader><CardTitle>{t("addDepartment")}</CardTitle></CardHeader>
           <CardContent className="space-y-3">
-            <p className="text-sm text-muted-foreground">{t("departmentHint")}</p>
-            <GrantForm doorId={door.id} kind="department" options={departments.map((d) => ({ value: d, label: d }))} />
+            {departments.length > 0 ? (
+              <>
+                <p className="text-sm text-muted-foreground">{t("departmentHint")}</p>
+                <GrantForm doorId={door.id} kind="department" options={departments.map((d) => ({ value: d, label: d }))} />
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">{v("access.noDepartment")}</p>
+            )}
           </CardContent>
         </Card>
       </div>

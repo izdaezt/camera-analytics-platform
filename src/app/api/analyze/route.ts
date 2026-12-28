@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     const source = form.get("source") === "UPLOAD" ? "UPLOAD" : "LIVE";
     // Camera RTSP do máy chủ tự đọc: hình từ máy người dùng (kể cả tải lên) mà ghi vào đó sẽ thành sự kiện,
     // mẫu đếm giả của camera thật.
-    if (camera.source === "RTSP") return jsonError(await tr("Camera RTSP do máy chủ tự đọc, không nhận hình trực tiếp gửi từ máy này"), 409);
+    if (camera.source === "RTSP") return jsonError(await tr("Camera RTSP do máy chủ tự đọc, không nhận ảnh gửi từ máy này"), 409);
     const image = await readImage(form.get("image"));
     const stream = String(form.get("streamId") ?? "").replace(/[^\w-]/g, "").slice(0, 64);
     maybePurge();

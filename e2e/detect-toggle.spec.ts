@@ -169,7 +169,8 @@ test("AC81, AC82: webcam tắt nhận diện vẫn xem được hình, không g�
   await expect(page.getByText("Camera này đang tắt nhận diện")).toBeVisible();
   await expect(page.getByLabel("Tải ảnh để nhận diện")).toBeDisabled();
   await page.getByRole("button", { name: "Bật webcam" }).click();
-  await watch(page.getByLabel("Hình từ webcam"));
+  // Trang truyền dần có lúc còn bản ẩn ngoài <main> (xem ensurePlate): chỉ xét video trong <main>.
+  await watch(page.getByRole("main").getByLabel("Hình từ webcam"));
   await expect(page.getByTestId("people-count")).toHaveText("-");
   expect(sent).toBe(0);
   // Máy chủ cũng từ chối nếu vẫn có khung gửi lên.

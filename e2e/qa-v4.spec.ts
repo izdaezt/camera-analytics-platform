@@ -128,8 +128,33 @@ test("AC67/68/69: /live có hình, khung người, số hiện tại, cảnh bá
   await ensureSetup(page);
   const bodies: Promise<string>[] = [];
   page.on("response", (r) => {
-    if (/\/(live|cameras)(\?|$)|\/api\/monitor/.test(r.url())) bodies.push(r.text().catch(() => ""));
+    // Luồng hình kéo dài 60 giây nên không đợi text() của nó: soát ngay trong trang (bên dưới).
+    if (/\/(live|cameras)(\?|$)|\/api\/monitor(?!\/stream)/.test(r.url())) bodies.push(r.text().catch(() => ""));
   });
+  await page.addInitScript((secrets) => {
+    const seen = { bytes: 0, leaks: [] as string[] };
+    (window as unknown as { streamScan: typeof seen }).streamScan = seen;
+    const original = window.fetch;
+    window.fetch = async (input, init) => {
+      const response = await original(input, init);
+      if (!String(input).includes("/api/monitor/stream") || !response.body) return response;
+      const [mine, theirs] = response.body.tee();
+      void (async () => {
+        const reader = theirs.getReader();
+        const decoder = new TextDecoder("latin1");
+        let tail = "";
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const text = tail + decoder.decode(value);
+          seen.bytes += value.length;
+          seen.leaks.push(...secrets.filter((secret) => text.includes(secret)));
+          tail = text.slice(-64);
+        }
+      })().catch(() => {}); // bị huỷ
+      return new Response(mine, { status: response.status, headers: response.headers });
+    };
+  }, [DEMO_PASSWORD, "rtspSecret"]);
   const started = Date.now();
   await openMonitor(page);
   await expect(tile(page).getByTestId("source-state")).toHaveText("Đang chạy", { timeout: 60_000 });
@@ -157,6 +182,9 @@ test("AC67/68/69: /live có hình, khung người, số hiện tại, cảnh bá
     expect(body).not.toContain(DEMO_PASSWORD);
     expect(body).not.toContain("rtspSecret");
   }
+  const scan = await page.evaluate(() => (window as unknown as { streamScan: { bytes: number; leaks: string[] } }).streamScan);
+  expect(scan.bytes, "đã soát dữ liệu luồng hình").toBeGreaterThan(0);
+  expect(scan.leaks).toEqual([]);
   note("connect", { connectedMs });
 });
 

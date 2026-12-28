@@ -84,8 +84,9 @@ test("R4, R5: cảm ứng bấm được 44px, desktop giữ nguyên; tên dài 
 
 test("R7: đăng ký trên điện thoại: quay khuôn mặt là nút chính, cách khác gom lại, giới hạn thời gian mở rộng", async ({ page }) => {
   await page.goto("/enrollments");
+  await page.getByRole("button", { name: "Tạo link", exact: true }).click(); // form mời nằm trong hộp thoại
   await page.getByLabel("Ghi chú").fill(run);
-  await page.getByRole("button", { name: "Tạo link" }).click();
+  await page.getByRole("button", { name: "Tạo link", exact: true }).click();
   const link = await page.getByLabel("Link mời").inputValue();
 
   const tab = await phone(page);

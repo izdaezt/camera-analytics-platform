@@ -201,6 +201,9 @@ test("AC33: ảnh tĩnh trượt thử thách, đổi người bị từ chối,
     sharp(face).affine([[0.8, 0], [0.15, 1]], { background: "#777" }).jpeg().toBuffer(),
     sharp(face).resize(560, 1000, { fit: "fill" }).jpeg().toBuffer(),
   ]);
+  // Máy đang tải nặng thì 12 khung có thể quá 10 giây (ttlMs đã kiểm ở trên, hết hạn kiểm ở dưới): nới hạn để
+  // "continue" chỉ phụ thuộc vào nội dung khung.
+  await db.query(`UPDATE "LivenessChallenge" SET "expiresAt" = now() + interval '1 day' WHERE id = $1`, [still.challengeId]);
   const latency: number[] = [];
   for (let i = 0; i < 2; i++)
     for (const frame of tilted) {

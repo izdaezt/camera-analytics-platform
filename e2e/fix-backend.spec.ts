@@ -82,7 +82,7 @@ test("R24: CSV quá 10.000 dòng thì báo bị cắt", async ({ page }) => {
 });
 
 test("R23: còn ảnh của model cũ thì bắt tạo lại đặc trưng trước khi thêm ảnh", async ({ page }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(60_000);
   const person = randomUUID();
   await db.query(`insert into "Person"(id,code,name,"consentAt") values($1,$2,$2,now())`, [person, tag]);
   await db.query(
@@ -92,20 +92,21 @@ test("R23: còn ảnh của model cũ thì bắt tạo lại đặc trưng trư�
   await loginAsAdmin(page);
   await waitForModels(page);
   await page.goto(`/people/${person}`);
-  await page.locator("#photo-files").setInputFiles(fixture("face_a.jpg"));
+  // Trang được truyền dần: chỉ lấy ô đã vào đúng chỗ trong main, không phải bản tạm còn ẩn.
+  await page.getByRole("main").locator("#photo-files").setInputFiles(fixture("face_a.jpg"));
   await page.getByRole("button", { name: "Lưu ảnh" }).click();
-  await expect(page.getByText(/thuộc model khuôn mặt cũ/).first()).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/thuộc model khuôn mặt cũ/).first()).toBeVisible({ timeout: 30_000 });
   expect(await count(`select count(*) n from "FaceSample" where "personId" = $1`, [person])).toBe(1);
 });
 
 test("R18: web tắt giữa chừng không mất lượt người, không cộng trùng", async ({ request }) => {
   test.skip(!process.env.COMPOSE_PROFILES?.includes("rtsp-demo"), "cần camera RTSP giả");
-  test.setTimeout(300_000);
+  test.setTimeout(180_000);
   const compose = (...args: string[]) => execFileSync("docker", ["compose", ...args], { stdio: "ignore" });
   const cam = await camera("rtsp", "rtsp://rtsp-demo:8554/walk");
   const total = () => count(`select coalesce(sum(total),0) n from "PeopleDaily" where "cameraId" = $1`, [cam]);
   const photos = () => count(`select count(*) n from "PersonSighting" where "cameraId" = $1`, [cam]);
-  await expect.poll(total, { timeout: 120_000 }).toBeGreaterThan(0);
+  await expect.poll(total, { timeout: 60_000 }).toBeGreaterThan(0);
 
   let from: Date, to: Date;
   compose("stop", "web");

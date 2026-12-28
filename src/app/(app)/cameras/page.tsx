@@ -13,7 +13,8 @@ import { requirePermission } from "@/lib/auth";
 import { listCameraGroups, listCameraSetup } from "@/lib/queries";
 
 const WIDE = "hidden @4xl:table-cell";
-const WRAP = `${WIDE} whitespace-normal [overflow-wrap:anywhere]`;
+// Bảng này đủ 9 cột: bỏ bề ngang tối thiểu 12rem mặc định của TableCell, khung bên trong tự giới hạn bề ngang.
+const WRAP = `${WIDE} min-w-0 whitespace-normal [overflow-wrap:anywhere]`;
 
 export default async function CamerasPage() {
   await requirePermission("cameras.manage");
@@ -58,7 +59,7 @@ export default async function CamerasPage() {
                 const status = <ActiveBadge active={c.active} on={t("cameras.inUse")} off={t("cameras.paused")} />;
                 return (
                   <TableRow key={c.id}>
-                    <TableCell className="font-medium whitespace-normal">
+                    <TableCell className="min-w-0 font-medium whitespace-normal">
                       <div className="max-w-64 min-w-28 [overflow-wrap:anywhere]">
                         {c.name}
                         <div className="mt-1 space-y-1 text-xs font-normal text-muted-foreground @4xl:hidden">
@@ -69,7 +70,7 @@ export default async function CamerasPage() {
                       </div>
                     </TableCell>
                     <TableCell className={WRAP}><div className="max-w-40 min-w-16">{c.location || "-"}</div></TableCell>
-                    <TableCell className={WIDE}>
+                    <TableCell className={`${WIDE} min-w-0`}>
                       {source}
                       {c.rtspUrl && <span className="block max-w-28 truncate text-xs text-muted-foreground" title={c.rtspUrl}>{c.rtspUrl}</span>}
                     </TableCell>

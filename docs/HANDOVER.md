@@ -32,7 +32,7 @@ AC01-AC72 trừ phần ghi dưới đây (xem `TEST_REPORT.md`). Nghiệm thu cu
 - Số đo độ chính xác lấy từ bộ ảnh công khai, không phải camera của bạn (`FACE-MODELS.md`). Vercel không khuyến nghị cho model lớn.
 - **Đếm người** tính riêng từng camera. Video người đi bộ thật vẫn còn đếm trùng và có lúc nhận vật đứng yên là người; chưa thử camera IP thật. RTSP không chạy trên Vercel.
 - Model nhận lại người (`youtureid`) ghi Apache-2.0 nhưng không công bố dữ liệu huấn luyện: hỏi pháp lý trước khi dùng thương mại.
-- **CHƯA rà bảo mật độc lập cho v2, v3, v4** (agent bị bộ lọc an toàn chặn). Đừng dùng cho cửa thật hay mở ra internet trước khi có người rà.
+- **Bảo mật (rà độc lập 2026-12-28, chỉ đọc mã):** không có mức Cao, trừ khi nối cửa thật (kiosk chống giả mạo còn yếu). Đừng dùng cho cửa thật hay mở ra internet trước khi xử lý các mục mức Vừa trong `SECURITY.md`.
 - **Chưa thử webcam và người thật** với kiosk. Quay đầu đúng mà không qua: hạ `KIOSK_TURN_MIN` còn 0.09; vẫn trượt thì đặt `KIOSK_YAW_MIRRORED=true`.
 - **Chống giả mạo:** video đúng hướng, mặt nạ, deepfake vẫn có thể qua. Model chấm ảnh giả đang chỉ ghi điểm, chưa chặn; cần hiệu chỉnh (DEPLOY.md). Luôn có khoá cơ và lối thoát hiểm riêng.
 - **Vercel chưa deploy thử lần nào.** Services đang Beta; trên đó không đổi được model trong app; gói Hobby cấm dùng thương mại và hạn mức CPU chỉ đủ vài giờ giám sát mỗi tháng (ước lượng).

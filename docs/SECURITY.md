@@ -76,3 +76,11 @@ Mỗi người được camera RTSP đếm thì một khung hình (cả khung, k
 - Cần làm trước khi dùng thật: nêu việc lưu ảnh này trong biển báo/thông báo camera; nếu chỉ cần số đếm thì tắt.
 
 Nhật ký thao tác, lịch sử gửi lệnh cửa và cảnh báo đã xử lý nay có hạn lưu (mặc định 365 ngày, xem DEPLOY.md); phần "không hạn" của nhật ký ở S7 và mục "Đã kiểm tra" đã cũ.
+
+## Rà độc lập 2026-12-28 (v2 đến nay, chỉ đọc mã, thay ghi chú "CHƯA rà" ở trên)
+Không có mức Cao. Với cửa thật thì mục 1 là mức Cao.
+Mức Vừa còn mở:
+1. Kiosk chống giả mạo yếu: thử thách quay đầu có khả năng vượt bằng ảnh tĩnh (chưa thử); chấm ảnh giả mặc định chỉ ghi điểm (`KIOSK_PASSIVE_MODE=monitor`). Cửa thật: `enforce` sau khi hiệu chỉnh và thêm thẻ hoặc PIN.
+2. Ảnh người qua đường được lưu theo lượt đếm: đã có hạn, trần và công tắc `SIGHTING_PHOTOS`; chưa có chính sách riêng tư, xoá người không xoá ảnh này.
+
+Mức Thấp còn mở: IP đăng nhập giả được khi không có proxy; `/api/enrollments/check` dùng chung máy AI; `enroll.approve` cấp được quyền cửa khi duyệt; chưa kiểm chứng chỉ `rtsps`; `local.ps1` tải micromamba không kiểm checksum; chưa có CSP/HSTS. Đã sửa: ghi sự kiện giả vào camera RTSP, hạn xoá `AuditLog`.

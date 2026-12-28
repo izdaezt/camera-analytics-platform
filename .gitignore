@@ -23,3 +23,7 @@ ai/.run/
 
 # chạy không Docker (scripts/local.ps1): công cụ, database, log
 .local/
+# graphify: chỉ lưu graph và báo cáo cùng dự án
+graphify-out/*
+!graphify-out/graph.json
+!graphify-out/GRAPH_REPORT.md

@@ -1,6 +1,7 @@
 // QA độc lập AC73-AC77 (bổ sung 25/12/2026). Cần COMPOSE_PROFILES=rtsp-demo.
 // AC78 kiểm bằng test AI (ai/tests). Ảnh và số đo lưu ở docs/evidence/qa-live-*.
-// Đo AC77: QA_MEASURE=1 npx playwright test qa-live -g AC77; thêm QA_LIVE_30FPS_URL=rtsp://... để đo nguồn 30 khung/giây.
+// Mọi phép đo tốc độ mặc định bỏ qua, chỉ chạy khi chủ dự án đồng ý: "AC75 (đo)" và AC77 bật bằng QA_MEASURE=1.
+// Đo AC77: QA_MEASURE=1 npx playwright test e2e/qa-live.spec.ts -g AC77; thêm QA_LIVE_30FPS_URL=rtsp://... để đo nguồn 30 khung/giây.
 import { execFile, execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { loadavg } from "node:os";
@@ -679,7 +680,13 @@ test("AC76: hình chạy thật, khung khớp người, một kết nối, nối
   const goneMs = Date.now() - offAt;
   await sleep(3000);
   expect([...new Set((await readProbe(page)).packets.slice(-30).map((p) => p.id))]).toEqual([aIds[0]]);
-  expect((await page.request.get(`/api/monitor/stream?group=${await groupId(b)}`, { timeout: 90_000 })).status()).toBe(200);
+  // Chỉ cần mã trả về: đọc hết thân luồng là chờ đủ 60 giây. Gửi từ tab không gắn bộ ghi luồng.
+  expect(await admin.evaluate(async (url) => {
+    const controller = new AbortController();
+    const { status } = await fetch(url, { signal: controller.signal });
+    controller.abort();
+    return status;
+  }, `/api/monitor/stream?group=${await groupId(b)}`)).toBe(200);
   await openEdit(admin, c1);
   await box(admin, "Đang sử dụng").uncheck();
   await save(admin);
@@ -695,8 +702,8 @@ test("AC76: hình chạy thật, khung khớp người, một kết nối, nối
   await admin.close();
 });
 
-test("AC75: đổi tốc độ khi đang chạy: có hiệu lực, không nối lại camera, không đếm lại", async ({ page }) => {
-  test.setTimeout(300_000);
+// Camera đang xem, mở sẵn trang Giám sát; set() đổi tốc độ ở tab khác rồi chờ máy chủ đồng bộ.
+async function runningCamera(page: Page) {
   const id = uid();
   const group = `QAlive nhóm R ${id}`;
   const name = `QAlive fps ${id}`;
@@ -707,6 +714,48 @@ test("AC75: đổi tốc độ khi đang chạy: có hiệu lực, không nối 
   await probe(page);
   await openLive(page, group);
   await expect(tile(page, name).getByTestId("rate")).toBeVisible({ timeout: 60_000 });
+  const admin = await page.context().newPage();
+  const set = async (live: number, analyze: number) => {
+    await admin.goto("/cameras");
+    await openEdit(admin, name);
+    await field(admin, "liveFps").fill(String(live));
+    await field(admin, "analyzeFps").fill(String(analyze));
+    await save(admin);
+    // có hiệu lực ở nhịp đồng bộ kế tiếp
+    await sleep(8000);
+  };
+  return { name, admin, set };
+}
+
+test("AC75: đổi tốc độ khi đang chạy: không nối lại camera, không đếm lại", async ({ page }) => {
+  test.setTimeout(300_000);
+  const { name, admin, set } = await runningCamera(page);
+  const connects = connectedLines();
+  const rtsp = tcp("remote", "216A");
+  await expect.poll(() => total(name), { timeout: 60_000 }).toBeGreaterThan(0);
+  const countStart = await total(name);
+  const countFrom = Date.now();
+  await set(5, 1);
+  await set(30, 15);
+  await set(5, 10);
+  await set(25, 5);
+  // đủ ít nhất 3 vòng video 16 giây kể từ mốc đếm
+  await sleep(Math.max(0, 64_000 - (Date.now() - countFrom)));
+  const loops = (Date.now() - countFrom) / 16_000;
+  const added = (await total(name)) - countStart;
+  const result = { loops: +loops.toFixed(2), added, newConnectLines: connectedLines() - connects, rtspBefore: rtsp, rtspAfter: tcp("remote", "216A") };
+  note("fps-change", result);
+  expect(result.newConnectLines).toBe(0);
+  expect(result.rtspAfter).toBe(rtsp);
+  expect(added).toBeGreaterThanOrEqual(Math.floor(loops) - 1);
+  expect(added).toBeLessThanOrEqual(Math.ceil(loops));
+  await admin.close();
+});
+
+test("AC75 (đo): tốc độ hình và nhận diện thật đổi theo cài đặt", async ({ page }) => {
+  test.skip(!process.env.QA_MEASURE, "đo tốc độ, chỉ chạy khi chủ dự án đồng ý: QA_MEASURE=1");
+  test.setTimeout(300_000);
+  const { admin, set } = await runningCamera(page);
   const measure = async (seconds = 8) => {
     await sleep(3000);
     const before = await readProbe(page);
@@ -716,23 +765,6 @@ test("AC75: đổi tốc độ khi đang chạy: có hiệu lực, không nối 
     return { video: +((after.draws.length - before.draws.length) / seconds).toFixed(1), detect: +(new Set(packets.map((p) => p.analyzed).filter(Boolean)).size / seconds).toFixed(1) };
   };
   const initial = await measure();
-  const connects = connectedLines();
-  const rtsp = tcp("remote", "216A");
-  const admin = await page.context().newPage();
-  const set = async (live: number, analyze: number) => {
-    await admin.goto("/cameras");
-    await openEdit(admin, name);
-    await field(admin, "liveFps").fill(String(live));
-    await field(admin, "analyzeFps").fill(String(analyze));
-    await save(admin);
-    const at = Date.now();
-    // có hiệu lực ở nhịp đồng bộ kế tiếp
-    await sleep(8000);
-    return at;
-  };
-  await expect.poll(() => total(name), { timeout: 60_000 }).toBeGreaterThan(0);
-  const countStart = await total(name);
-  const countFrom = Date.now();
   await set(5, 1);
   const low = await measure();
   await set(30, 15);
@@ -741,26 +773,17 @@ test("AC75: đổi tốc độ khi đang chạy: có hiệu lực, không nối 
   const liveBelowDetect = await measure(); // hình đặt thấp hơn nhận diện
   await set(25, 5);
   const mid = await measure();
-  // đủ ít nhất 3 vòng video 16 giây kể từ mốc đếm
-  await sleep(Math.max(0, 64_000 - (Date.now() - countFrom)));
-  const loops = (Date.now() - countFrom) / 16_000;
-  const added = (await total(name)) - countStart;
-  const result = { initial, low, high, liveBelowDetect, mid, loops: +loops.toFixed(2), added, newConnectLines: connectedLines() - connects, rtspBefore: rtsp, rtspAfter: tcp("remote", "216A"), load: loadavg() };
-  note("fps-change", result);
-  expect(result.newConnectLines).toBe(0);
-  expect(result.rtspAfter).toBe(rtsp);
+  note("fps-measure", { initial, low, high, liveBelowDetect, mid, load: loadavg() });
   expect(low.video).toBeLessThan(7);
   expect(low.detect).toBeLessThan(2);
   expect(high.video).toBeGreaterThan(low.video + 4);
   expect(high.detect).toBeGreaterThan(low.detect + 2);
   expect.soft(liveBelowDetect.video, "đặt hình 5 khung/giây, nhận diện 10: hình phải khoảng 5").toBeLessThan(7);
-  expect(added).toBeGreaterThanOrEqual(Math.floor(loops) - 1);
-  expect(added).toBeLessThanOrEqual(Math.ceil(loops));
   await admin.close();
 });
 
 test("AC77: số đo khung hình, nhận diện và CPU của ai với 1 và 3 camera", async ({ page }) => {
-  test.skip(!process.env.QA_MEASURE, "đo hiệu năng, chạy riêng: QA_MEASURE=1");
+  test.skip(!process.env.QA_MEASURE, "đo hiệu năng, chỉ chạy khi chủ dự án đồng ý: QA_MEASURE=1");
   test.setTimeout(420_000);
   const id = uid();
   const names = [1, 2, 3].map((i) => `QAlive m${i} ${id}`);

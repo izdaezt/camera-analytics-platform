@@ -93,3 +93,9 @@ Bảo mật: đã rà độc lập v2 đến nay (đọc mã): không có mức 
 | backend | R17 ảnh lượt người có hạn riêng, trần số lượng, tắt được (mặc định giữ 30 ngày như cũ); R18 không mất lượt người khi web chậm; R19 dọn bảng cũ, mỗi bước độc lập; R20 GPU lỗi thì thử lại, health báo; R21 vòng đếm và vòng giám sát không chết hay treo; R22 giới hạn log và RAM container; R23 thêm ảnh khuôn mặt sau đổi model phải tạo lại đặc trưng; R24 index ảnh, giới hạn 64 camera, CSV báo khi bị cắt |
 
 Chờ chủ dự án: kiosk chống giả mạo cho cửa thật; có đòi quyền doors.manage khi duyệt đăng ký kèm cửa; tự chạy lại và bản build cũ của Windows (phải làm và thử trên máy Windows); hạn lưu ảnh lượt người ngắn hơn 30 ngày.
+
+## 2026-12-28: bộ E2E và phép đo
+- Quy định chủ dự án: test đo tốc độ, hiệu năng chỉ chạy khi được đồng ý. Mặc định bỏ qua `qa-live` "AC75 (đo)" và AC77; bật bằng `QA_MEASURE=1 npx playwright test e2e/qa-live.spec.ts` (cũng làm các ca `detect-toggle`, `qa-detect`, `qa-v4` chạy dài hơn). Nguồn 30 khung/giây cho AC77: thêm `QA_LIVE_30FPS_URL`.
+- AC75 tự động chỉ còn kiểm: đổi tốc độ không nối lại camera, không đếm lại, đầu vào và phân quyền. Tốc độ thật đổi theo cài đặt: "AC75 (đo)" và `ai/tests/test_sources.py`.
+- Trace Playwright mặc định tắt; cần lần lỗi thì `QA_TRACE=1`.
+- `verify.py --stop` trên làn baseline: đạt, E2E 131 đạt, 3 bỏ qua (`passive`, "AC75 (đo)", AC77), 17,1 phút (giới hạn 20 phút; chưa đạt mức mong muốn 15 phút). Chưa chạy lại `--fresh`.

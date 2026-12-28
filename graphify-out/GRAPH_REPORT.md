@@ -1,17 +1,17 @@
 # Graph Report - AI Camera Analytics Platform  (2026-12-28)
 
 ## Corpus Check
-- 297 files · ~166,657 words
+- 297 files · ~167,508 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 12 file(s) not represented in the graph (top: (none) 6, .example 1, .nvidia 1)
 
 ## Summary
-- 2388 nodes · 7400 edges · 96 communities (88 shown, 8 thin omitted)
+- 2392 nodes · 7415 edges · 111 communities (102 shown, 9 thin omitted)
 - Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 129 edges (avg confidence: 0.88)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `9c0d5900`
+- Built from commit: `d696a5c5`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -30,22 +30,22 @@
 - test_device.py
 - bench_device.py
 - test_sources.py
-- door-hooks.ts
+- webhook.ts
 - audit
 - qa-detect.spec.ts
 - time.ts
 - live-monitor.tsx
 - qa-v2.spec.ts
 - qa-live.spec.ts
-- forms.tsx
-- queries.ts
+- dialog.tsx
+- door-access.ts
 - Kết quả đợt v1 (2026-12-24)
 - app-shell.tsx
-- lucide-react
+- forms.tsx
 - UserError
 - sources.py
 - environment
-- client.tsx
+- kiosk.tsx
 - ai.ts
 - face-quality.ts
 - test_api.py
@@ -58,7 +58,7 @@
 - detect-toggle.spec.ts
 - monitor-board.tsx
 - components.json
-- getDashboard
+- seed.ts
 - forms.ts
 - lib/monitor.ts
 - qa-rules-v2.spec.ts
@@ -91,7 +91,7 @@
 - db
 - environment
 - gpu.sh
-- make_plates.py
+- registry.py
 - healthcheck
 - AI Camera Analytics: đề bài
 - Đưa lên Vercel
@@ -109,6 +109,21 @@
 - docker-entrypoint.sh
 - PRD-v3.md
 - postcss.config.mjs
+- helpers.ts
+- analyze/route.ts
+- enrollment-rules.ts
+- door-hooks.ts
+- test_liveness_crop_matches_source
+- client.tsx
+- ops.test.ts
+- monitor-data.ts
+- AI Camera Analytics: tiến độ
+- people.ts
+- __init__.py
+- upload/route.ts
+- attendance/export/route.ts
+- QA quy tắc v2: AC39-AC54
+- eachFrame
 
 ## God Nodes (most connected - your core abstractions)
 1. `useT()` - 96 edges
@@ -120,132 +135,132 @@
 7. `audit()` - 47 edges
 8. `next` - 45 edges
 9. `db` - 42 edges
-10. `react` - 40 edges
+10. `parse()` - 40 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Theo AC` --references--> `raiseAlert()`  [INFERRED]
-  docs/QA-RULES.md → src/lib/alerts.ts
 - `Chưa test được` --references--> `requirePermission()`  [INFERRED]
   docs/QA-RULES.md → src/lib/auth.ts
-- `8. Integration notes for this project (read before swapping the model)` --references--> `FaceEmbedder`  [INFERRED]
-  docs/FACE-MODELS.md → ai/app/engines.py
-- `AI Camera Analytics: bảo mật và pháp lý` --references--> `_reject_external_data()`  [INFERRED]
-  docs/SECURITY.md → ai/app/validate.py
-- `AI Camera Analytics: bảo mật và pháp lý` --references--> `fail()`  [INFERRED]
-  docs/SECURITY.md → src/app/api/models/upload/route.ts
+- `Theo AC` --references--> `raiseAlert()`  [INFERRED]
+  docs/QA-RULES.md → src/lib/alerts.ts
+- `Bug` --references--> `eventLabel()`  [INFERRED]
+  docs/STATUS.md → src/i18n/messages/common.ts
+- `Bug` --references--> `onDoorEvent()`  [INFERRED]
+  docs/STATUS.md → src/lib/door-hooks.ts
+- `Route (Backend)` --references--> `ActionResult`  [INFERRED]
+  docs/ARCHITECTURE.md → src/lib/contracts.ts
 
 ## Import Cycles
 - 2-file cycle: `src/lib/enrollment-retention.ts -> src/lib/retention.ts -> src/lib/enrollment-retention.ts`
 
-## Communities (96 total, 8 thin omitted)
+## Communities (111 total, 9 thin omitted)
 
 ### Community 0 - "requirePermission"
-Cohesion: 0.07
-Nodes (96): config, next, dynamic, GET(), dynamic, GET(), AlertsPage(), table() (+88 more)
+Cohesion: 0.05
+Nodes (117): Bug, config, next, dynamic, AlertsPage(), table(), typeName(), AttendancePage() (+109 more)
 
 ### Community 1 - "test_tracking.py"
 Cohesion: 0.06
 Nodes (59): Streams, center(), contained(), distance(), exited(), expired(), greedy(), iou() (+51 more)
 
 ### Community 2 - "enrollment.ts"
-Cohesion: 0.05
-Nodes (55): zod, dynamic, POST(), dynamic, JoinPage(), metadata, AiAnalyze, modelThresholds() (+47 more)
+Cohesion: 0.09
+Nodes (34): JoinPage(), modelThresholds(), collectFaces(), approveRequest(), createInvite(), departmentSchema, findInvite(), grantDoor() (+26 more)
 
 ### Community 3 - "engines.py"
-Cohesion: 0.05
-Nodes (25): ArcFaceEmbedder, _dynamic_size(), FaceDetector, FaceEmbedder, liveness_crop(), LivenessEnsemble, LpdYunetPlateDetector, _nms() (+17 more)
+Cohesion: 0.06
+Nodes (20): ArcFaceEmbedder, _dynamic_size(), FaceDetector, FaceEmbedder, LpdYunetPlateDetector, _nms(), _on_directml(), _options() (+12 more)
 
 ### Community 4 - "helpers.ts"
-Cohesion: 0.08
-Nodes (38): dialogOf(), save(), fakeCamera(), invite(), phone(), sql, url(), warped() (+30 more)
+Cohesion: 0.10
+Nodes (20): fakeCamera(), invite(), phone(), sql, url(), warped(), blankId, enter() (+12 more)
 
 ### Community 5 - "20261224000000_init/migration.sql"
 Cohesion: 0.06
 Nodes (58): "AuditLog", AuditLog_createdAt_idx, "Camera", Camera_name_key, "CrowdSample", CrowdSample_cameraId_createdAt_idx, CrowdSample_createdAt_idx, "Event" (+50 more)
 
 ### Community 6 - "db.ts"
-Cohesion: 0.11
-Nodes (44): dynamic, POST(), dynamic, GET(), dynamic, GET(), dynamic, GET() (+36 more)
+Cohesion: 0.19
+Nodes (25): dynamic, GET(), dynamic, GET(), dynamic, GET(), dynamic, GET() (+17 more)
 
 ### Community 7 - "main.py"
 Cohesion: 0.06
-Nodes (21): translate(), decode_image(), create_app(), _api_error(), frame(), _http(), _invalid(), lifespan() (+13 more)
+Nodes (19): translate(), decode_image(), create_app(), _api_error(), frame(), _http(), _invalid(), lifespan() (+11 more)
 
 ### Community 8 - "Source"
 Cohesion: 0.06
 Nodes (13): build_url(), Config, media_time(), Playout, Source, Sources, test_bunched_source_plays_smoothly(), test_detect_off_keeps_video_without_running_model() (+5 more)
 
 ### Community 9 - "Registry"
-Cohesion: 0.10
-Nodes (14): Part, Spec, ApiError, clean_name(), _copy_checked(), extract_member(), _read_json(), Registry (+6 more)
+Cohesion: 0.11
+Nodes (13): Part, Spec, ApiError, _copy_checked(), extract_member(), _read_json(), Registry, _write_json() (+5 more)
 
 ### Community 10 - "useT"
-Cohesion: 0.15
-Nodes (39): ErrorPage(), CameraDialog(), DeleteCameraButton(), SourceFields(), CameraGroupDialog(), DeleteCameraGroupButton(), ActivationDialog(), DoorDialog() (+31 more)
+Cohesion: 0.14
+Nodes (41): CameraDialog(), DeleteCameraButton(), SourceFields(), CameraGroupDialog(), DeleteCameraGroupButton(), ActivationDialog(), ActivationPanel(), DoorDialog() (+33 more)
 
 ### Community 11 - "test_device.py"
-Cohesion: 0.06
-Nodes (16): resolve(), providers(), resolve(), Session, fixtures(), real_models_dir(), Fake, test_decode_choice() (+8 more)
+Cohesion: 0.08
+Nodes (12): resolve(), providers(), resolve(), Session, test_decode_choice(), test_device_choice_falls_back_to_cpu(), test_directml_on_windows(), test_directml_runs_one_at_a_time() (+4 more)
 
 ### Community 12 - "bench_device.py"
-Cohesion: 0.09
-Nodes (18): filename(), background(), demo_frame(), paste(), person(), pillar(), walk(), calls() (+10 more)
+Cohesion: 0.15
+Nodes (12): background(), demo_frame(), paste(), person(), pillar(), walk(), calls(), difference() (+4 more)
 
 ### Community 13 - "test_sources.py"
 Cohesion: 0.06
 Nodes (20): auto(), use(), client(), counted(), FakeCapture, following_frames(), put(), src() (+12 more)
 
-### Community 14 - "door-hooks.ts"
-Cohesion: 0.07
-Nodes (38): 2026-12-26: video RTSP giật, 2026-12-27: chạy không Docker, lịch sử lượt người, GPU, 2026-12-27 (tối): lịch sử đếm người và GPU đợt 2, AI Camera Analytics: tiến độ, Backlog (lát dọc), Bug, Chờ chủ dự án, Giả định và quyết định (+30 more)
+### Community 14 - "webhook.ts"
+Cohesion: 0.15
+Nodes (14): blocked, checkUrl(), COMMAND_TTL_MS, Command, global6, isPublicAddress(), isTrustedHost(), postSigned() (+6 more)
 
 ### Community 15 - "audit"
-Cohesion: 0.17
-Nodes (33): v4: camera RTSP, nhóm, đếm lượt người, deleteCamera(), deleteCameraGroup(), encrypt(), refresh(), saveCamera(), saveCameraGroup(), secretOf() (+25 more)
+Cohesion: 0.27
+Nodes (23): v4: camera RTSP, nhóm, đếm lượt người, deleteCamera(), deleteCameraGroup(), encrypt(), refresh(), saveCamera(), saveCameraGroup(), createActivation() (+15 more)
 
 ### Community 16 - "qa-detect.spec.ts"
 Cohesion: 0.11
 Nodes (28): login(), replay(), LR, captureSave(), detectOf(), dialogOf(), one(), Options (+20 more)
 
 ### Community 17 - "time.ts"
-Cohesion: 0.12
-Nodes (29): stamp(), AiSighting, AttendanceOptions, AttendanceRow, buildAttendance(), AttendanceParams, getAttendance(), text() (+21 more)
+Cohesion: 0.23
+Nodes (17): GET(), stamp(), AttendanceParams, getAttendance(), text(), parseLocalDateTime(), read(), personSchema (+9 more)
 
 ### Community 18 - "live-monitor.tsx"
 Cohesion: 0.10
-Nodes (29): Checked, FaceCapture(), addPhotos(), addVideo(), sleep(), eachFrame(), wait(), analyze() (+21 more)
+Nodes (32): Phần dùng chung đã có, các module chỉ gọi, FaceCapture(), addPhotos(), addVideo(), Banner(), Kiosk(), hold(), loop() (+24 more)
 
 ### Community 19 - "qa-v2.spec.ts"
-Cohesion: 0.07
-Nodes (19): fakeCamera(), db, received, relay, makeUser(), createDoor(), device(), lastEvent() (+11 more)
+Cohesion: 0.13
+Nodes (9): fakeCamera(), createDoor(), device(), lastEvent(), relayAllowed, rows(), run, startRelay() (+1 more)
 
 ### Community 20 - "qa-live.spec.ts"
-Cohesion: 0.08
-Nodes (21): addGroup(), box(), boxError(), Cam, camera(), compose(), connectedLines(), demoCamera() (+13 more)
+Cohesion: 0.09
+Nodes (26): addGroup(), box(), boxError(), Cam, camera(), compose(), connectedLines(), demoCamera() (+18 more)
 
-### Community 21 - "forms.tsx"
-Cohesion: 0.12
-Nodes (30): DeleteDoorButton(), RevokeButton(), DeleteFaceButton(), DeletePersonButton(), ConfirmButton(), PeopleLog(), load(), show() (+22 more)
+### Community 21 - "dialog.tsx"
+Cohesion: 0.25
+Nodes (13): PeopleLog(), load(), show(), Sighting, Dialog(), DialogContent(), DialogDescription(), DialogFooter() (+5 more)
 
-### Community 22 - "queries.ts"
-Cohesion: 0.10
-Nodes (28): CameraRow, DashboardData, EventFilter, EventRow, ModelInfo, MonitorCamera, Page, PersonDetail (+20 more)
+### Community 22 - "door-access.ts"
+Cohesion: 0.36
+Nodes (6): canEnterDoor(), no(), DoorVerdict, REASON_CODES, ReasonCode, UnlockResult
 
 ### Community 23 - "Kết quả đợt v1 (2026-12-24)"
 Cohesion: 0.06
 Nodes (33): AC05 quá 120 giây khi tải lên (đã tìm ra, lỗi của test), AC77 (cấu hình hình 25, nhận diện 10), AI Camera Analytics: kết quả test, Bổ sung 25/12/2026: chọn nhóm, nhân bản, hình trực tiếp, tốc độ khung (AC73-AC78), Chưa kiểm, Chưa kiểm, Chưa kiểm, Chưa kiểm (+25 more)
 
 ### Community 24 - "app-shell.tsx"
-Cohesion: 0.11
-Nodes (24): next-themes, AppLayout(), inter, metadata, RootLayout(), AppShell(), Brand(), NAV (+16 more)
+Cohesion: 0.13
+Nodes (25): ErrorPage(), AppLayout(), LoginPage(), AppShell(), Brand(), NAV, Nav(), ShellUser (+17 more)
 
-### Community 25 - "lucide-react"
-Cohesion: 0.18
-Nodes (17): class-variance-authority, cn, lucide-react, radix-ui, react, sonner, LoginPage(), ActivationPanel() (+9 more)
+### Community 25 - "forms.tsx"
+Cohesion: 0.15
+Nodes (20): class-variance-authority, cn, radix-ui, react, ConfirmButton(), WebhookPanel(), AlertTitle(), alertVariants (+12 more)
 
 ### Community 26 - "UserError"
-Cohesion: 0.17
-Nodes (22): deleteRole(), refresh(), saveRole(), deleteUser(), refresh(), saveUser(), Actor, assertCanDeleteRole() (+14 more)
+Cohesion: 0.23
+Nodes (16): deleteRole(), refresh(), saveRole(), deleteUser(), refresh(), saveUser(), Actor, assertCanDeleteRole() (+8 more)
 
 ### Community 27 - "sources.py"
 Cohesion: 0.09
@@ -255,77 +270,77 @@ Nodes (16): alias(), encode(), open_capture(), open_decoder(), opencv_transport(
 Cohesion: 0.07
 Nodes (30): ADMIN_EMAIL, ADMIN_PASSWORD, AI_URL, ALERT_WEBHOOK_SECRET, ALERT_WEBHOOK_URL, APP_TIMEZONE, APP_URL, ATTENDANCE_RETENTION_DAYS (+22 more)
 
-### Community 29 - "client.tsx"
-Cohesion: 0.14
-Nodes (23): Phần dùng chung đã có, các module chỉ gọi, ActivatePage(), dynamic, KioskPage(), metadata, Activate(), Banner(), Kiosk() (+15 more)
+### Community 29 - "kiosk.tsx"
+Cohesion: 0.27
+Nodes (9): ActivatePage(), dynamic, KioskPage(), metadata, Activate(), View, KioskShell(), doorsMessages (+1 more)
 
 ### Community 30 - "ai.ts"
-Cohesion: 0.16
-Nodes (26): activateModel(), deleteModel(), downloadModel(), modelAction(), modelIdSchema, reembedFaces(), Reply, reply() (+18 more)
+Cohesion: 0.20
+Nodes (19): activateModel(), deleteModel(), downloadModel(), modelAction(), modelIdSchema, Reply, activeEmbedModel(), aiActivateModel() (+11 more)
 
 ### Community 31 - "face-quality.ts"
 Cohesion: 0.13
-Nodes (21): inspectPhoto(), measure(), HeadPose, headPose(), IDEAL, Issue, laplacianVariance(), leftSign() (+13 more)
+Nodes (23): Checked, sleep(), inspectPhoto(), measure(), ENROLL_MAX_PHOTOS, HeadPose, headPose(), IDEAL (+15 more)
 
 ### Community 32 - "test_api.py"
-Cohesion: 0.13
-Nodes (18): analyze(), cosine(), png(), run(), test_arcface_matching(), test_bad_inputs(), test_errors_follow_locale(), test_face_matching() (+10 more)
+Cohesion: 0.11
+Nodes (20): analyze(), client(), cosine(), empty(), png(), run(), test_arcface_matching(), test_bad_inputs() (+12 more)
 
 ### Community 33 - "enrollments.ts"
-Cohesion: 0.13
-Nodes (22): Bug, Chưa test được, Nhận xét (chưa tính là bug, cần PM quyết), QA quy tắc v2: AC39-AC54, Theo AC, approveRequest(), createInvite(), grantAccess() (+14 more)
+Cohesion: 0.18
+Nodes (20): lucide-react, approveRequest(), createInvite(), grantAccess(), InviteResult, refresh(), rejectRequest(), revokeAccess() (+12 more)
 
 ### Community 34 - "qa-v4.spec.ts"
 Cohesion: 0.09
-Nodes (11): dir, Model, compose(), dialogOf(), editCamera(), ensureSetup(), evidence, LONG (+3 more)
+Nodes (12): dir, Model, compose(), dialogOf(), editCamera(), ensureSetup(), evidence, LONG (+4 more)
 
 ### Community 35 - "analyze.ts"
-Cohesion: 0.15
-Nodes (22): time(), analyzeFrame(), defaultDeps, FrameInput, decidePerson(), decideVehicle(), denied(), granted (+14 more)
+Cohesion: 0.13
+Nodes (17): AiAnalyze, AnalyzeDeps, analyzeFrame(), defaultDeps, FrameInput, decidePerson(), decideVehicle(), denied() (+9 more)
 
 ### Community 36 - "kiosk.ts"
-Cohesion: 0.15
-Nodes (24): nearestFace(), thumbnail(), ACTIVATION_MS, advance(), CHALLENGE_MS, ChallengeState, conclude(), createChallenge() (+16 more)
+Cohesion: 0.11
+Nodes (27): ACTIVATION_MS, advance(), CHALLENGE_MS, ChallengeState, conclude(), createChallenge(), denyKey(), detect() (+19 more)
 
 ### Community 37 - "liveness.test.ts"
-Cohesion: 0.11
-Nodes (23): KIOSK_MAX_BODY, KioskHint, KioskReply, Action, LivenessConfig, Observation, PassiveConfig, PassiveMode (+15 more)
+Cohesion: 0.14
+Nodes (18): LivenessConfig, Observation, PassiveConfig, PassiveMode, Pose, Progress, startProgress(), Step (+10 more)
 
 ### Community 38 - "models-board.tsx"
-Cohesion: 0.19
-Nodes (19): reembedInfo(), DoorsPage(), ChartCard(), DashboardCharts(), Row, Series, ConfirmingActivate(), ModelItem() (+11 more)
+Cohesion: 0.15
+Nodes (25): reembedFaces(), reembedInfo(), reply(), DoorsPage(), ChartCard(), DashboardCharts(), Row, Series (+17 more)
 
 ### Community 39 - "detect-toggle.spec.ts"
-Cohesion: 0.11
-Nodes (16): dialogOf(), expectViewOnly(), run, save(), setDetect(), tile(), toggle(), empty (+8 more)
+Cohesion: 0.24
+Nodes (7): dialogOf(), expectViewOnly(), run, save(), setDetect(), tile(), toggle()
 
 ### Community 40 - "monitor-board.tsx"
-Cohesion: 0.20
-Nodes (15): Listener, LiveFeed, LiveFrame, read(), sleep(), useLiveFeed(), MonitorBoard(), RtspView() (+7 more)
+Cohesion: 0.23
+Nodes (13): Listener, LiveFeed, LiveFrame, read(), sleep(), useLiveFeed(), RtspView(), Boxes() (+5 more)
 
 ### Community 41 - "components.json"
 Cohesion: 0.09
 Nodes (21): aliases, components, hooks, lib, ui, utils, iconLibrary, menuAccent (+13 more)
 
-### Community 42 - "getDashboard"
-Cohesion: 0.12
-Nodes (13): db, main(), Feature, seedDemo(), PERMISSION, stableUuidv7(), timeHex(), ALL_PERMISSIONS (+5 more)
+### Community 42 - "seed.ts"
+Cohesion: 0.31
+Nodes (6): db, main(), seedDemo(), stableUuidv7(), DEFAULT_ROLES, addDays()
 
 ### Community 43 - "forms.ts"
-Cohesion: 0.13
-Nodes (13): split(), cameraGroupSchema, cameraSchema, checkbox, day, optionalId, roleSchema, time (+5 more)
+Cohesion: 0.10
+Nodes (21): insertCamera(), zod, secretOf(), split(), decryptSecret(), encryptSecret(), key(), cameraGroupSchema (+13 more)
 
 ### Community 44 - "lib/monitor.ts"
-Cohesion: 0.16
-Nodes (16): aiPutSources(), AiSource, AiSourceStatus, createMonitor(), defaultMonitorDeps, describe(), MonitorDeps, RtspCamera (+8 more)
+Cohesion: 0.13
+Nodes (21): aiAnalyze(), aiPutSources(), AiSighting, AiSource, aiSourceFrame(), AiSourceStatus, aiSourceStream(), endpoint() (+13 more)
 
 ### Community 45 - "qa-rules-v2.spec.ts"
-Cohesion: 0.12
-Nodes (12): db, fakeInfer(), Hit, invite(), join(), local(), pass(), pending() (+4 more)
+Cohesion: 0.06
+Nodes (27): db, received, relay, db, ids, names, viewer, db (+19 more)
 
 ### Community 46 - "localDate"
-Cohesion: 0.12
-Nodes (14): localDate(), total(), db, ids, names, viewer, db, ids (+6 more)
+Cohesion: 0.11
+Nodes (14): localDate(), empty, group, rtsp, run, web, total(), db (+6 more)
 
 ### Community 47 - "compilerOptions"
 Cohesion: 0.11
@@ -340,8 +355,8 @@ Cohesion: 0.11
 Nodes (17): authInternalUsers, ips, pass, permissions, user, hls, logLevel, moq (+9 more)
 
 ### Community 50 - "enroll.spec.ts"
-Cohesion: 0.14
-Nodes (9): chosen(), cleanup(), doors, faceCount(), fillJoin(), makeDoor(), query(), sql (+1 more)
+Cohesion: 0.15
+Nodes (8): chosen(), cleanup(), doors, faceCount(), fillJoin(), makeDoor(), query(), sql
 
 ### Community 51 - "HwCapture"
 Cohesion: 0.15
@@ -368,8 +383,8 @@ Cohesion: 0.13
 Nodes (15): AI Camera Analytics: kiến trúc, Chuẩn ID, Hợp đồng trong web, Hợp đồng web ↔ ai (HTTP, `AI_URL`), Mô hình dữ liệu, Phân quyền file (khi nhiều agent làm song song), Quyết định kiến trúc, Route (Backend) (+7 more)
 
 ### Community 57 - "retention.ts"
-Cohesion: 0.25
-Nodes (10): dynamic, GET(), register(), digest(), isCronCall(), purgeEnrollments(), PENDING_DAYS, maybePurge() (+2 more)
+Cohesion: 0.18
+Nodes (12): dynamic, GET(), dynamic, register(), digest(), isCronCall(), db, globalForDb (+4 more)
 
 ### Community 58 - "AI Camera Analytics: deploy và vận hành"
 Cohesion: 0.14
@@ -384,8 +399,8 @@ Cohesion: 0.36
 Nodes (13): Get-ServicePid(), Get-Setting(), Import-EnvFile(), Install-Tools(), Invoke-Tool(), New-EnvFile(), New-Secret(), Show-Status() (+5 more)
 
 ### Community 61 - "events.ts"
-Cohesion: 0.23
-Nodes (11): CROWD_ALERT_SECONDS, CROWD_SAMPLE_SECONDS, dedupeRule(), Detection, Extra, lock(), recordDetection(), recordLine() (+3 more)
+Cohesion: 0.19
+Nodes (12): CROWD_ALERT_SECONDS, CROWD_SAMPLE_SECONDS, DEDUPE_SECONDS, dedupeRule(), Detection, Extra, lock(), recordDetection() (+4 more)
 
 ### Community 62 - "package.json"
 Cohesion: 0.15
@@ -396,8 +411,8 @@ Cohesion: 0.15
 Nodes (13): scripts, build, build:vercel, db:migrate, db:seed, dev, e2e, local (+5 more)
 
 ### Community 64 - "actions/ops.ts"
-Cohesion: 0.31
-Nodes (11): missing, ackAlert(), attempt(), command(), findDoor(), newSecret(), remoteUnlock(), rotateWebhookSecret() (+3 more)
+Cohesion: 0.40
+Nodes (12): ackAlert(), attempt(), command(), findDoor(), newSecret(), remoteUnlock(), rotateWebhookSecret(), saveWebhook() (+4 more)
 
 ### Community 65 - "services"
 Cohesion: 0.17
@@ -408,8 +423,8 @@ Cohesion: 0.17
 Nodes (6): AI Camera Analytics: bàn giao (v4), Chưa làm, hạn chế, rủi ro, Dùng ngay, Hướng dẫn theo việc, Đã làm được, Đề xuất bản sau
 
 ### Community 67 - "actions/auth.ts"
-Cohesion: 0.29
-Nodes (9): credentials, login(), logout(), checkPassword(), createSession(), destroySession(), sha256(), clientIp() (+1 more)
+Cohesion: 0.23
+Nodes (13): credentials, login(), logout(), checkPassword(), createSession(), CurrentUser, destroySession(), DUMMY_HASH (+5 more)
 
 ### Community 68 - "AI Camera Analytics v2: cửa ra vào bằng khuôn mặt"
 Cohesion: 0.18
@@ -439,9 +454,9 @@ Nodes (8): environment, AI_MAX_PARALLEL, AI_TOKEN, AUTO_DOWNLOAD, MAX_SOURCES, M
 Cohesion: 0.68
 Nodes (7): compose(), running(), setting(), gpu.sh script, start(), status(), stop_ai()
 
-### Community 75 - "make_plates.py"
-Cohesion: 0.52
-Nodes (4): car_scene(), font(), moto_scene(), plate()
+### Community 75 - "registry.py"
+Cohesion: 0.09
+Nodes (11): filename(), clean_name(), digest(), main(), wanted(), car_scene(), font(), moto_scene() (+3 more)
 
 ### Community 76 - "healthcheck"
 Cohesion: 0.57
@@ -491,23 +506,79 @@ Nodes (4): AI Camera Analytics: thiết kế giao diện, Phong cách, Sơ đồ
 Cohesion: 1.00
 Nodes (3): strangerAt(), total(), cosine()
 
+### Community 96 - "helpers.ts"
+Cohesion: 0.17
+Nodes (20): dialogOf(), save(), confirmDelete(), createCamera(), deleteCamera(), deleteTestPeople(), ensurePlate(), localTime() (+12 more)
+
+### Community 97 - "analyze/route.ts"
+Cohesion: 0.18
+Nodes (16): dynamic, POST(), dynamic, POST(), dynamic, POST(), dynamic, POST() (+8 more)
+
+### Community 98 - "enrollment-rules.ts"
+Cohesion: 0.17
+Nodes (17): time(), approveSchema(), blank(), id, INVITE_HOURS, inviteSchema, InviteState, JOIN_LIMIT (+9 more)
+
+### Community 99 - "door-hooks.ts"
+Cohesion: 0.23
+Nodes (14): ALERT_TYPES, ALERT_WINDOW_MS, AlertType, DENIED_LIMIT, raiseAlert(), alertTypes(), deniedRepeatedly(), Door (+6 more)
+
+### Community 100 - "test_liveness_crop_matches_source"
+Cohesion: 0.15
+Nodes (5): liveness_crop(), LivenessEnsemble, test_liveness_crop_matches_source(), Fake, make()
+
+### Community 101 - "client.tsx"
+Cohesion: 0.18
+Nodes (11): next-themes, sonner, inter, metadata, RootLayout(), Toaster(), LocaleContext, LocaleProvider() (+3 more)
+
+### Community 102 - "ops.test.ts"
+Cohesion: 0.21
+Nodes (10): AttendanceOptions, AttendanceRow, buildAttendance(), dateRange(), Direction, MAX_RANGE_DAYS, Pass, workTime() (+2 more)
+
+### Community 103 - "monitor-data.ts"
+Cohesion: 0.24
+Nodes (9): Locale, ERRORS_EN, translateError(), monitorStatus(), sourceError(), SourceState, sourceState(), sourceStates() (+1 more)
+
+### Community 104 - "AI Camera Analytics: tiến độ"
+Cohesion: 0.17
+Nodes (11): 2026-12-26: video RTSP giật, 2026-12-27: chạy không Docker, lịch sử lượt người, GPU, 2026-12-27 (tối): lịch sử đếm người và GPU đợt 2, 2026-12-28: bộ E2E và phép đo, 2026-12-28: rà soát toàn bộ UI/UX, backend, bảo mật, AI Camera Analytics: tiến độ, Backlog (lát dọc), Bug (+3 more)
+
+### Community 105 - "people.ts"
+Cohesion: 0.40
+Nodes (9): addFaces(), refresh(), savePerson(), CollectError, facesFromPhotos(), MESSAGES, photosFrom(), requireMinPhotos() (+1 more)
+
+### Community 106 - "__init__.py"
+Cohesion: 0.36
+Nodes (4): check(), expect(), _fail(), _reject_external_data()
+
+### Community 107 - "upload/route.ts"
+Cohesion: 0.36
+Nodes (7): dynamic, fail(), POST(), aiUploadModel(), checkModelUpload(), MAX_MODEL_BYTES, TASKS
+
+### Community 108 - "attendance/export/route.ts"
+Cohesion: 0.48
+Nodes (5): dynamic, GET(), formatMinutes(), csvCell(), toCsv()
+
+### Community 109 - "QA quy tắc v2: AC39-AC54"
+Cohesion: 0.40
+Nodes (4): Chưa test được, Nhận xét (chưa tính là bug, cần PM quyết), QA quy tắc v2: AC39-AC54, Theo AC
+
 ## Knowledge Gaps
-- **8 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **9 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `AI Camera Analytics: bảo mật và pháp lý` connect `AI Camera Analytics: bảo mật và pháp lý` to `engines.py`, `db.ts`, `retention.ts`?**
-  _High betweenness centrality (0.322) - this node is a cross-community bridge._
+- **Why does `AI Camera Analytics: bảo mật và pháp lý` connect `AI Camera Analytics: bảo mật và pháp lý` to `retention.ts`, `__init__.py`, `upload/route.ts`?**
+  _High betweenness centrality (0.316) - this node is a cross-community bridge._
 - **Are the 2 inferred relationships involving `requirePermission()` (e.g. with `Hợp đồng trong web` and `Chưa test được`) actually correct?**
   _`requirePermission()` has 2 INFERRED edges - model-reasoned connections that need verification._
 - **Should `requirePermission` be split into smaller, more focused modules?**
-  _Cohesion score 0.07459207459207459 - nodes in this community are weakly interconnected._
-- **Why does `_reject_external_data()` connect `engines.py` to `AI Camera Analytics: bảo mật và pháp lý`?**
-  _High betweenness centrality (0.293) - this node is a cross-community bridge._
+  _Cohesion score 0.054855551688130874 - nodes in this community are weakly interconnected._
+- **Why does `_reject_external_data()` connect `__init__.py` to `AI Camera Analytics: bảo mật và pháp lý`?**
+  _High betweenness centrality (0.295) - this node is a cross-community bridge._
 - **Should `test_tracking.py` be split into smaller, more focused modules?**
   _Cohesion score 0.06288568909785483 - nodes in this community are weakly interconnected._
-- **Why does `purgeOld()` connect `retention.ts` to `AI Camera Analytics: bảo mật và pháp lý`?**
-  _High betweenness centrality (0.185) - this node is a cross-community bridge._
+- **Why does `purgeOld()` connect `retention.ts` to `requirePermission`, `AI Camera Analytics: bảo mật và pháp lý`?**
+  _High betweenness centrality (0.187) - this node is a cross-community bridge._
 - **Should `enrollment.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.05441400304414003 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.09103840682788052 - nodes in this community are weakly interconnected._

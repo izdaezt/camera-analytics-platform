@@ -60,6 +60,7 @@ model Camera {
   sightings      PersonSighting[]
   events         Event[]
   samples        CrowdSample[]
+  monitorMark    MonitorMark?
 }
 
 enum CameraSource {
@@ -82,6 +83,16 @@ model PeopleDaily {
   total    Int    @default(0)
 
   @@id([cameraId, day])
+}
+
+// Mốc đã ghi của bộ đếm trong dịch vụ AI, ghi cùng transaction với dữ liệu: web khởi động lại trước khi kịp
+// xác nhận thì AI gửi lại, nhờ mốc này không cộng trùng.
+model MonitorMark {
+  cameraId String @id @db.Uuid
+  camera   Camera @relation(fields: [cameraId], references: [id], onDelete: Cascade)
+  run      String // đổi khi dịch vụ AI khởi động lại: mốc cũ hết giá trị
+  people   Int    @default(0) // tổng lượt của `run` đã cộng vào PeopleDaily
+  sighting Int    @default(0) // số thứ tự ảnh lớn nhất của `run` đã lưu
 }
 
 // Ảnh của từng lượt người (camera RTSP), xoá theo SIGHTING_RETENTION_DAYS (trống: EVENT_RETENTION_DAYS) và trần mỗi camera.

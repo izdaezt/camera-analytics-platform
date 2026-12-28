@@ -51,7 +51,11 @@ Hạn và trần được áp mỗi giờ một lần, nên giữa hai lần có
 | `DELIVERY_RETENTION_DAYS` | 365 | lịch sử gửi lệnh mở cửa |
 | `ALERT_RETENTION_DAYS` | 365 | cảnh báo **đã xử lý**; cảnh báo chưa xử lý không bị xoá |
 
-Bản nâng cấp từ trước đợt này: lần dọn đầu tiên sẽ xoá nhật ký, lịch sử gửi lệnh và cảnh báo đã xử lý cũ hơn 365 ngày. Cần giữ thì đặt số lớn hơn trước khi nâng cấp. Một bước dọn lỗi không chặn các bước còn lại; log ghi `dọn dữ liệu lỗi ở: ...`.
+**Nâng cấp từ trước đợt này (đọc trước khi chạy bản mới):** lần dọn đầu tiên, ngay khi có lượt dùng sau khi khởi động, xoá:
+- ảnh lượt người vượt `SIGHTING_MAX_PER_CAMERA` (mặc định 20.000 ảnh mỗi camera, ảnh cũ nhất bị xoá **kể cả còn trong hạn ngày**);
+- nhật ký thao tác, lịch sử gửi lệnh mở cửa và cảnh báo đã xử lý cũ hơn 365 ngày.
+
+Đã xoá thì không lấy lại được. Cần giữ thì sao lưu database, hoặc đặt số lớn hơn trong `.env` (`SIGHTING_MAX_PER_CAMERA=0` là không giới hạn) **trước** khi nâng cấp. Một bước dọn lỗi không chặn các bước còn lại; log ghi `dọn dữ liệu lỗi ở: ...`.
 
 ### Log, RAM, hạn truy vấn, GPU
 | Biến | Mặc định | Ý nghĩa |

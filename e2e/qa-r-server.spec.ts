@@ -103,7 +103,7 @@ test("R18: tắt nhận diện thì không đếm, bật lại đếm tiếp, kh
   await intact(new Date());
 });
 
-// Hai ca khởi động lại để sau: có thể để lại ảnh trùng (bug đang mở), làm hỏng phép so của các ca trên.
+// Hai ca khởi động lại để sau: lỗi ở đây có thể để lại ảnh trùng, làm hỏng phép so của các ca trên.
 async function healthy(request: APIRequestContext) {
   await expect.poll(async () => (await request.get("/api/health").catch(() => null))?.status(), { timeout: 90_000 }).toBe(200);
 }
@@ -118,7 +118,8 @@ test("R18: web khởi động lại 3 lần liền: không mất lượt", async
   await healthy(request);
   await grows(await total());
   await sleep(5);
-  expect(await total()).toBeGreaterThanOrEqual(await photos()); // trùng (nếu có) xét ở ca dưới
+  await expect.poll(async () => (await total()) - (await photos()), { timeout: 60_000 }).toBe(0);
+  expect(await duplicates()).toBe(0);
   const gap = await db.query(
     `select coalesce(max(extract(epoch from d)),0)::float n from (select "createdAt" - lag("createdAt") over (order by "createdAt") d
        from "PersonSighting" where "cameraId" = $1 and "createdAt" >= $2) x`,
@@ -128,7 +129,6 @@ test("R18: web khởi động lại 3 lần liền: không mất lượt", async
 });
 
 test("R18: web khởi động lại đúng lúc đang ghi không cộng trùng", async ({ request }) => {
-  test.fail(true, "Bug đang mở: đã ghi database nhưng chưa xác nhận với AI thì web mới ghi lại lần nữa");
   await grows(0);
   const [extra, extraShots] = [(await total()) - (await photos()), await duplicates()];
   const locker = connect();
@@ -169,7 +169,6 @@ test("R17: SIGHTING_PHOTOS=false vẫn đếm lượt, không lưu thêm ảnh",
 });
 
 test("R14: gọi /api/analyze source=UPLOAD vào camera RTSP không được ghi sự kiện, mẫu đếm", async ({ page }) => {
-  test.fail(true, "Bug đang mở: UPLOAD vẫn ghi vào camera RTSP");
   await set("detect", true);
   await db.query(`update "Camera" set "crowdThreshold" = 1, active = true, "rtspUrl" = $2 where id = $1`, [cam, "rtsp://192.0.2.1/x"]);
   await sleep(5); // AI đã bỏ nguồn cũ: mọi thứ ghi thêm là do API
@@ -185,5 +184,5 @@ test("R14: gọi /api/analyze source=UPLOAD vào camera RTSP không được ghi
   console.log(`UPLOAD vào camera RTSP: HTTP ${response.status()}, ${events} sự kiện, ${samples} mẫu đếm`);
   await page.goto("/alerts");
   await page.screenshot({ path: "test-results/qa-r-upload-alerts.png", fullPage: true });
-  expect([events, samples]).toEqual([0, 0]);
+  expect([response.status(), events, samples]).toEqual([409, 0, 0]);
 });

@@ -7,6 +7,7 @@ import logging
 import os
 import threading
 import time
+import weakref
 from contextlib import nullcontext
 from pathlib import Path
 
@@ -77,6 +78,9 @@ class Session:
 
     used: dict[str, str] = {}  # model -> thiết bị đang thật sự chạy (cho /health)
     degraded: set[str] = set()  # model đang chạy CPU vì GPU lỗi (cho /health)
+    # Phiên từng lùi về CPU. Một model có thể có nhiều phiên (YuNet theo cỡ ảnh); phiên bị bỏ thì tự rời tập này.
+    fallen: "weakref.WeakSet[Session]" = weakref.WeakSet()
+    fallen_lock = threading.Lock()
     verdicts: dict[str, bool] = {}  # model tải lên -> GPU có hơn CPU không (đo một lần)
 
     def __init__(self, path: str, options: ort.SessionOptions, device: str = DEVICE, graph: bytes | None = None):
@@ -149,9 +153,17 @@ class Session:
 
     def _cpu(self, exc: Exception) -> ort.InferenceSession:
         log.warning("Model %s không chạy được trên GPU (%s), chuyển sang CPU.", self.model_id, type(exc).__name__)
-        self.degraded.add(self.model_id)
         self.retry_at = time.monotonic() + RETRY_SECONDS
+        with self.fallen_lock:
+            self.fallen.add(self)
+            self.degraded.add(self.model_id)
         return ort.InferenceSession(self.path, self.options, providers=["CPUExecutionProvider"])
+
+    def _recovered(self) -> None:
+        """Chỉ hết degraded khi không còn phiên nào của model này đang chạy CPU."""
+        with self.fallen_lock:
+            if not any(s.model_id == self.model_id and s.retry_at is not None for s in self.fallen):
+                self.degraded.discard(self.model_id)
 
     def get_inputs(self):
         return self.inner.get_inputs()
@@ -183,8 +195,8 @@ class Session:
         try:
             with DML_LOCK if inner.get_providers()[0] == "DmlExecutionProvider" else nullcontext():
                 result = inner.run(outputs, feeds)
-            if self.degraded and inner.get_providers()[0] != "CPUExecutionProvider":
-                self.degraded.discard(self.model_id)
+            if self.model_id in self.degraded and inner.get_providers()[0] != "CPUExecutionProvider":
+                self._recovered()
             return result
         except Exception as exc:
             if inner.get_providers()[0] == "CPUExecutionProvider":

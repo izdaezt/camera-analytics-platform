@@ -1,3 +1,5 @@
+import weakref
+
 import cv2
 import numpy as np
 import onnxruntime as ort
@@ -109,6 +111,7 @@ def test_gpu_failure_moves_the_model_to_cpu(monkeypatch, broken):
     monkeypatch.setattr(ort, "InferenceSession", make)
     monkeypatch.setattr(device.Session, "used", {})
     monkeypatch.setattr(device.Session, "degraded", set())
+    monkeypatch.setattr(device.Session, "fallen", weakref.WeakSet())  # không dính phiên của test trước
     session = device.Session("/m/yolox-tiny.onnx", None, "coreml")
     assert session.run(None, {})[0].shape == (1,)
     assert session.device == "cpu" and device.Session.used == {"yolox-tiny": "cpu"}

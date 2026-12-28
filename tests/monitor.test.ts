@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMonitor, startLoop, type MonitorDeps, type RtspCamera } from "../src/lib/monitor";
+import { markFor, unsavedPeople } from "../src/lib/monitor-people";
 import { sourceState, sourceStates } from "../src/lib/monitor-state";
 import type { AiSource, AiSourceStatus } from "../src/lib/ai";
 
@@ -156,4 +157,13 @@ test("giám sát: chỉ xác nhận với AI phần đã ghi được; ghi lỗi
     { a: { run: "r1", people: 3, sighting: 2 } },
     { a: { run: "r1", people: 3, sighting: 2 } },
   ]);
+});
+
+test("L2: AI gửi lại phần đã ghi (web khởi động lại trước khi xác nhận) thì không cộng trùng", () => {
+  const mark = { run: "r1", people: 5, sighting: 4 };
+  assert.equal(unsavedPeople(markFor(mark, "r1"), 5, 5), 0); // đã ghi hết, AI chưa biết
+  assert.equal(unsavedPeople(markFor(mark, "r1"), 7, 7), 2); // chỉ phần mới
+  assert.equal(unsavedPeople(markFor(mark, "r1"), 1, 8), 1); // AI đã nhận xác nhận
+  assert.equal(unsavedPeople(markFor(mark, "r2"), 3, 3), 3); // dịch vụ AI khởi động lại: đếm từ 0
+  assert.equal(markFor(mark, "r2").sighting, 0);
 });

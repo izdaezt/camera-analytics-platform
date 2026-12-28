@@ -165,13 +165,16 @@ test("AC79/80/81 đầu vào sai và phân quyền: server action, /api/analyze,
   // Đối chứng: admin gửi lại đúng yêu cầu đó thì bật được, và phân tích chạy lại
   await replay(page, saved, "on");
   expect(await detectOf(id)).toBe(true);
-  // Camera RTSP không nhận hình trực tiếp từ máy người dùng (R14): kiểm "phân tích chạy lại" bằng ảnh tải lên.
+  // Camera RTSP do máy chủ đọc: "phân tích chạy lại" là vòng giám sát ghi mẫu đếm trở lại; hình gửi từ máy người dùng,
+  // kể cả ảnh tải lên, vẫn bị từ chối (R14).
+  const samples = async () => Number((await one(`SELECT count(*) n FROM "CrowdSample" WHERE "cameraId" = $1`, [id])).n);
+  await expect.poll(samples, { timeout: 60_000 }).toBeGreaterThan(0);
   const upload = await page.request.post("/api/analyze", {
     headers: { origin: ORIGIN() },
     multipart: { image: { name: "f.jpg", mimeType: "image/jpeg", buffer: image }, cameraId: id, features: "crowd", source: "UPLOAD" },
-    timeout: 90_000,
   });
-  expect(upload.status()).toBe(200);
+  expect(upload.status()).toBe(409);
+  expect(((await upload.json()) as { error: string }).error).toContain("Camera RTSP");
 });
 
 test("AC80, AC82: bật tắt liên tục khi đang chạy, không nối lại camera, không đếm trùng, tắt thì không cảnh báo", async ({ page }) => {

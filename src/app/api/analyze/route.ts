@@ -28,8 +28,9 @@ export async function POST(request: Request) {
     if (!camera) return jsonError(await tr("Camera không tồn tại hoặc đang tắt"), 404);
     if (!camera.detect) return jsonError(await tr("Camera này đang tắt nhận diện"), 409);
     const source = form.get("source") === "UPLOAD" ? "UPLOAD" : "LIVE";
-    // Camera RTSP do máy chủ tự đọc: hình từ máy người dùng mà ghi vào đó sẽ thành sự kiện giả của camera thật.
-    if (source === "LIVE" && camera.source === "RTSP") return jsonError(await tr("Camera RTSP do máy chủ tự đọc, không nhận hình trực tiếp gửi từ máy này"), 409);
+    // Camera RTSP do máy chủ tự đọc: hình từ máy người dùng (kể cả tải lên) mà ghi vào đó sẽ thành sự kiện,
+    // mẫu đếm giả của camera thật.
+    if (camera.source === "RTSP") return jsonError(await tr("Camera RTSP do máy chủ tự đọc, không nhận hình trực tiếp gửi từ máy này"), 409);
     const image = await readImage(form.get("image"));
     const stream = String(form.get("streamId") ?? "").replace(/[^\w-]/g, "").slice(0, 64);
     maybePurge();

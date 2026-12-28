@@ -94,7 +94,7 @@ export function createMonitor(deps: MonitorDeps = defaultMonitorDeps) {
           }
           if (status.newPeople > 0) {
             try {
-              await deps.addPeople(camera.id, status.newPeople, now);
+              await deps.addPeople(camera.id, status.newPeople, now, status.run ? { run: status.run, total: status.people ?? 0 } : undefined);
               if (ack) ack.people = status.people ?? ack.people;
             } catch (error) {
               report("cộng lượt người", error);
@@ -102,7 +102,7 @@ export function createMonitor(deps: MonitorDeps = defaultMonitorDeps) {
           }
           if (status.sightings?.length) {
             try {
-              await deps.addSightings(camera.id, status.sightings);
+              await deps.addSightings(camera.id, status.sightings, status.run);
               if (ack) ack.sighting = Math.max(ack.sighting, ...status.sightings.map((s) => s.seq ?? 0));
             } catch (error) {
               report("ghi ảnh lượt người", error);

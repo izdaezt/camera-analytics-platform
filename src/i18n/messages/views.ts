@@ -551,7 +551,7 @@ export const views = defineMessages({
     "roles.title": "Roles",
     "roles.description": "Permission matrix by role",
     "roles.permission": "Permission",
-    "roles.userCount": "{n} users",
+    "roles.userCount": "Users: {n}",
     "roles.fixed": "Fixed",
     "roles.yes": "Yes",
     "roles.no": "No",

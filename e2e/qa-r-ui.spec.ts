@@ -115,6 +115,51 @@ for (const [width, height, touch] of [[1440, 900, false], [1280, 800, false], [3
   }
 }
 
+test("L1-L3: 375px cảm ứng: nút thu quyền, nút đóng hộp thoại, vùng bấm", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true, baseURL });
+  const page = await context.newPage();
+  await loginAsAdmin(page);
+  const main = page.getByRole("main");
+
+  await page.goto(`/doors/${doorId}/access`);
+  const container = main.locator("[data-slot=table-container]");
+  await expect(container).toBeVisible();
+  expect(await container.evaluate((e) => e.scrollWidth - e.clientWidth), "bảng quyền không cuộn ngang").toBeLessThanOrEqual(1);
+  const revoke = main.getByRole("row").filter({ hasText: `${tag}-1` }).getByRole("button");
+  await revoke.scrollIntoViewIfNeeded(); // cuộn dọc tới hàng; bề ngang đã kiểm ở trên
+  await expect(revoke).toBeInViewport({ ratio: 1 });
+  if (shots) await page.screenshot({ path: `${shots}/l1.png`, fullPage: true });
+
+  await page.goto("/cameras");
+  await page.getByRole("button", { name: "Thêm camera" }).click();
+  const dialog = page.getByRole("dialog");
+  const body = dialog.locator("[data-slot=dialog-body]");
+  await expect(body).toBeVisible();
+  expect(await body.evaluate((e) => { e.scrollTo(0, e.scrollHeight); return e.scrollTop; }), "form đủ dài để cuộn").toBeGreaterThan(0);
+  await expect(dialog.getByRole("button", { name: "Lưu" })).toBeInViewport({ ratio: 1 });
+  const close = dialog.getByRole("button", { name: "Đóng", exact: true });
+  await expect(close).toBeInViewport({ ratio: 1 });
+  if (shots) await page.screenshot({ path: `${shots}/l2.png` });
+  await close.click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.goto("/");
+  const summary = main.locator("summary").first();
+  await expect(summary).toBeVisible();
+  expect((await summary.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+  // Công tắc nhỏ, vùng bấm mở rộng bằng ::after: chạm lệch tâm 20px vẫn trúng.
+  await page.goto("/live-demo");
+  const toggle = main.getByRole("switch").first();
+  await toggle.scrollIntoViewIfNeeded();
+  const hit = await toggle.evaluate((e) => {
+    const r = e.getBoundingClientRect();
+    return [-20, 20].every((dy) => e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2 + dy)));
+  });
+  expect(hit, "vùng bấm công tắc 44px").toBe(true);
+  await context.close();
+});
+
 const dialogs = [
   { url: "/cameras", open: /^(Thêm camera|Add camera)$/ },
   { url: "/people", open: /^(Đăng ký người|Register person|Enrol person|Enroll person)$/ },

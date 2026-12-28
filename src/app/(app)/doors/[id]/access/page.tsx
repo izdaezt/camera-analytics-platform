@@ -84,18 +84,25 @@ export default async function DoorAccessPage({ params }: { params: Promise<{ id:
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>{t("code")}</TableHead>
+                  <TableHead className="hidden sm:table-cell">{t("code")}</TableHead>
                   <TableHead>{t("name")}</TableHead>
-                  <TableHead>{t("department")}</TableHead>
+                  <TableHead className="hidden sm:table-cell">{t("department")}</TableHead>
                   <TableHead><span className="sr-only">{t("actions")}</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {granted.map((p) => (
                   <TableRow key={p.id}>
-                    <TableCell className="font-mono">{p.code}</TableCell>
-                    <TableCell>{p.name}</TableCell>
-                    <TableCell>{p.department || "-"}</TableCell>
+                    <TableCell className="hidden font-mono sm:table-cell">{p.code}</TableCell>
+                    <TableCell className="w-full whitespace-normal [overflow-wrap:anywhere] sm:w-auto">
+                      {p.name}
+                      {/* Màn hẹp: mã và phòng ban nằm dưới tên, để nút thu quyền luôn trong màn hình. */}
+                      <span className="block text-xs text-muted-foreground sm:hidden">
+                        <span className="font-mono">{p.code}</span>
+                        {p.department && ` · ${p.department}`}
+                      </span>
+                    </TableCell>
+                    <TableCell className="hidden sm:table-cell">{p.department || "-"}</TableCell>
                     <TableCell className="text-right"><RevokeAccessButton doorId={door.id} personId={p.id} name={p.name} /></TableCell>
                   </TableRow>
                 ))}

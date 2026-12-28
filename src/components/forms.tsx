@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { ActionResult } from "@/lib/contracts";
@@ -90,12 +90,12 @@ export function FormDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       {/* Lỡ bấm ra ngoài không được làm mất chữ và ảnh đang nhập: chỉ đóng bằng nút đóng hoặc Esc. */}
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg" onInteractOutside={(event) => event.preventDefault()}>
+      <DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-lg" onInteractOutside={(event) => event.preventDefault()}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description ?? t("requiredNote")}</DialogDescription>
         </DialogHeader>
-        {children(() => setOpen(false))}
+        <DialogBody>{children(() => setOpen(false))}</DialogBody>
       </DialogContent>
     </Dialog>
   );

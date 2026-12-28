@@ -77,7 +77,7 @@ function ChartCard({ title, data, x, series, area }: { title: string; data: Row[
           ) : null}
         </div>
         <details className="text-sm">
-          <summary className="cursor-pointer text-muted-foreground">{t("chart.table")}</summary>
+          <summary className="cursor-pointer text-muted-foreground pointer-coarse:py-3">{t("chart.table")}</summary>
           <div className="mt-2 max-h-48 overflow-auto">
             <table className="w-full text-left text-xs tabular-nums">
               <thead>

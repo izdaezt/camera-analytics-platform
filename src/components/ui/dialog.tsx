@@ -98,6 +98,17 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
+// Phần cuộn của hộp thoại dài: tiêu đề và nút X đứng yên. Đặt "flex max-h-[..] flex-col" ở DialogContent.
+function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="dialog-body"
+      className={cn("-mx-4 -my-1 min-h-0 overflow-y-auto px-4 py-1", className)}
+      {...props}
+    />
+  )
+}
+
 function DialogFooter({
   className,
   showCloseButton = false,
@@ -160,6 +171,7 @@ function DialogDescription({
 
 export {
   Dialog,
+  DialogBody,
   DialogClose,
   DialogContent,
   DialogDescription,

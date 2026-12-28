@@ -84,7 +84,7 @@ model PeopleDaily {
   @@id([cameraId, day])
 }
 
-// Ảnh của từng lượt người (camera RTSP), xoá theo EVENT_RETENTION_DAYS.
+// Ảnh của từng lượt người (camera RTSP), xoá theo SIGHTING_RETENTION_DAYS (trống: EVENT_RETENTION_DAYS) và trần mỗi camera.
 model PersonSighting {
   id        String   @id @default(uuid(7)) @db.Uuid
   cameraId  String   @db.Uuid
@@ -93,6 +93,7 @@ model PersonSighting {
   createdAt DateTime @default(now())
 
   @@index([cameraId, createdAt])
+  @@index([cameraId, id]) // phân trang ảnh và trần số ảnh mỗi camera
   @@index([createdAt])
 }
 

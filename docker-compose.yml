@@ -1,7 +1,19 @@
 # Mọi giá trị lấy từ .env (do new_project.py tạo). Cổng chỉ mở trên máy này.
+# Log của mỗi container được xoay vòng để không đầy đĩa.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: ${LOG_MAX_SIZE:-10m}
+    max-file: "${LOG_MAX_FILE:-5}"
+
 services:
   db:
     image: pgvector/pgvector:pg18
+    # Lúc máy quá tải, healthcheck hết giờ để lại pg_isready mồ côi; làm PID 1 thì postgres tưởng tiến trình của mình
+    # chết và khởi động lại. init đứng làm PID 1 để dọn thay.
+    init: true
+    mem_limit: ${DB_MEM_LIMIT:-1g}
+    logging: *logging
     environment:
       POSTGRES_USER: app
       POSTGRES_PASSWORD: ${DB_PASSWORD:?thiếu DB_PASSWORD trong .env}
@@ -19,6 +31,8 @@ services:
 
   web:
     build: .
+    mem_limit: ${WEB_MEM_LIMIT:-2g}
+    logging: *logging
     environment:
       DATABASE_URL: postgresql://app:${DB_PASSWORD}@db:5432/app
       ADMIN_EMAIL: ${ADMIN_EMAIL}
@@ -34,6 +48,13 @@ services:
       ENROLL_MIN_PHOTOS: ${ENROLL_MIN_PHOTOS:-5}
       EVENT_RETENTION_DAYS: ${EVENT_RETENTION_DAYS:-30}
       CRON_SECRET: ${CRON_SECRET:-}
+      SIGHTING_RETENTION_DAYS: ${SIGHTING_RETENTION_DAYS:-}
+      SIGHTING_MAX_PER_CAMERA: ${SIGHTING_MAX_PER_CAMERA:-}
+      SIGHTING_PHOTOS: ${SIGHTING_PHOTOS:-}
+      AUDIT_RETENTION_DAYS: ${AUDIT_RETENTION_DAYS:-}
+      DELIVERY_RETENTION_DAYS: ${DELIVERY_RETENTION_DAYS:-}
+      ALERT_RETENTION_DAYS: ${ALERT_RETENTION_DAYS:-}
+      DB_TIMEOUT_MS: ${DB_TIMEOUT_MS:-}
       WORK_START: ${WORK_START:-}
       WORK_END: ${WORK_END:-}
       ATTENDANCE_RETENTION_DAYS: ${ATTENDANCE_RETENTION_DAYS:-365}
@@ -67,6 +88,8 @@ services:
   # Chỉ web gọi được: không mở cổng ra máy.
   ai:
     build: ./ai
+    mem_limit: ${AI_MEM_LIMIT:-4g}
+    logging: *logging
     environment:
       AI_TOKEN: ${AI_TOKEN:?thiếu AI_TOKEN trong .env}
       MODELS_DIR: /models
@@ -75,6 +98,7 @@ services:
       STREAM_FPS: ${STREAM_FPS:-5}
       RTSP_TRANSPORT: ${RTSP_TRANSPORT:-auto}
       AI_MAX_PARALLEL: ${AI_MAX_PARALLEL:-3}
+      GPU_RETRY_SECONDS: ${GPU_RETRY_SECONDS:-}
     volumes:
       - models:/models
     healthcheck:
@@ -87,6 +111,8 @@ services:
   # Camera RTSP giả để thử (COMPOSE_PROFILES=rtsp-demo): phát lặp ai/demo/walk.mp4, không mở cổng ra máy.
   rtsp-demo:
     image: bluenviron/mediamtx:1.23.0-ffmpeg
+    mem_limit: ${RTSP_DEMO_MEM_LIMIT:-512m}
+    logging: *logging
     profiles: [rtsp-demo]
     volumes:
       - ./ai/demo/mediamtx.yml:/mediamtx.yml:ro

@@ -97,12 +97,14 @@ export async function aiUploadModel(file: Blob, filename: string, task: ModelTas
 }
 
 export type AiSource = { id: string; url: string; username: string; password: string; fps: number; liveFps: number; detect: boolean };
-export type AiSighting = { at: number; image: string }; // at: giây Unix, image: JPEG base64
-export type AiSourceStatus = { id: string; state: "connecting" | "running" | "error"; error: string | null; count: number; newPeople: number; sightings?: AiSighting[] };
+export type AiSighting = { at: number; image: string; seq?: number }; // at: giây Unix, image: JPEG base64
+// run, people: bộ đếm của AI và tổng lượt của nó, để xác nhận (ack) phần đã lưu; newPeople là phần chưa xác nhận.
+export type AiSourceStatus = { id: string; state: "connecting" | "running" | "error"; error: string | null; count: number; newPeople: number; sightings?: AiSighting[]; run?: string; people?: number };
+export type AiAck = { run: string; people: number; sighting: number };
 
 /** Trạng thái mong muốn của mọi nguồn RTSP (nguồn thiếu thì AI dừng). */
-export async function aiPutSources(sources: AiSource[]) {
-  const init = { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sources }) };
+export async function aiPutSources(sources: AiSource[], acks: Record<string, AiAck> = {}) {
+  const init = { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sources, acks }) };
   return (await call<{ sources: AiSourceStatus[] }>("/sources", init, 10_000, true)).sources;
 }
 

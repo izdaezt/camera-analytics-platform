@@ -54,8 +54,14 @@ export async function addFaces(_prev: ActionResult | null, form: FormData): Prom
     const saved = await db.$queryRaw<{ modelId: string; embedding: string }[]>`
       SELECT "modelId", embedding::text AS embedding FROM "FaceSample" WHERE "personId" = ${personId}::uuid`;
     const model = await activeEmbedModel();
+    // Không có mẫu nào của model đang dùng thì không đối chiếu được người: phải tạo lại đặc trưng trước.
+    if (saved.length && model && !saved.some((s) => s.modelId === model)) {
+      throw new UserError("Ảnh đã lưu của người này thuộc model khuôn mặt cũ. Vào trang Model bấm Tạo lại đặc trưng (hoặc xoá ảnh cũ) rồi thêm ảnh", 409);
+    }
     const reference = saved.filter((s) => s.modelId === model).map((s) => JSON.parse(s.embedding) as number[]);
     const faces = await facesFromPhotos(files, undefined, reference);
+    // Model đổi giữa chừng (hoặc lúc đầu AI không trả lời) thì reference không khớp: không lưu.
+    if (saved.length && faces.some((f) => f.modelId !== model)) throw new UserError("Model vừa được đổi, hãy chạy lại", 409);
     await db.$transaction(async (tx) => {
       for (const face of faces) await insertFace(tx, personId, face);
     });

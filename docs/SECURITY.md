@@ -65,3 +65,14 @@ Còn mở: S2, S4, S9 (chờ chủ dự án), S10 (không liveness), S14 (khi de
 Agent Security cho v2 bị bộ lọc an toàn của model chặn và không trả kết quả (req_011CiLtSjc4Jj8WiaMQszTXr). Chưa có người hay công cụ nào khác rà thay, nên **không kết luận được v2 còn lỗi mức Cao hay không**. Phần chưa rà: kiosk và liveness, link kích hoạt, trang đăng ký công khai, webhook, cron, cấu hình Vercel.
 Test chức năng (không phải rà bảo mật) đã kiểm các ca bị từ chối ở cửa, hạn và số lượt link mời, chữ ký webhook.
 S10 ở trên đã cũ: kiosk nay có thử thách quay đầu và chấm ảnh giả (mặc định chỉ ghi điểm); màn Giám sát vẫn không chống giả mạo.
+
+## Ảnh lượt người (camera RTSP, 2026-12-28)
+Mỗi người được camera RTSP đếm thì một khung hình (cả khung, khoanh người đó) được lưu trong bảng `PersonSighting`. Ảnh chứa mặt, dáng và bối cảnh của cả người không đăng ký: là dữ liệu cá nhân, xem cùng S8.
+
+- Ai xem được: người có quyền `events.view` (`/api/sightings`, `/api/sightings/[id]/photo`); ảnh không gắn với hồ sơ người nào, nên **xoá người không xoá ảnh lượt người có mặt người đó**.
+- Giữ bao lâu: `SIGHTING_RETENTION_DAYS` (mặc định theo `EVENT_RETENTION_DAYS`, 30 ngày) và trần `SIGHTING_MAX_PER_CAMERA` (20000).
+- Tắt: `SIGHTING_PHOTOS=false` (vẫn đếm). Ảnh đã lưu còn tới hết hạn.
+- Không mã hoá riêng; nằm trong bản sao lưu database.
+- Cần làm trước khi dùng thật: nêu việc lưu ảnh này trong biển báo/thông báo camera; nếu chỉ cần số đếm thì tắt.
+
+Nhật ký thao tác, lịch sử gửi lệnh cửa và cảnh báo đã xử lý nay có hạn lưu (mặc định 365 ngày, xem DEPLOY.md); phần "không hạn" của nhật ký ở S7 và mục "Đã kiểm tra" đã cũ.

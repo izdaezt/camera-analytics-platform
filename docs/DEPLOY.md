@@ -29,6 +29,38 @@ Cần Docker Desktop đang chạy. Lần đầu cần mạng (build, tải font 
 - Dịch vụ AI chạy trong Docker trên Mac không nhận được UDP từ camera: `auto` vẫn chạy nhưng lần nối đầu chậm thêm khoảng 5 giây; đặt `tcp` để bỏ qua.
 - Linux giới hạn bộ đệm nhận theo `net.core.rmem_max`; hay vỡ hình thì tăng giá trị này trên máy chạy (dịch vụ xin 4 MB).
 
+## Dung lượng đĩa, hạn lưu và giới hạn container
+
+### Ảnh lượt người (camera RTSP)
+Mỗi lượt người lưu một khung hình (rộng 640, JPEG) trong database. Đây là phần tốn đĩa nhất khi camera đông người. Đặt trong `.env` rồi `docker compose up -d`:
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `SIGHTING_PHOTOS` | bật | `false`: chỉ đếm lượt, không lưu ảnh (ảnh đã lưu vẫn còn tới hết hạn) |
+| `SIGHTING_RETENTION_DAYS` | theo `EVENT_RETENTION_DAYS` (30) | số ngày giữ ảnh lượt người |
+| `SIGHTING_MAX_PER_CAMERA` | 20000 | trần số ảnh mỗi camera, xoá ảnh cũ nhất; `0` = không giới hạn |
+
+Hạn và trần được áp mỗi giờ một lần, nên giữa hai lần có thể vượt một ít. Ước lượng đĩa (chưa đo): ảnh vài chục KB, nên 20.000 ảnh cỡ một GB mỗi camera. PostgreSQL không trả đĩa lại cho hệ điều hành ngay sau khi xoá; chỗ trống được dùng lại cho ảnh mới.
+
+### Hạn lưu các bảng khác
+| Biến | Mặc định | Xoá gì |
+|---|---|---|
+| `EVENT_RETENTION_DAYS` | 30 | sự kiện (trừ cửa), mẫu đếm người, ảnh sự kiện cửa |
+| `ATTENDANCE_RETENTION_DAYS` | 365 | sự kiện vào cửa |
+| `AUDIT_RETENTION_DAYS` | 365 | nhật ký thao tác |
+| `DELIVERY_RETENTION_DAYS` | 365 | lịch sử gửi lệnh mở cửa |
+| `ALERT_RETENTION_DAYS` | 365 | cảnh báo **đã xử lý**; cảnh báo chưa xử lý không bị xoá |
+
+Bản nâng cấp từ trước đợt này: lần dọn đầu tiên sẽ xoá nhật ký, lịch sử gửi lệnh và cảnh báo đã xử lý cũ hơn 365 ngày. Cần giữ thì đặt số lớn hơn trước khi nâng cấp. Một bước dọn lỗi không chặn các bước còn lại; log ghi `dọn dữ liệu lỗi ở: ...`.
+
+### Log, RAM, hạn truy vấn, GPU
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `LOG_MAX_SIZE`, `LOG_MAX_FILE` | `10m`, `5` | xoay log mỗi container |
+| `DB_MEM_LIMIT`, `WEB_MEM_LIMIT`, `AI_MEM_LIMIT`, `RTSP_DEMO_MEM_LIMIT` | `1g`, `2g`, `4g`, `512m` | trần RAM; container vượt trần bị khởi động lại (xem `docker inspect`, trường `OOMKilled`). Chưa đo tải: nhiều camera hay model lớn thì tăng `AI_MEM_LIMIT`. Máy Docker ít RAM hơn tổng trần vẫn chạy |
+| `DB_TIMEOUT_MS` | 30000 | hạn một câu truy vấn của web |
+| `GPU_RETRY_SECONDS` | 600 | GPU lỗi thì model chạy CPU, sau ngần này giây thử lại. Trong lúc đó `/health` của AI trả `"status":"degraded"` kèm danh sách `degraded` (vẫn HTTP 200) |
+
 ## Chạy bằng GPU
 
 Docker CPU ở trên vẫn là mặc định và không đổi. Dịch vụ AI chọn thiết bị bằng biến môi trường; thiếu phần cứng hay thư viện thì tự lùi về CPU và ghi cảnh báo.
@@ -144,7 +176,7 @@ Số đo trên i5-12400F, GTX 1660 SUPER, driver 461.92 (`scripts/bench_device.p
 - YuNet trên GPU: mỗi cỡ ảnh một phiên có đầu vào cố định (giữ 16 cỡ gần nhất). Lần đầu gặp một cỡ ảnh mới mất thêm khoảng 0,1 giây. Phiên cỡ tự do thì ảnh nhỏ chậm hơn CPU (320x240: 8 ms so với 2 ms).
 - Kết quả `/analyze` trên 5 ảnh mẫu (mặt, người, biển số) giữa `AI_DEVICE=cpu` và `directml`: cùng số mặt, người, chữ biển số, điểm người thật; vector mặt lệch từng phần tử tối đa 4e-4 (không phải đăng ký lại).
 - Model tải lên có chiều đầu vào để trống ngoài chiều batch thì không đo được, chạy CPU.
-- DirectML chạy từng lệnh một (khoá chung trong `app/device.py`). GPU lỗi lúc nạp hay lúc chạy thì model đó chuyển sang CPU.
+- DirectML chạy từng lệnh một (khoá chung trong `app/device.py`). GPU lỗi lúc nạp hay lúc chạy thì model đó tạm chuyển sang CPU, sau `GPU_RETRY_SECONDS` thử lại (riêng YuNet và SFace lỗi ngay lúc nạp thì ở CPU tới khi khởi động lại).
 
 Phần còn lại của đường camera (khung 1080p; ms / CPU mỗi lượt):
 

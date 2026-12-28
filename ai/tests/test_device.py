@@ -108,9 +108,19 @@ def test_gpu_failure_moves_the_model_to_cpu(monkeypatch, broken):
 
     monkeypatch.setattr(ort, "InferenceSession", make)
     monkeypatch.setattr(device.Session, "used", {})
+    monkeypatch.setattr(device.Session, "degraded", set())
     session = device.Session("/m/yolox-tiny.onnx", None, "coreml")
     assert session.run(None, {})[0].shape == (1,)
     assert session.device == "cpu" and device.Session.used == {"yolox-tiny": "cpu"}
+    assert device.Session.degraded == {"yolox-tiny"}
+
+    # Chưa tới giờ thì không thử lại; tới giờ thì thử, GPU đã lành thì hết degraded.
+    monkeypatch.setattr(ort, "InferenceSession", lambda *a, **k: Fake("CoreMLExecutionProvider"))
+    session.run(None, {})
+    assert session.device == "cpu"
+    session.retry_at = 0
+    session.run(None, {})
+    assert session.device == "coreml" and not device.Session.degraded and session.retry_at is None
 
 
 def test_host_alias_keeps_credentials_and_path():

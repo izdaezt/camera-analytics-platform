@@ -15,7 +15,7 @@ import zipfile
 from pathlib import Path
 from typing import BinaryIO
 
-from . import engines
+from . import device, engines
 from .catalog import BUILTIN, BUILTIN_ONLY, HIDDEN_TASKS, TASKS, UPLOADED_THRESHOLD, Part, Spec, filename as part_name
 from .config import MAX_MODEL_BYTES
 from .errors import READONLY, ApiError
@@ -158,7 +158,13 @@ class Registry:
         chosen = self.selected.get(task)
         if chosen in self.specs or chosen in self.custom:
             return chosen
+        # Có GPU thì mặc định đếm người, xe bằng model lớn hơn (ban đêm bắt được nhiều hơn).
+        if task == "person_detect" and self._prefers_large() and self.installed("yolox-s"):
+            return "yolox-s"
         return next((s.id for s in self.specs.values() if s.task == task and s.default), None)
+
+    def _prefers_large(self) -> bool:
+        return device.DEVICE != "cpu" and not self.serverless and "yolox-s" in self.specs
 
     def list(self) -> list[dict]:
         with self.lock:
@@ -197,7 +203,7 @@ class Registry:
 
     def download_defaults(self) -> None:
         for spec in self.specs.values():
-            if spec.default:
+            if spec.default or (spec.id == "yolox-s" and self._prefers_large()):
                 self.download(spec.id)
 
     def _download(self, spec: Spec, attempts: int = 3) -> None:

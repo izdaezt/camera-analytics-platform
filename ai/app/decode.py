@@ -54,8 +54,7 @@ class HwCapture:
     Lỗi ném ra có thể chứa địa chỉ kèm mật khẩu: bên gọi không được ghi nội dung lỗi vào log.
     """
 
-    def __init__(self, url: str, kind: str, open_timeout: float, read_timeout: float, transport: str = "tcp", alive=None):
-        self.alive = alive  # threading.Event: đặt khi có gói hình đầu tiên
+    def __init__(self, url: str, kind: str, open_timeout: float, read_timeout: float, transport: str = "tcp"):
         options = {"rtsp_transport": transport, "protocol_whitelist": PROTOCOLS}
         if transport == "udp":
             options["buffer_size"] = str(UDP_BUFFER)
@@ -86,8 +85,6 @@ class HwCapture:
         skipped = errors = 0
         started = False
         for packet in self.container.demux(stream):
-            if self.alive is not None and packet.size:
-                self.alive.set()
             # Vào giữa chừng một nhóm khung: VideoToolbox báo lỗi nếu nhận khung không có khung tham chiếu.
             if not (started or packet.is_keyframe or skipped >= MAX_SKIP):
                 skipped += 1

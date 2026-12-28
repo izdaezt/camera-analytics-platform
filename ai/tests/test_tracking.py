@@ -1,4 +1,4 @@
-from app import tracking
+from app import pipeline, tracking
 from app.streams import STREAM_TTL, Streams
 from app.tracking import State, update
 
@@ -259,3 +259,95 @@ def test_short_pause_keeps_the_normal_memory():
     state, _ = feed(State(), WALK, 0.0)
     state = tracking.resume(state, 3.0)  # tắt khoảng 1,6 giây, người bị che thêm 3 giây
     assert feed(state, [[]] * 15 + [[person(0.66)]] * 8, 3.0)[1] == 0
+
+
+# ---- phương tiện, người trên xe, hướng ----
+def drive(path, kind="car", dt=0.1, state=None, start=0.0):
+    """`path`: tâm (cx, cy) mỗi khung, None là khung không thấy. Trả (trạng thái, các lượt được báo)."""
+    state, events = state or State(), []
+    for i, at in enumerate(path):
+        now = start + i * dt
+        boxes = [] if at is None else [(at[0] - 0.05, at[1] - 0.05, 0.1, 0.1)]
+        state = update(state, boxes, None, now, None, [kind] * len(boxes))[0]
+        state, found = tracking.report(state, now)
+        events += found
+    return state, events
+
+
+def finish(state, events):
+    return events + tracking.report(state, float("inf"))[1]
+
+
+def test_moving_vehicle_is_one_event_with_direction_and_side():
+    events = finish(*drive([(0.9 - 0.03 * i, 0.5) for i in range(20)]))
+    assert [(e["kind"], e["direction"], e["side"]) for e in events] == [("car", "left", "right")]
+    events = finish(*drive([(0.2, 0.3 + 0.03 * i) for i in range(15)]))
+    assert [(e["direction"], e["side"]) for e in events] == [("toward", "left")]
+    assert finish(*drive([(0.2, 0.8 - 0.03 * i) for i in range(15)]))[0]["direction"] == "away"
+
+
+def test_parked_vehicle_is_not_counted_even_after_being_hidden():
+    path = [(0.5, 0.5)] * 60 + [None] * 200 + [(0.5, 0.5)] * 60
+    state, events = drive(path)
+    assert finish(state, events) == [] and len({t.id for t in state.tracks}) == 1
+
+
+def test_vehicle_that_parks_counts_once():
+    path = [(0.1 + 0.02 * i, 0.5) for i in range(20)] + [(0.5, 0.5)] * 60 + [None] * 200 + [(0.5, 0.5)] * 60
+    assert len(finish(*drive(path))) == 1
+
+
+def test_passing_vehicle_does_not_take_over_a_parked_one():
+    state, events = drive([(0.5, 0.5)] * 60)
+    state, more = drive([(0.2 + 0.03 * i, 0.5) for i in range(20)], state=state, start=20.0)
+    assert len(finish(state, events + more)) == 1
+
+
+def test_short_track_is_not_lost_and_has_no_direction_without_travel():
+    state, events = drive([(0.5, 0.5)] * 6, kind="person")
+    assert events == []  # còn chờ đủ quỹ đạo
+    state, later = drive([None] * 20, kind="person", state=state, start=0.6)
+    assert [(e["kind"], e["direction"]) for e in later] == [("person", None)]
+
+
+def test_vehicle_hidden_briefly_continues_ahead():
+    path = [(0.9 - 0.04 * i, 0.5) for i in range(8)] + [None] * 8 + [(0.26 - 0.01 * i, 0.5) for i in range(8)]
+    assert len(finish(*drive(path))) == 1
+
+
+def test_fast_person_is_one_event():
+    """Người chạy, hay xe máy ban đêm chỉ thấy người lái: vẫn là một lượt."""
+    events = finish(*drive([(0.9 - 0.04 * i, 0.5) for i in range(15)], kind="person"))
+    assert [(e["kind"], e["direction"]) for e in events] == [("person", "left")]
+
+
+def test_weak_box_extends_a_track_but_never_starts_one():
+    box = [(0.4, 0.4, 0.1, 0.1)]
+    state, ids, _, _ = update(State(), box, None, 0.0, None, ["car"], frozenset({0}))
+    assert ids == [0] and state.tracks == ()
+    state = update(State(), box, None, 0.0, None, ["car"])[0]
+    state, ids, _, _ = update(state, box, None, 0.1, None, ["car"], frozenset({0}))
+    assert ids == [1] and state.tracks[0].hits == 2
+
+
+def test_rider_is_merged_into_the_vehicle():
+    person, bike, walker = (0.45, 0.3, 0.06, 0.25), (0.44, 0.42, 0.09, 0.18), (0.8, 0.3, 0.06, 0.25)
+    boxes, kinds, strong = pipeline.merge_riders([person, bike, walker], ["person", "motorcycle", "person"], [True] * 3)
+    assert kinds == ["motorcycle", "person"] and boxes[1] == walker and strong == [True, True]
+    assert boxes[0][1] == 0.3 and abs(boxes[0][1] + boxes[0][3] - 0.6) < 1e-9
+
+
+def test_one_box_per_object():
+    car, part, moto, ghost = (0, 0, 100, 100), (10, 40, 90, 100), (200, 0, 240, 100), (201, 0, 240, 99)
+    found = [(car, 0.8, "car"), (part, 0.5, "truck"), (moto, 0.3, "motorcycle"), (ghost, 0.45, "car")]
+    assert [k for _, _, k in pipeline.one_box_per_object(found)] == ["car", "motorcycle"]
+
+
+def test_narrow_car_is_a_motorcycle():
+    found = [
+        ((500, 200, 535, 260), 0.4, "car"),  # cao và hẹp: xe máy ban đêm bị đọc thành ô tô
+        ((100, 200, 220, 280), 0.4, "car"),  # ô tô thật
+        ((0, 200, 30, 280), 0.4, "car"),  # sát mép: ô tô mới ló vào
+        ((300, 100, 340, 200), 0.6, "truck"),
+    ]
+    assert [k for _, _, k in pipeline.narrow_cars(found, 1280)] == ["motorcycle", "car", "car", "truck"]

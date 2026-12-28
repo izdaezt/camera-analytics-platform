@@ -80,7 +80,8 @@ model PeopleDaily {
   cameraId String @db.Uuid
   camera   Camera @relation(fields: [cameraId], references: [id], onDelete: Cascade)
   day      String
-  total    Int    @default(0)
+  total    Int    @default(0) // lượt người
+  vehicles Int    @default(0) // lượt xe (mọi loại xe)
 
   @@id([cameraId, day])
 }
@@ -93,14 +94,18 @@ model MonitorMark {
   run      String // đổi khi dịch vụ AI khởi động lại: mốc cũ hết giá trị
   people   Int    @default(0) // tổng lượt của `run` đã cộng vào PeopleDaily
   sighting Int    @default(0) // số thứ tự ảnh lớn nhất của `run` đã lưu
+  vehicles Int    @default(0) // tổng lượt xe của `run` đã cộng vào PeopleDaily
 }
 
-// Ảnh của từng lượt người (camera RTSP), xoá theo SIGHTING_RETENTION_DAYS (trống: EVENT_RETENTION_DAYS) và trần mỗi camera.
+// Ảnh của từng lượt người hoặc xe (camera RTSP), xoá theo SIGHTING_RETENTION_DAYS (trống: EVENT_RETENTION_DAYS) và trần mỗi camera.
 model PersonSighting {
   id        String   @id @default(uuid(7)) @db.Uuid
   cameraId  String   @db.Uuid
   camera    Camera   @relation(fields: [cameraId], references: [id], onDelete: Cascade)
   snapshot  Bytes
+  kind      String   @default("person") // person | bicycle | motorcycle | car | bus | truck
+  direction String? // left | right | toward | away
+  side      String? // nửa khung: left | right
   createdAt DateTime @default(now())
 
   @@index([cameraId, createdAt])

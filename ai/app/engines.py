@@ -243,37 +243,109 @@ class LivenessEnsemble:
         return round(total / len(self.models), 4)
 
 
-class YoloxPersonDetector:
-    def __init__(self, path: str, score: float = 0.45, iou: float = 0.5):
-        self.model = session(path, spin=False)
-        inp = self.model.get_inputs()[0]
-        self.input_name = inp.name
-        self.h, self.w = inp.shape[2], inp.shape[3]
-        self.score, self.iou = score, iou
-        grids, strides = [], []
-        for s in (8, 16, 32):
-            gh, gw = self.h // s, self.w // s
-            xv, yv = np.meshgrid(np.arange(gw), np.arange(gh))
-            grids.append(np.stack((xv, yv), 2).reshape(-1, 2))
-            strides.append(np.full((gh * gw, 1), s))
-        self.grid = np.concatenate(grids).astype(np.float32)
-        self.stride = np.concatenate(strides).astype(np.float32)
+# Lớp COCO cần đếm.
+OBJECT_CLASSES = {0: "person", 1: "bicycle", 2: "car", 3: "motorcycle", 5: "bus", 7: "truck"}
+_SAME_OBJECT = ({"car", "bus", "truck"}, {"bicycle", "motorcycle"}, {"person"})  # trong nhóm thì lọc trùng chung
 
-    def detect(self, img: np.ndarray) -> list[tuple[np.ndarray, float]]:
+
+def _free_size(path: str) -> bytes:
+    """Tệp YOLOX ghi cứng cỡ vuông. Đổi thành cỡ tự do để chạy đầu vào chữ nhật (đầu ra ghép được mọi cỡ)."""
+    import onnx
+
+    model = onnx.load(path)
+    graph = model.graph
+    dims = graph.input[0].type.tensor_type.shape.dim
+    dims[2].dim_param, dims[3].dim_param = "h", "w"
+    del graph.value_info[:]
+    for output in graph.output:
+        output.type.tensor_type.ClearField("shape")
+    return model.SerializeToString()
+
+
+class YoloxPersonDetector:
+    """YOLOX (80 lớp COCO): `detect` chỉ lấy người, `objects` lấy cả phương tiện."""
+
+    def __init__(self, path: str, score: float = 0.45, iou: float = 0.5, size: tuple[int, int] | None = None,
+                 device: str = DEVICE):
+        """`size` = (cao, rộng) bội của 32, khác cỡ ghi trong tệp: cần gói onnx, không có thì ném ImportError."""
+        if size:
+            options = _options(spin=False)
+            options.add_free_dimension_override_by_name("h", size[0])
+            options.add_free_dimension_override_by_name("w", size[1])
+            self.model = Session(path, options, device, graph=_free_size(path))
+            self.h, self.w = size
+        else:
+            self.model = session(path, spin=False, device=device)
+            self.h, self.w = self.model.get_inputs()[0].shape[2:]
+        self.input_name = self.model.get_inputs()[0].name
+        self.path, self.device, self.score, self.iou = path, device, score, iou
+        self.wide = None  # phiên đầu vào chữ nhật cho ảnh ngang, tạo khi cần; False: không tạo được
+        self.cells = {}  # (cao, rộng) -> (lưới, bước)
+
+    def _grid(self, height: int, width: int) -> tuple[np.ndarray, np.ndarray]:
+        if (height, width) not in self.cells:
+            grids, strides = [], []
+            for s in (8, 16, 32):
+                gh, gw = height // s, width // s
+                xv, yv = np.meshgrid(np.arange(gw), np.arange(gh))
+                grids.append(np.stack((xv, yv), 2).reshape(-1, 2))
+                strides.append(np.full((gh * gw, 1), s))
+            self.cells[height, width] = (
+                np.concatenate(grids).astype(np.float32), np.concatenate(strides).astype(np.float32)
+            )
+        return self.cells[height, width]
+
+    def _input(self, h: int, w: int) -> tuple[object, int, int]:
+        """Model 640px gặp ảnh ngang (camera 16:9): chạy 384x640, cùng độ phân giải mà bỏ 40% phần đệm."""
+        if (self.h, self.w) == (640, 640) and w >= 1.6 * h and self.wide is not False:
+            if self.wide is None:
+                try:
+                    self.wide = YoloxPersonDetector(self.path, size=(384, 640), device=self.device).model
+                except ImportError:  # không có gói onnx: giữ đầu vào vuông
+                    self.wide = False
+                    return self.model, self.h, self.w
+            return self.wide, 384, 640
+        return self.model, self.h, self.w
+
+    def _run(self, img: np.ndarray) -> tuple[np.ndarray, float, np.ndarray, np.ndarray]:
         h, w = img.shape[:2]
-        r = min(self.h / h, self.w / w)
+        model, height, width = self._input(h, w)
+        r = min(height / h, width / w)
         nw, nh = max(1, int(w * r)), max(1, int(h * r))
-        canvas = np.full((self.h, self.w, 3), 114, np.uint8)
+        canvas = np.full((height, width, 3), 114, np.uint8)
         canvas[:nh, :nw] = cv2.resize(img, (nw, nh), interpolation=cv2.INTER_LINEAR)
         blob = canvas.transpose(2, 0, 1)[None].astype(np.float32)
-        out = self.model.run(None, {self.input_name: blob})[0][0]
+        grid, stride = self._grid(height, width)
+        return model.run(None, {self.input_name: blob})[0][0], r, grid, stride
+
+    def _boxes(self, out, sel: np.ndarray, r: float, grid: np.ndarray, stride: np.ndarray) -> np.ndarray:
+        xy = (out[sel, :2] + grid[sel]) * stride[sel]
+        wh = np.exp(out[sel, 2:4]) * stride[sel]
+        return np.hstack([xy - wh / 2, xy + wh / 2]) / r
+
+    def detect(self, img: np.ndarray) -> list[tuple[np.ndarray, float]]:
+        out, r, grid, stride = self._run(img)
         scores = out[:, 4] * out[:, 5]  # cột 5 = lớp "person" của COCO
         sel = scores >= self.score
-        xy = (out[sel, :2] + self.grid[sel]) * self.stride[sel]
-        wh = np.exp(out[sel, 2:4]) * self.stride[sel]
-        boxes = np.hstack([xy - wh / 2, xy + wh / 2]) / r
-        scores = scores[sel]
+        boxes, scores = self._boxes(out, sel, r, grid, stride), scores[sel]
         return [(boxes[i], float(scores[i])) for i in _nms(boxes, scores, self.score, self.iou)]
+
+    def objects(self, img: np.ndarray, thresholds: dict[str, float]) -> list[tuple[np.ndarray, float, str]]:
+        """(box pixel, điểm, loại) của các loại trong `thresholds`; mỗi ô lấy loại điểm cao nhất."""
+        out, r, grid, stride = self._run(img)
+        columns = [c for c, name in OBJECT_CLASSES.items() if name in thresholds]
+        names = [OBJECT_CLASSES[c] for c in columns]
+        all_scores = out[:, 4:5] * out[:, [5 + c for c in columns]]
+        best = all_scores.argmax(1)
+        scores = all_scores[np.arange(len(out)), best]
+        sel = scores >= np.array([thresholds[n] for n in names], np.float32)[best]
+        boxes, scores = self._boxes(out, sel, r, grid, stride), scores[sel]
+        kinds = [names[k] for k in best[sel]]
+        found = []
+        for group in _SAME_OBJECT:
+            index = [i for i, kind in enumerate(kinds) if kind in group]
+            found += [index[i] for i in _nms(boxes[index], scores[index], 0.0, self.iou)]
+        return [(boxes[i], float(scores[i]), kinds[i]) for i in found]
 
 
 class PersonReid:

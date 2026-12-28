@@ -318,82 +318,11 @@ def test_bunched_source_plays_smoothly(monkeypatch):
     assert max(gaps) < 0.2, max(gaps)
 
 
-def test_transport_order():
+def test_auto_transport_is_tcp():
     assert sources.transport_setting("") == "auto" and sources.transport_setting("sctp") == "auto"
-    assert sources.transports("rtsp://h/x", "auto", 0) == ["udp", "tcp"]
-    assert sources.transports("rtsp://h/x", "tcp", 0) == ["tcp"]
-    assert sources.transports("rtsp://h/x", "udp", 0) == ["udp"]
-    assert sources.transports("rtsps://h/x", "udp", 0) == ["tcp"]
-
-
-class FakeCapture:
-    def __init__(self, frames=True, opened=True, delay=0.0):
-        self.frames, self.opened, self.delay, self.released = frames, opened, delay, threading.Event()
-
-    def isOpened(self):
-        return self.opened
-
-    def grab(self):
-        time.sleep(self.delay)
-        return self.frames
-
-    def release(self):
-        self.released.set()
-
-
-@pytest.fixture
-def auto(monkeypatch):
-    monkeypatch.setattr(sources, "TRANSPORT", "auto")
-    monkeypatch.setattr(sources, "UDP_WAIT", 0.2)
-    monkeypatch.setattr(sources, "_tcp_until", {})
-    made = []
-
-    def use(udp, tcp=lambda: FakeCapture()):
-        def open_decoder(url, transport, open_timeout, started=None, alive=None):
-            if started:
-                started.set()
-            made.append(transport)
-            return (udp if transport == "udp" else tcp)()
-
-        monkeypatch.setattr(sources, "open_decoder", open_decoder)
-        return made
-
-    return use
-
-
-def test_udp_with_frames_is_used(auto):
-    made = auto(FakeCapture)
-    assert not sources.open_capture(f"rtsp://u:{SECRET}@h/x").released.is_set()
-    assert made == ["udp"] and not sources._tcp_until
-
-
-@pytest.mark.parametrize("udp", [
-    {"opened": False, "frames": False},  # máy chủ từ chối UDP
-    {"frames": False},  # mở được nhưng không có khung (Docker trên Mac)
-    {"delay": 1.5},  # mở được rồi im lặng lâu hơn hạn chờ
-])
-def test_fallback_to_tcp_is_remembered(auto, udp, caplog):
-    caplog.set_level(logging.INFO)
-    silent = FakeCapture(**udp)
-    made = auto(lambda: silent)
-    url = f"rtsp://u:{SECRET}@h/x"
-    started = time.monotonic()
-    sources.open_capture(url)
-    assert made == ["udp", "tcp"] and time.monotonic() - started < 1.4
-    assert silent.released.wait(3)  # kết nối UDP bị bỏ được đóng
-    sources.open_capture(url)
-    assert made == ["udp", "tcp", "tcp"]  # nối lại: không chờ UDP nữa
-    assert "TCP" in caplog.text and SECRET not in caplog.text
-    sources._tcp_until[url] = 0.0  # hết thời gian ghi nhớ
-    sources.open_capture(url)
-    assert made[-2:] == ["udp", "tcp"]
-
-
-def test_offline_camera_is_not_pinned_to_tcp(auto):
-    made = auto(lambda: FakeCapture(False, False), lambda: FakeCapture(False, False))
-    sources.open_capture("rtsp://h/x")
-    sources.open_capture("rtsp://h/x")
-    assert made == ["udp", "tcp", "udp", "tcp"]
+    assert sources.transports("rtsp://h/x", "auto") == "tcp" and sources.transports("rtsp://h/x", "tcp") == "tcp"
+    assert sources.transports("rtsp://h/x", "udp") == "udp"
+    assert sources.transports("rtsps://h/x", "udp") == "tcp"
 
 
 def test_resume_counts_a_different_looking_person():
@@ -508,32 +437,98 @@ def test_sightings_one_picture_per_newly_counted_person():
 
     found = sources.sightings(image, tracking.State((old,)), tracking.State((old, new, tentative)))
 
-    assert len(found) == 1 and base64.b64decode(found[0]["image"])[:2] == b"\xff\xd8"
+    assert list(found) == [2] and base64.b64decode(found[2]["image"])[:2] == b"\xff\xd8"
     assert not image.any()  # khung gốc không bị vẽ đè
 
 
-def test_unacked_people_survive_slow_web_and_reconfigure(monkeypatch):
+def event(track_id, kind="person"):
+    return {"trackId": track_id, "kind": kind, "direction": "left", "side": "right"}
+
+
+def test_unacked_counts_survive_slow_web_and_reconfigure(monkeypatch):
     monkeypatch.setattr(sources.Source, "_read", lambda self, url: None)
     monkeypatch.setattr(sources.Source, "_process", lambda self: None)
     group = sources.Sources(None, threading.Semaphore(1), 2, 5, 2)
     config = sources.Config("a", "rtsp://h/x")
     group.sync([config], {})
-    group.get("a").tally.add(2, [{"at": 1.0, "image": "x"}])
+    group.get("a").tally.add([event(1), event(2), event(3, "car")], {1: {"at": 1.0, "image": "x"}})
     first = group.sync([config], {})[0]
-    assert (first["newPeople"], [s["seq"] for s in first["sightings"]]) == (2, [1])
+    assert (first["newPeople"], first["newVehicles"], first["vehicles"]) == (2, 1, 1)
+    assert first["sightings"] == [
+        {"at": 1.0, "image": "x", "kind": "person", "direction": "left", "side": "right", "seq": 1}
+    ]
     # Web không nhận được trả lời rồi đổi mật khẩu: cả lượt lẫn ảnh còn nguyên.
     changed = sources.Config("a", "rtsp://h/x", password="moi")
     again = group.sync([changed], {})[0]
     assert (again["newPeople"], again["sightings"], again["run"]) == (2, first["sightings"], first["run"])
-    ack = {"a": {"run": again["run"], "people": again["people"], "sighting": 1}}
-    group.get("a").tally.add(1)
+    ack = {"a": {"run": again["run"], "people": again["people"], "vehicles": again["vehicles"], "sighting": 1}}
+    group.get("a").tally.add([event(4), event(5, "bus")])
     for _ in range(2):  # ack gửi lại không trừ hai lần
         state = group.sync([changed], ack)[0]
-        assert (state["newPeople"], state["sightings"]) == (1, [])
-    stale = {"a": {"run": "cu", "people": 99, "sighting": 99}}
-    assert group.sync([changed], stale)[0]["newPeople"] == 1
-    assert group.sync([changed])[0]["newPeople"] == 1  # web cũ: đọc xong là xoá
-    assert group.sync([changed])[0]["newPeople"] == 0
+        assert (state["newPeople"], state["newVehicles"], state["sightings"]) == (1, 1, [])
+    stale = {"a": {"run": "cu", "people": 99, "vehicles": 99, "sighting": 99}}
+    assert group.sync([changed], stale)[0]["newVehicles"] == 1
+    old = group.sync([changed])[0]  # web cũ: đọc xong là xoá
+    assert (old["newPeople"], old["newVehicles"]) == (1, 1)
+    old = group.sync([changed])[0]
+    assert (old["newPeople"], old["newVehicles"]) == (0, 0)
+
+
+def test_two_wheelers_count_as_people_only_cars_as_vehicles():
+    tally = sources.Tally()
+    tally.add([event(i, kind) for i, kind in enumerate(["person", "motorcycle", "bicycle", "car", "bus", "truck"])])
+    state = tally.take({})
+    assert (state["newPeople"], state["newVehicles"]) == (3, 3)
+
+
+def test_ack_accepts_vehicles(client, monkeypatch):
+    monkeypatch.setattr(sources.Source, "_read", lambda self, url: None)
+    monkeypatch.setattr(sources.Source, "_process", lambda self: None)
+    ack = {"a": {"run": "x", "people": 0, "vehicles": 3, "sighting": 0}}
+    res = client.put("/sources", headers=H, json={"sources": [src("a")], "acks": ack})
+    state = res.json()["sources"][0]
+    assert res.status_code == 200 and (state["vehicles"], state["newVehicles"]) == (0, 0)
+
+
+def test_panning_camera_is_not_counted(monkeypatch):
+    """Camera quay: khung đổi liên tục thì không chạy model, đứng yên lại mới nhận diện."""
+    import numpy as np
+
+    views = [np.zeros((360, 640, 3), np.uint8), np.zeros((360, 640, 3), np.uint8)]
+    views[0][:, :320] = views[1][:, 320:] = 255
+    panning, calls, seq = threading.Event(), [], []
+
+    class Capture:
+        def isOpened(self):
+            return True
+
+        def grab(self):
+            time.sleep(0.05)
+            return True
+
+        def retrieve(self):
+            seq.append(None)
+            return True, views[len(seq) % 2 if panning.is_set() else 0]
+
+        def release(self):
+            pass
+
+    monkeypatch.setattr(sources, "open_capture", lambda _: Capture())
+    source = sources.Source(sources.Config("a", "rtsp://h/x"), lambda i, s, n: calls.append(n) or (s, [], []), 10)
+    try:
+        deadline = time.time() + 10
+        while not calls and time.time() < deadline:
+            time.sleep(0.05)
+        panning.set()
+        time.sleep(0.5)
+        ran = len(calls)
+        time.sleep(1.5)
+        assert len(calls) == ran
+        panning.clear()
+        time.sleep(2.0)
+        assert len(calls) > ran
+    finally:
+        source.stop()
 
 
 def test_counting_thread_survives_errors(monkeypatch):
@@ -551,17 +546,16 @@ def test_counting_thread_survives_errors(monkeypatch):
         def release(self):
             pass
 
-    calls, real = [], sources.shrink
+    calls = []
 
-    def broken(image, width):
-        if width == sources.MAX_WIDTH and not calls:
+    def broken(image, state, now):
+        if not calls:
             calls.append("loi")
             raise MemoryError
-        return real(image, width)
+        return state, [], []
 
     monkeypatch.setattr(sources, "open_capture", lambda _: Capture())
-    monkeypatch.setattr(sources, "shrink", broken)
-    source = sources.Source(sources.Config("a", "rtsp://h/x"), lambda i, s, n: (s, [], []), 10)
+    source = sources.Source(sources.Config("a", "rtsp://h/x"), broken, 10)
     try:
         deadline = time.time() + 12
         while not source.runs and time.time() < deadline:

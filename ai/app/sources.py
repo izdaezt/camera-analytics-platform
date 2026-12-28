@@ -1,4 +1,4 @@
-"""Đọc camera RTSP ở máy chủ: mỗi nguồn một luồng đọc (giữ khung mới nhất) và một luồng đếm người.
+"""Đọc camera RTSP ở máy chủ: mỗi nguồn một luồng đọc và một luồng đếm người, phương tiện.
 
 Địa chỉ có mật khẩu chỉ nằm trong bộ nhớ: không ghi log, không đưa vào thông báo lỗi.
 """
@@ -30,8 +30,6 @@ log = logging.getLogger("uvicorn.error")
 OPEN_TIMEOUT_MS = 8000
 READ_TIMEOUT_MS = 8000
 MAX_BACKOFF = 30.0
-UDP_WAIT = 5.0  # chế độ auto: ngần này giây không nhận được gì qua UDP thì lùi về TCP
-TCP_PIN_SECONDS = 600.0  # camera đã lùi về TCP: trong ngần này giây nối lại thẳng bằng TCP, sau đó thử lại UDP
 MAX_WIDTH = 1280  # khung lớn hơn được thu lại trước khi đếm
 JPEG_WIDTH = 960
 SIGHTINGS = 100  # ảnh lượt người chờ web xác nhận đã lưu (mỗi camera); đầy thì bỏ ảnh cũ nhất
@@ -39,9 +37,21 @@ SIGHTINGS_PAGE = 32  # số ảnh tối đa mỗi lần trả về
 SIGHTING_WIDTH = 640  # ảnh lượt người lưu vào DB: nhỏ hơn hình xem trực tiếp
 STREAM_SECONDS = 60.0  # hết giờ thì trình duyệt nối lại, nhờ đó quyền được kiểm tra lại
 WATCHED_SECONDS = 3.0  # không ai xem thì chỉ giải mã đủ khung để đếm
-# Đệm hình trực tiếp: đường truyền giao khung dồn cục, giữ lại chừng này giây để phát đều nhịp (như VLC).
+# Đệm hình trực tiếp: đường truyền giao khung dồn cục, giữ lại để phát đều nhịp (như VLC). Qua TCP một gói phải
+# gửi lại làm khung dồn tới 1,5 giây nên đệm tự nới theo độ trễ thấy trong LATE_WINDOW giây, tối đa LIVE_DELAY_MAX.
 LIVE_DELAY = 0.4
-LIVE_QUEUE = int(LIVE_DELAY * 30) + 8  # trần số khung đang chờ phát của mỗi camera (RAM)
+LIVE_DELAY_MAX = 1.6
+LATE_WINDOW = 30.0
+LIVE_QUEUE = int(LIVE_DELAY_MAX * 30) + 8  # trần số khung đang chờ phát của mỗi camera (RAM)
+COUNT_QUEUE = 24  # khung chờ nhận diện; đầy (máy không kịp) thì bỏ khung cũ nhất
+IDLE_FLUSH = 3.0  # không còn khung để nhận diện ngần này giây thì báo nốt lượt đang chờ
+# Ngưỡng điểm theo loại, đo trên hình đêm của camera giao thông (docs/DEPLOY.md).
+THRESHOLDS = {"person": 0.4, "bicycle": 0.3, "motorcycle": 0.3, "car": 0.35, "bus": 0.4, "truck": 0.4}
+WEAK_SCORE = 0.15  # điểm thấp hơn ngưỡng nhưng từ mức này: chỉ nối dài track đã có (xe đêm lúc rõ lúc mờ)
+LARGE_MODEL_FPS = 10.0  # model người lớn hơn 416px: trần khung nhận diện mỗi camera để 4 camera cùng chạy kịp
+# Camera quay (PTZ) hay đổi cảnh: phần khung đổi giữa hai khung liền nhau. Đo: cảnh đứng yên tối đa 0,095.
+SCENE_CHANGE = 0.12
+SCENE_SETTLE = 1.0  # đứng yên lại ngần này giây mới nhận diện tiếp
 
 E_CONNECT = "Không kết nối được camera, đang thử lại."
 E_SCHEME = "Địa chỉ camera phải là rtsp:// hoặc rtsps://."
@@ -106,19 +116,21 @@ def alias(url: str, aliases: dict[str, str]) -> str:
 
 
 class Playout:
-    """Đổi mốc thời gian của khung (PTS) thành lúc phát theo đồng hồ máy, trễ thêm `delay` giây.
+    """Đổi mốc thời gian của khung (PTS) thành lúc phát theo đồng hồ máy.
 
-    Khung đến sớm nhất trong `window` giây gần đây làm chuẩn, nên khung đến dồn cục hay chậm (dưới `delay`)
-    vẫn được phát đúng nhịp của camera; cửa sổ trượt bù được lệch đồng hồ giữa camera và máy.
+    Khung đến sớm nhất trong `window` giây gần đây làm chuẩn, nên khung đến dồn cục hay chậm vẫn được phát đúng
+    nhịp của camera; cửa sổ trượt bù được lệch đồng hồ giữa camera và máy. Độ trễ thêm vào là `delay`, tự nới
+    theo khung đến muộn nhất thấy trong LATE_WINDOW giây, không quá `limit`.
     """
 
-    def __init__(self, delay: float, window: float = 5.0):
-        self.delay, self.window = delay, window
+    def __init__(self, delay: float, window: float = 5.0, limit: float | None = None):
+        self.delay, self.window, self.limit = delay, window, max(delay, limit or delay)
         self.reset()
 
     def reset(self) -> None:
         self.offsets = deque()  # (lúc đến, lúc đến - PTS), tăng dần theo độ lệch
-        self.last = 0.0
+        self.lates = deque()  # (lúc đến, độ muộn), giảm dần theo độ muộn
+        self.last = self.shot = 0.0
 
     def at(self, stamp: float, now: float) -> float:
         offset = now - stamp
@@ -127,8 +139,18 @@ class Playout:
         self.offsets.append((now, offset))
         while now - self.offsets[0][0] > self.window:
             self.offsets.popleft()
-        # Luôn nằm trong [now, now + delay] và không đi lùi.
-        self.last = max(self.last, now, stamp + self.offsets[0][1] + self.delay)
+        base = self.offsets[0][1]
+        late = offset - base
+        while self.lates and self.lates[-1][1] <= late:
+            self.lates.pop()
+        self.lates.append((now, late))
+        while now - self.lates[0][0] > LATE_WINDOW:
+            self.lates.popleft()
+        delay = min(max(self.delay, self.lates[0][1] + 0.1), self.limit)
+        # Lúc khung được chụp theo đồng hồ máy: đều nhịp dù khung đến dồn cục, dùng để bám đối tượng.
+        self.shot = max(self.shot, min(now, stamp + base))
+        # Luôn nằm trong [now, now + delay] (trừ khi độ trễ vừa co lại) và không đi lùi.
+        self.last = max(self.last, now, stamp + base + delay)
         return self.last
 
 
@@ -147,21 +169,37 @@ def shrink(image, width: int):
     return cv2.resize(image, (width, round(h * width / w)), interpolation=cv2.INTER_AREA)
 
 
-def sightings(image, before: tracking.State, after: tracking.State) -> list[dict]:
-    """Một ảnh cho mỗi người vừa được tính lượt: cả khung hình, khoanh đúng người đó."""
+def snapshot_of(image, box) -> str | None:
+    """Cả khung hình, khoanh đúng đối tượng đó."""
+    frame = image.copy()
+    h, w = frame.shape[:2]
+    x, y, bw, bh = box
+    cv2.rectangle(frame, (int(x * w), int(y * h)), (int((x + bw) * w), int((y + bh) * h)), (248, 189, 56), 2)
+    data = encode(frame, SIGHTING_WIDTH, 70)
+    return None if data is None else base64.b64encode(data).decode()
+
+
+def sightings(image, before: tracking.State, after: tracking.State) -> dict[int, dict]:
+    """Ảnh cho mỗi đối tượng vừa được xác nhận, theo trackId; giữ tới khi lượt được báo."""
     known = {t.id for t in before.tracks if t.confirmed}
-    found = []
+    found = {}
     for track in after.tracks:
         if not track.confirmed or track.id in known:
             continue
-        frame = image.copy()
-        h, w = frame.shape[:2]
-        x, y, bw, bh = track.box
-        cv2.rectangle(frame, (int(x * w), int(y * h)), (int((x + bw) * w), int((y + bh) * h)), (248, 189, 56), 2)
-        data = encode(frame, SIGHTING_WIDTH, 70)
+        data = snapshot_of(image, track.box)
         if data is not None:
-            found.append({"at": time.time(), "image": base64.b64encode(data).decode()})
+            found[track.id] = {"at": time.time(), "image": data}
     return found
+
+
+def thumbnail(image):
+    """Ảnh xám 64x36 đã trừ độ sáng trung bình, để biết camera có đang quay không."""
+    gray = cv2.cvtColor(cv2.resize(image, (64, 36), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY).astype("float32")
+    return gray - gray.mean()
+
+
+def moved_scene(before, after) -> bool:
+    return float((abs(after - before) > 20).mean()) > SCENE_CHANGE
 
 
 def transport_setting(value: str) -> str:
@@ -173,16 +211,11 @@ def transport_setting(value: str) -> str:
 
 
 TRANSPORT = transport_setting(os.environ.get("RTSP_TRANSPORT", ""))
-_tcp_until: dict[str, float] = {}  # địa chỉ (có mật khẩu, chỉ trong bộ nhớ) -> còn dùng thẳng TCP tới lúc nào
 
 
-def transports(url: str, setting: str, now: float) -> list[str]:
-    """Các kiểu truyền sẽ thử theo thứ tự. rtsps luôn đi trong kết nối TLS (TCP): UDP thì hình không được mã hoá."""
-    if url.startswith("rtsps:"):
-        return ["tcp"]
-    if setting != "auto":
-        return [setting]
-    return ["tcp"] if now < _tcp_until.get(url, 0.0) else ["udp", "tcp"]
+def transports(url: str, setting: str) -> str:
+    """auto là TCP: UDP không gửi lại gói mất, đo trên camera thật thấy 2-34% khung vỡ. rtsps luôn đi trong TLS (TCP)."""
+    return "udp" if setting == "udp" and not url.startswith("rtsps:") else "tcp"
 
 
 # OpenCV chỉ nhận tuỳ chọn FFmpeg qua biến môi trường của cả tiến trình: các lượt mở cùng kiểu chạy song song,
@@ -211,29 +244,19 @@ def opencv_transport(transport: str):
             _options.notify_all()
 
 
-def open_decoder(url: str, transport: str, open_timeout: float, started=None, alive=None):
-    """Mở bằng phần cứng, không được thì bằng OpenCV.
-
-    `alive` (chỉ khi thăm dò UDP): được đặt khi có gói hình về; phần cứng lỗi mà chưa có gói nào thì trả None,
-    không thử tiếp bằng OpenCV để khỏi chờ thêm một lượt.
-    """
+def open_decoder(url: str, transport: str, open_timeout: float):
+    """Mở bằng phần cứng, không được thì bằng OpenCV."""
     failed = None
     if decode.DECODE != "cpu":
-        if started:
-            started.set()
         try:
-            return decode.HwCapture(url, decode.DECODE, open_timeout, READ_TIMEOUT_MS / 1000, transport, alive)
+            return decode.HwCapture(url, decode.DECODE, open_timeout, READ_TIMEOUT_MS / 1000, transport)
         except Exception as exc:  # không log nội dung lỗi: có thể chứa địa chỉ
             # Camera tắt cũng rơi vào đây: thử tiếp bằng CPU, lần nối sau lại thử phần cứng.
             failed = type(exc).__name__
-            if alive is not None and not alive.is_set():
-                return None
             # Windows: camera không trả lời thì OpenCV cũng vậy, thử tiếp chỉ làm lâu gấp đôi mỗi lượt nối.
             if decode.DECODE in decode.WINDOWS_KINDS and isinstance(exc, (TimeoutError, ConnectionError)):
                 return cv2.VideoCapture()
     with opencv_transport(transport):
-        if started:
-            started.set()
         # Chỉ backend FFmpeg: không để OpenCV thử backend khác (đọc file, chuỗi ảnh, gstreamer...).
         capture = cv2.VideoCapture(
             url, cv2.CAP_FFMPEG,
@@ -244,62 +267,18 @@ def open_decoder(url: str, transport: str, open_timeout: float, started=None, al
     return capture
 
 
-def probe_udp(url: str):
-    """Mở qua UDP và chờ có hình; None nếu không mở được hoặc im lặng quá UDP_WAIT giây.
-
-    Chạy ở luồng phụ vì FFmpeg không cho đổi hạn đọc sau khi mở: hạn 8 giây khi đang đọc vẫn giữ nguyên.
-    Luồng phụ bị bỏ lại tự đóng kết nối của nó khi FFmpeg hết hạn.
-    """
-    started, alive, done, lock = threading.Event(), threading.Event(), threading.Event(), threading.Lock()
-    result = {"capture": None, "abandoned": False}
-
-    def run() -> None:
-        capture = None
-        try:
-            capture = open_decoder(url, "udp", UDP_WAIT, started, alive)
-            # HwCapture đã giải mã sẵn một khung (pending); OpenCV thì phải đọc thử.
-            if capture is not None and (getattr(capture, "pending", None) is not None or capture.grab()):
-                with lock:
-                    if not result["abandoned"]:
-                        result["capture"], capture = capture, None
-        except Exception as exc:  # không log nội dung lỗi: có thể chứa địa chỉ
-            log.warning("Lỗi khi thử RTSP qua UDP (%s)", type(exc).__name__)
-        finally:
-            if capture is not None:
-                capture.release()
-            started.set()
-            done.set()
-
-    threading.Thread(target=run, daemon=True, name="udp-probe").start()
-    started.wait()  # thời gian chờ lượt mở của camera khác không tính vào hạn UDP
-    if not done.wait(UDP_WAIT + 0.5) and alive.is_set():  # gói đang về, còn chờ khung khoá
-        done.wait(READ_TIMEOUT_MS / 1000)
-    with lock:
-        result["abandoned"] = True
-        return result["capture"]
-
-
 def open_capture(url: str):
     url = alias(url, HOST_ALIASES)
     camera = threading.current_thread().name.removeprefix("source-")
-    order = transports(url, TRANSPORT, time.monotonic())
-    if order[0] == "udp" and len(order) > 1:
-        capture = probe_udp(url)
-        if capture is not None:
-            log.info("Camera %s: đọc RTSP qua UDP", camera)
-            return capture
-        log.info("Camera %s: không nhận được hình qua UDP, thử TCP", camera)
-    transport = order[-1]
+    transport = transports(url, TRANSPORT)
     capture = open_decoder(url, transport, OPEN_TIMEOUT_MS / 1000)
     if capture.isOpened():
-        if len(order) > 1:  # chỉ ghi nhớ khi TCP thật sự mở được: camera đang tắt thì lần sau vẫn thử UDP
-            _tcp_until[url] = time.monotonic() + TCP_PIN_SECONDS
         log.info("Camera %s: đọc RTSP qua %s", camera, transport.upper())
     return capture
 
 
 class Tally:
-    """Lượt người và ảnh chưa được web xác nhận đã lưu. Sống qua lần đổi cấu hình của camera.
+    """Lượt người/xe máy, lượt ô tô và ảnh chưa được web xác nhận đã lưu. Sống qua lần đổi cấu hình của camera.
 
     Web gửi lại `run`, số lượt và số thứ tự ảnh đã lưu (ack) ở lần gọi sau; chưa ack thì trả lại lần nữa,
     nên web chậm hay khởi động lại không làm mất. `run` đổi khi bộ đếm bắt đầu lại (dịch vụ AI khởi động lại).
@@ -309,14 +288,21 @@ class Tally:
         self.lock = threading.Lock()
         self.run = secrets.token_hex(8)
         self.total = self.acked = self.seq = 0
+        self.vehicles = self.acked_vehicles = 0
         self.seen = deque(maxlen=SIGHTINGS)
 
-    def add(self, people: int = 0, shots=()) -> None:
+    def add(self, events=(), shots: dict[int, dict] | None = None) -> None:
+        """`events` của tracking.report; `shots` là ảnh chờ theo trackId, lấy ra khi lượt được báo."""
         with self.lock:
-            self.total += people
-            for shot in shots:
-                self.seq += 1
-                self.seen.append({**shot, "seq": self.seq})
+            for event in events:
+                person = event["kind"] not in tracking.LARGE  # người, xe máy, xe đạp là một loại
+                self.total += person
+                self.vehicles += not person
+                shot = (shots or {}).pop(event["trackId"], None)
+                if shot is not None:
+                    self.seq += 1
+                    meta = {k: event[k] for k in ("kind", "direction", "side")}
+                    self.seen.append({**shot, **meta, "seq": self.seq})
 
     @property
     def new(self) -> int:
@@ -326,29 +312,37 @@ class Tally:
         """ack None: web cũ không biết xác nhận, đọc xong là xoá. {}: chưa có gì để xác nhận."""
         with self.lock:
             if ack is None:
-                new, shots = self.new, list(self.seen)
-                self.acked = self.total
+                new, vehicles, shots = self.new, self.vehicles - self.acked_vehicles, list(self.seen)
+                self.acked, self.acked_vehicles = self.total, self.vehicles
                 self.seen.clear()
             else:
                 if ack.get("run") == self.run:
                     self.acked = max(self.acked, min(ack["people"], self.total))
+                    self.acked_vehicles = max(self.acked_vehicles, min(ack.get("vehicles", 0), self.vehicles))
                     while self.seen and self.seen[0]["seq"] <= ack["sighting"]:
                         self.seen.popleft()
-                new, shots = self.new, list(self.seen)[:SIGHTINGS_PAGE]
-            return {"run": self.run, "people": self.total, "newPeople": new, "sightings": shots}
+                new, vehicles, shots = self.new, self.vehicles - self.acked_vehicles, list(self.seen)[:SIGHTINGS_PAGE]
+            return {
+                "run": self.run, "people": self.total, "newPeople": new, "vehicles": self.vehicles,
+                "newVehicles": vehicles, "sightings": shots,
+            }
 
 
 class Source:
-    def __init__(self, config: Config, infer, fps: float, tally: Tally | None = None, error: str | None = None):
+    def __init__(
+        self, config: Config, infer, fps: float, tally: Tally | None = None, error: str | None = None,
+        fps_cap=lambda: float("inf"),
+    ):
+        self.fps_cap = fps_cap  # trần khung nhận diện theo model đang dùng
         self.config = config
-        self.infer = infer  # (ảnh, state, now) -> (state, boxes, ids) hoặc None khi chưa có model
+        self.infer = infer  # (ảnh, state, now) -> (state, khung bao người, ids) hoặc None khi chưa có model
         self.default_fps = fps
         self.watched = float("-inf")  # lần cuối có người xem hình trực tiếp
         self.live_jpeg = None  # (seq, bytes)
         self.cond = threading.Condition()
         self.stopped = threading.Event()
         self.state, self.error = ("error", error) if error else ("connecting", None)
-        self.frame = None  # (seq, lúc đọc, ảnh) mới nhất
+        self.frames = deque(maxlen=COUNT_QUEUE)  # (seq, lúc chụp, ảnh) chờ nhận diện
         self.shown = None  # (seq, ảnh, lúc đọc) đang lên hình trực tiếp
         self.queue = deque(maxlen=LIVE_QUEUE)  # (lúc phát, seq, ảnh, lúc đọc) chờ lên hình
         self.results = deque(maxlen=16)  # (lúc đọc, seq, khung bao): ghép khung bao đúng với hình đang trễ
@@ -377,6 +371,10 @@ class Source:
     @property
     def fps(self) -> float:
         return self.config.fps or self.default_fps
+
+    @property
+    def detect_fps(self) -> float:
+        return min(self.fps, self.fps_cap())
 
     def read_fps(self, now: float) -> float:
         watched = now - self.watched < WATCHED_SECONDS
@@ -415,7 +413,8 @@ class Source:
         with self.cond:
             self.state, self.error, self.updated = state, error, time.time()
             if state != "running":
-                self.count, self.result, self.frame, self.shown = 0, None, None, None
+                self.count, self.result, self.shown = 0, None, None
+                self.frames.clear()
                 self.queue.clear()
                 self.results.clear()
 
@@ -427,12 +426,12 @@ class Source:
     def _read(self, url: str) -> None:
         delay = 1.0
         seq = 0
-        playout = Playout(LIVE_DELAY)
+        playout = Playout(LIVE_DELAY, limit=LIVE_DELAY_MAX)
         while not self.stopped.is_set():
             capture = None
             try:
                 capture = open_capture(url)
-                due = show_at = 0.0
+                due = show_at = count_at = 0.0
                 last_pts, timed = None, None
                 playout.reset()
                 while capture.isOpened() and not self.stopped.is_set():
@@ -445,7 +444,7 @@ class Source:
                     usable = pts is not None and (pts > 0 if last_pts is None else 0 < pts - last_pts < 5)
                     last_pts = pts
                     if usable != timed:  # đổi đồng hồ: bắt đầu lại
-                        timed, due, show_at = usable, 0.0, 0.0
+                        timed, due, show_at, count_at = usable, 0.0, 0.0, 0.0
                         playout.reset()
                     stamp = pts if usable else now
                     rate = self.read_fps(now)
@@ -464,17 +463,25 @@ class Source:
                     show = live >= self.fps or stamp >= show_at - 0.5 / live
                     if show:
                         show_at = max(show_at + 1.0 / live, stamp)
-                    # Thu nhỏ cho nhận diện làm ở luồng _process: chỉ khung được đếm mới tốn CPU.
-                    counted = image if self.config.detect else None
+                    play_at = playout.at(stamp, now)
+                    # Chọn khung nhận diện theo lúc chụp để đều nhịp dù đường truyền giao dồn cục.
+                    counted = None
+                    detect_fps = self.detect_fps
+                    if self.config.detect and stamp >= count_at - 0.5 / detect_fps:
+                        count_at = max(count_at + 1.0 / detect_fps, stamp)
+                        counted = shrink(image, MAX_WIDTH)
                     picture = shrink(image, JPEG_WIDTH) if show else None
                     with self.cond:
                         if self.state != "running":
                             self.state, self.error = "running", None
                             log.info("Camera %s: đã kết nối", self.config.id)
                         self.height, self.width = h, w
-                        self.frame = None if counted is None else (seq, now, counted)
+                        if not self.config.detect:
+                            self.frames.clear()
+                        if counted is not None:
+                            self.frames.append((seq, playout.shot, counted))
                         if show:
-                            self.queue.append((playout.at(stamp, now), seq, picture, now))
+                            self.queue.append((play_at, seq, picture, playout.shot))
                         self._advance(now)
                         self.cond.notify_all()
             except Exception as exc:  # không log nội dung lỗi: có thể chứa địa chỉ
@@ -492,58 +499,88 @@ class Source:
 
     def _process(self) -> None:
         tracks = tracking.State()
-        done, next_at, paused = 0, 0.0, False
-        while not self.stopped.is_set():
-            if self.stopped.wait(max(0.0, next_at - time.monotonic())):
-                return
-            if not self.config.detect:
+        shots: dict[int, dict] = {}  # trackId -> ảnh chụp lúc xác nhận, chờ lượt được báo
+        paused, idle_since = False, time.monotonic()
+        scene, settled_at = None, 0.0  # ảnh nhỏ của khung trước, giờ được nhận diện lại sau khi camera quay
+
+        idle_at = 0.0  # giờ của khung trước: khung cách xa (mất kết nối) thì không so cảnh
+
+        def report(now: float):
+            nonlocal tracks
+            tracks, events = tracking.report(tracks, now, self.width / self.height if self.height else 16 / 9)
+            self.tally.add(events, shots)
+            alive = {t.id for t in tracks.tracks}
+            for gone in [i for i in shots if i not in alive]:  # xe đứng yên bị quên: ảnh không còn dùng
+                del shots[gone]
+
+        try:
+            while not self.stopped.is_set():
+                if not self.config.detect:
+                    report(float("inf"))  # tắt nhận diện: lượt đã xác nhận không được mất
+                    with self.cond:
+                        self.count, self.result, self.jpeg, self.problem = 0, None, None, None
+                        self.results.clear()
+                        self.frames.clear()
+                    paused, scene = True, None
+                    self.stopped.wait(0.1)
+                    continue
                 with self.cond:
-                    self.count, self.result, self.jpeg, self.problem = 0, None, None, None
-                    self.results.clear()
-                paused = True
-                self.stopped.wait(0.1)
-                continue
-            with self.cond:
-                while not self.stopped.is_set() and (self.frame is None or self.frame[0] == done):
-                    self.cond.wait(1.0)
-                if self.stopped.is_set():
-                    return
-                done, read_at, image = self.frame
-            try:
-                image = shrink(image, MAX_WIDTH)
-                next_at = max(next_at + 1.0 / self.fps, time.monotonic())
-                if paused:  # bật lại: người còn đứng đó không bị đếm thêm lượt
-                    tracks, paused = tracking.resume(tracks, read_at), False
-                found = self.infer(image, tracks, read_at)
-                if found is None:
-                    self._fail(E_MODEL)
-                    self.stopped.wait(5)
+                    if not self.frames:
+                        self.cond.wait(0.5)
+                    item = self.frames.popleft() if self.frames else None
+                if item is None:
+                    if time.monotonic() - idle_since > IDLE_FLUSH:
+                        report(float("inf"))
                     continue
-                if not self.config.detect:  # tắt trong lúc đang đếm: bỏ cả kết quả lẫn lượt
-                    continue
+                done, read_at, image = item
+                idle_since = time.monotonic()
                 try:
-                    shots = sightings(image, tracks, found[0])
-                except Exception as exc:  # thiếu ảnh không được làm mất lượt người
-                    log.warning("Camera %s: lỗi tạo ảnh lượt người (%s)", self.config.id, type(exc).__name__)
-                    shots = []
-                tracks, boxes, ids = found
-                self.tally.add(tracks.new, shots)
-                with self.cond:
-                    if self.state != "running":  # mất kết nối trong lúc đang đếm
+                    if paused:  # bật lại: người còn đứng đó không bị đếm thêm lượt
+                        tracks, paused = tracking.resume(tracks, read_at), False
+                    report(read_at)  # trước khi update bỏ track hết hạn (vd sau khi mất kết nối)
+                    previous, scene = scene, thumbnail(image)
+                    if previous is not None and read_at - idle_at < 1.0 and moved_scene(previous, scene):
+                        report(float("inf"))  # vị trí cũ không còn nghĩa: báo nốt rồi bám lại từ đầu
+                        tracks = tracking.State(next_id=tracks.next_id)
+                        shots.clear()
+                        settled_at = read_at + SCENE_SETTLE
+                    idle_at = read_at
+                    if read_at < settled_at:
+                        with self.cond:
+                            self.count, self.result, self.problem = 0, None, None
+                            self.results.clear()
                         continue
-                    self.problem = None
-                    self.count = len(boxes)
-                    self.runs += 1
-                    self.result = (done, image, [{"box": list(b), "trackId": i} for b, i in zip(boxes, ids)], read_at)
-                    self.results.append((read_at, done, self.result[2]))
-                    self.updated = time.time()
-            except Exception as exc:  # không để luồng đếm chết trong khi camera vẫn báo đang chạy
-                log.warning("Camera %s: lỗi xử lý (%s)", self.config.id, type(exc).__name__)
-                self._fail(E_PROCESS)
-                self.stopped.wait(5)
+                    found = self.infer(image, tracks, read_at)
+                    if found is None:
+                        self._fail(E_MODEL)
+                        self.stopped.wait(5)
+                        continue
+                    if not self.config.detect:  # tắt trong lúc đang đếm: bỏ cả kết quả lẫn lượt
+                        continue
+                    try:
+                        shots.update(sightings(image, tracks, found[0]))
+                    except Exception as exc:  # thiếu ảnh không được làm mất lượt
+                        log.warning("Camera %s: lỗi tạo ảnh lượt (%s)", self.config.id, type(exc).__name__)
+                    tracks, boxes, ids = found
+                    report(read_at)
+                    with self.cond:
+                        if self.state != "running":  # mất kết nối trong lúc đang đếm
+                            continue
+                        self.problem = None
+                        self.count = len(boxes)
+                        self.runs += 1
+                        self.result = (done, image, [{"box": list(b), "trackId": i} for b, i in zip(boxes, ids)], read_at)
+                        self.results.append((read_at, done, self.result[2]))
+                        self.updated = time.time()
+                except Exception as exc:  # không để luồng đếm chết trong khi camera vẫn báo đang chạy
+                    log.warning("Camera %s: lỗi xử lý (%s)", self.config.id, type(exc).__name__)
+                    self._fail(E_PROCESS)
+                    self.stopped.wait(5)
+        finally:
+            report(float("inf"))  # đổi cấu hình: lượt đang chờ vẫn vào bộ đếm dùng chung
 
     def snapshot(self, ack: dict | None = None) -> dict:
-        """newPeople và sightings theo `Tally.take`."""
+        """newPeople, newVehicles và sightings theo `Tally.take`."""
         tally = self.tally.take(ack)
         with self.cond:
             detect = self.config.detect
@@ -586,10 +623,14 @@ class Sources:
             detector = registry.engine("person_detect")
             if not detector:
                 return None
-            boxes = [tuple(b) for b in pipeline.persons(image, detector[1])[0]]
-            describe = pipeline.describer(image, boxes, registry)
-            state, ids, _, _ = tracking.update(state, boxes, None, now, describe)
-        return state, boxes, ids
+            boxes, kinds, strong = pipeline.objects(image, detector[1], THRESHOLDS, WEAK_SCORE)
+            people = pipeline.describer(image, boxes, registry)
+            # Model nhận lại chỉ học người: xe bám theo vị trí.
+            describe = people and (lambda i: people(i) if kinds[i] == "person" else None)
+            weak = frozenset(i for i, ok in enumerate(strong) if not ok)
+            state, ids, _, _ = tracking.update(state, boxes, None, now, describe, kinds, weak)
+        persons = [(b, i) for b, i, k in zip(boxes, ids, kinds) if k == "person" and i]
+        return state, [b for b, _ in persons], [i for _, i in persons]
 
     def sync(self, wanted: list[Config], acks: dict[str, dict] | None = None) -> list[dict]:
         with self.lock:
@@ -607,9 +648,13 @@ class Sources:
                 running = sum(1 for s in self.items.values() if s.error != E_LIMIT)
                 self.items[config.id] = Source(
                     config, self.infer, self.fps, tally=old.tally if old else None,
-                    error=E_LIMIT if running >= self.max_sources else None,
+                    error=E_LIMIT if running >= self.max_sources else None, fps_cap=self.fps_cap,
                 )
             return [self.items[c.id].snapshot(None if acks is None else acks.get(c.id, {})) for c in wanted]
+
+    def fps_cap(self) -> float:
+        active = getattr(self.registry(), "active_id", None)
+        return LARGE_MODEL_FPS if active and active("person_detect") == "yolox-s" else float("inf")
 
     def get(self, source_id: str) -> Source | None:
         with self.lock:

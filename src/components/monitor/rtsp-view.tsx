@@ -2,15 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { LiveFeed, LiveFrame } from "@/components/monitor/live-feed";
-import { Boxes } from "@/components/monitor/tile";
+import { Boxes, ONLINE, type TileHead } from "@/components/monitor/tile";
 import { Badge } from "@/components/ui/badge";
 import { useT } from "@/i18n/client";
 import { monitor } from "@/i18n/messages/monitor";
 import type { MonitorStatus } from "@/lib/contracts";
 import { cn } from "@/lib/utils";
 
-export function RtspView({ camera, feed, serverless, onCount }: {
-  camera: MonitorStatus["cameras"][number]; feed: LiveFeed; serverless: boolean; onCount: (id: string, count: number | null) => void;
+export function RtspView({ camera, head, feed, serverless, onCount }: {
+  camera: MonitorStatus["cameras"][number]; head: TileHead; feed: LiveFeed; serverless: boolean; onCount: (id: string, count: number | null) => void;
 }) {
   const t = useT(monitor);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -80,15 +80,30 @@ export function RtspView({ camera, feed, serverless, onCount }: {
     };
   }, [id, feed, onCount]);
 
-  if (serverless) return <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{t("serverless")}</p>;
+  const status = (
+    <Badge variant={state === "error" ? "destructive" : state === "running" ? "outline" : "secondary"} className={cn(state === "running" && ONLINE)} data-testid="source-state">{t(state)}</Badge>
+  );
+  if (serverless) {
+    return (
+      <div className="space-y-2">
+        {head(status)}
+        <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{t("serverless")}</p>
+      </div>
+    );
+  }
   const live = state === "running" && rate !== null;
+  // Dòng tốc độ viết tắt; câu đầy đủ nằm ở title/aria-label.
+  const full = rate && t(camera.detect ? "rate" : "rateVideo", rate);
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge variant={state === "error" ? "destructive" : state === "running" ? "default" : "secondary"} data-testid="source-state">{t(state)}</Badge>
-        <span className="text-xs text-muted-foreground">RTSP</span>
-        {live && <span className="text-xs text-muted-foreground tabular-nums" data-testid="rate">{camera.detect ? t("rate", { video: rate.video, analyzed: rate.analyzed }) : t("rateVideo", { video: rate.video })}</span>}
-        {camera.error && <span className="min-w-0 text-xs text-danger [overflow-wrap:anywhere]">{camera.error}</span>}
+      <div className="space-y-1">
+        {head(status)}
+        <div className="min-h-4 text-xs [overflow-wrap:anywhere]">
+          {live && full && (
+            <span role="note" title={full} aria-label={full} className="text-muted-foreground tabular-nums" data-testid="rate">{t(camera.detect ? "rateShort" : "rateVideoShort", rate)}</span>
+          )}
+          {camera.error && <span className="text-danger">{camera.error}</span>}
+        </div>
       </div>
       <div className={cn("relative overflow-hidden rounded-lg bg-black", !live && "hidden")}>
         <canvas ref={canvas} role="img" aria-label={t("frameAlt", { name: camera.name })} className="block h-auto w-full" />

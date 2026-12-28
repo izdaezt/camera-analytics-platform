@@ -109,7 +109,7 @@ test("AC80, AC82: RTSP tắt nhận diện vẫn có hình, không đếm, khôn
     const view = tile(page, camera.name);
     await expect(view.getByTestId("source-state")).toHaveText("Đang chạy", { timeout: 90_000 });
     await expect(view.getByTestId("detect-off")).toHaveText("Nhận diện đang tắt");
-    await expect(view.getByTestId("rate")).toHaveText(/^Hình \d+ khung\/giây$/, { timeout: 30_000 });
+    await expect(view.getByTestId("rate")).toHaveText(/^\d+ FPS$/, { timeout: 30_000 });
     const first = await picture();
     await expect.poll(picture, { timeout: 30_000 }).not.toBe(first); // hình vẫn chạy
     await expect(view.getByTestId("now")).toHaveText("-");
@@ -137,7 +137,7 @@ test("AC80, AC82: RTSP tắt nhận diện vẫn có hình, không đếm, khôn
   await page.goto(`/live?group=${groupId}`);
   await expect(box().first()).toBeVisible({ timeout: 60_000 });
   await expect(tile(page, camera.name).getByTestId("detect-off")).toHaveCount(0);
-  await expect(tile(page, camera.name).getByTestId("rate")).toContainText("nhận diện");
+  await expect(tile(page, camera.name).getByTestId("rate")).toContainText("AI");
   await expect.poll(people, { timeout: 60_000 }).toBeGreaterThan(0);
   await expect.poll(samples).toBeGreaterThan(0);
 

@@ -17,6 +17,7 @@ function fakes(cameras: RtspCamera[], statuses: () => AiSourceStatus[]) {
   const added: [string, number][] = [];
   const logs: string[] = [];
   const shots: [string, number][] = [];
+  const vehicles: [string, number][] = [];
   const deps: MonitorDeps = {
     cameras: async () => cameras,
     putSources: async (sources) => (sent.push(sources), statuses()),
@@ -27,13 +28,14 @@ function fakes(cameras: RtspCamera[], statuses: () => AiSourceStatus[]) {
     },
     addPeople: async (id, n) => void added.push([id, n]),
     addSightings: async (id, list) => void shots.push([id, list.length]),
+    addVehicles: async (id, n) => void vehicles.push([id, n]),
     sampleCrowd: async (id, n) => void samples.push([id, n]),
     recordDetection: async (d, snapshot) => (await snapshot(), events.push(d.label), true),
     thumbnail: async () => null,
     now: () => new Date(),
     log: (message) => void logs.push(message),
   };
-  return { deps, sent, events, samples, added, logs, shots };
+  return { deps, sent, events, samples, added, logs, shots, vehicles };
 }
 
 test("giám sát: gửi mật khẩu đã giải mã, ghi mẫu, cảnh báo khi đạt ngưỡng, cộng lượt người", async () => {
@@ -153,17 +155,46 @@ test("giám sát: chỉ xác nhận với AI phần đã ghi được; ghi lỗi
   assert.deepEqual(f.added, [["a", 2], ["a", 1]]); // không cộng trùng
   assert.deepEqual(f.shots, [["a", 2]]);
   assert.deepEqual(sent.slice(1), [
-    { a: { run: "r1", people: 2, sighting: 0 } },
-    { a: { run: "r1", people: 3, sighting: 2 } },
-    { a: { run: "r1", people: 3, sighting: 2 } },
+    { a: { run: "r1", people: 2, vehicles: 0, sighting: 0 } },
+    { a: { run: "r1", people: 3, vehicles: 0, sighting: 2 } },
+    { a: { run: "r1", people: 3, vehicles: 0, sighting: 2 } },
   ]);
 });
 
 test("L2: AI gửi lại phần đã ghi (web khởi động lại trước khi xác nhận) thì không cộng trùng", () => {
-  const mark = { run: "r1", people: 5, sighting: 4 };
+  const mark = { run: "r1", people: 5, sighting: 4, vehicles: 2 };
   assert.equal(unsavedPeople(markFor(mark, "r1"), 5, 5), 0); // đã ghi hết, AI chưa biết
   assert.equal(unsavedPeople(markFor(mark, "r1"), 7, 7), 2); // chỉ phần mới
   assert.equal(unsavedPeople(markFor(mark, "r1"), 1, 8), 1); // AI đã nhận xác nhận
   assert.equal(unsavedPeople(markFor(mark, "r2"), 3, 3), 3); // dịch vụ AI khởi động lại: đếm từ 0
   assert.equal(markFor(mark, "r2").sighting, 0);
+  assert.equal(unsavedPeople(markFor(mark, "r1"), 3, 3, "vehicles"), 1); // xe có mốc riêng
+  assert.equal(unsavedPeople(markFor(mark, "r2"), 3, 3, "vehicles"), 3);
+});
+
+test("lượt xe: cộng riêng khỏi lượt người, chỉ xác nhận phần đã ghi, ghi lỗi thì AI trả lại", async () => {
+  sourceStates().clear();
+  let acked = 1; // AI đã có 1 lượt xe web xác nhận từ trước
+  const sent: unknown[] = [];
+  const f = fakes([camera("a")], () => []);
+  f.deps.putSources = async (_sources, acks = {}) => {
+    sent.push(structuredClone(acks));
+    if (acks.a) acked = Math.max(acked, acks.a.vehicles);
+    return [status("a", { run: "r1", people: 0, vehicles: 4, newVehicles: 4 - acked })];
+  };
+  const add = f.deps.addVehicles;
+  f.deps.addVehicles = async () => {
+    throw new Error("db");
+  };
+  const tick = createMonitor(f.deps);
+  await tick();
+  f.deps.addVehicles = add;
+  await tick();
+  await tick();
+  assert.deepEqual(f.vehicles, [["a", 3]]); // không mất, không trùng
+  assert.deepEqual(f.added, []);
+  assert.deepEqual(sent.slice(1), [
+    { a: { run: "r1", people: 0, vehicles: 1, sighting: 0 } },
+    { a: { run: "r1", people: 0, vehicles: 4, sighting: 0 } },
+  ]);
 });

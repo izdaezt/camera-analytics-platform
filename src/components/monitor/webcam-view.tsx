@@ -2,7 +2,7 @@
 
 import { Video, VideoOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Boxes } from "@/components/monitor/tile";
+import { Boxes, ONLINE, type TileHead } from "@/components/monitor/tile";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export function WebcamView({ camera, onCount }: { camera: MonitorStatus["cameras"][number]; onCount: (id: string, count: number | null) => void }) {
+export function WebcamView({ camera, head, onCount }: { camera: MonitorStatus["cameras"][number]; head: TileHead; onCount: (id: string, count: number | null) => void }) {
   const t = useT(monitor);
   const video = useRef<HTMLVideoElement>(null);
   const webcam = useWebcam(video);
@@ -78,19 +78,10 @@ export function WebcamView({ camera, onCount }: { camera: MonitorStatus["cameras
   const active = live || webcam.state === "starting";
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge variant={live ? "default" : "secondary"}>{t(live ? "webcamOn" : "webcamOff")}</Badge>
-        <NativeSelect aria-label={`${t("device")}: ${camera.name}`} className="max-w-full min-w-32 flex-1" value={webcam.deviceId} onChange={(e) => webcam.select(e.target.value)}>
-          <NativeSelectOption value="">{t("deviceDefault")}</NativeSelectOption>
-          {webcam.devices.map((d, i) => <NativeSelectOption key={d.deviceId} value={d.deviceId}>{d.label || `Camera ${i + 1}`}</NativeSelectOption>)}
-        </NativeSelect>
-        {active ? (
-          <Button size="sm" variant="outline" onClick={stop}><VideoOff aria-hidden />{t("stopWebcam")}</Button>
-        ) : (
-          <Button size="sm" onClick={() => { setProblem(""); void webcam.start(webcam.deviceId || undefined); }}><Video aria-hidden />{t("startWebcam")}</Button>
-        )}
+      <div className="space-y-1">
+        {head(<Badge variant={live ? "outline" : "secondary"} className={cn(live && ONLINE)}>{t(live ? "webcamOn" : "webcamOff")}</Badge>)}
+        {(webcam.error || (detect && problem)) && <p role="alert" className="text-xs text-danger">{webcam.error || problem}</p>}
       </div>
-      {(webcam.error || (detect && problem)) && <p role="alert" className="text-sm text-danger">{webcam.error || problem}</p>}
       <div className="relative overflow-hidden rounded-lg bg-black">
         {/* Video cao theo đúng tỉ lệ nguồn nên khung người khớp. */}
         <video ref={video} muted playsInline aria-label={t("frameAlt", { name: camera.name })} className={cn("block h-auto w-full", !live && "invisible absolute")} />
@@ -100,6 +91,17 @@ export function WebcamView({ camera, onCount }: { camera: MonitorStatus["cameras
           </div>
         )}
         {live && detect && <Boxes boxes={crowd?.boxes ?? []} />}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <NativeSelect aria-label={`${t("device")}: ${camera.name}`} size="sm" className="max-w-full min-w-24 flex-1" value={webcam.deviceId} onChange={(e) => webcam.select(e.target.value)}>
+          <NativeSelectOption value="">{t("deviceDefault")}</NativeSelectOption>
+          {webcam.devices.map((d, i) => <NativeSelectOption key={d.deviceId} value={d.deviceId}>{d.label || `Camera ${i + 1}`}</NativeSelectOption>)}
+        </NativeSelect>
+        {active ? (
+          <Button size="sm" variant="outline" onClick={stop}><VideoOff aria-hidden />{t("stopWebcam")}</Button>
+        ) : (
+          <Button size="sm" onClick={() => { setProblem(""); void webcam.start(webcam.deviceId || undefined); }}><Video aria-hidden />{t("startWebcam")}</Button>
+        )}
       </div>
     </div>
   );

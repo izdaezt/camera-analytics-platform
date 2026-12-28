@@ -83,8 +83,8 @@ test("R15, R16: cảnh báo gộp theo camera, có Hôm nay và link; nút xem l
     await expect(alerts.getByRole("listitem")).toContainText("Hôm nay");
     await expect(alerts.getByRole("link", { name: "Xem tất cả trong Sự kiện" })).toHaveAttribute("href", "/events?type=CROWD");
     const button = page.getByRole("button", { name: `Xem lượt người của ${rtsp.name}: hôm nay 0` });
-    await expect(button).toHaveText("Xem lượt người");
-    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // Nút chỉ còn biểu tượng; 44px áp cho thiết bị cảm ứng, không kiểm theo bề rộng cửa sổ.
+    await expect(button).toBeVisible();
     expect(await page.evaluate(overflow)).toBeLessThanOrEqual(0);
     await page.screenshot({ path: `test-results/fix-monitor-live-${width}.png`, fullPage: true });
   }

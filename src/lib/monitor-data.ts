@@ -21,7 +21,7 @@ export async function monitorStatus(groupId: string, locale: Locale): Promise<Mo
     where: { active: true, groups: { some: { id: groupId } } },
     select: {
       id: true, name: true, location: true, crowdThreshold: true, source: true, detect: true,
-      peopleDaily: { where: { day }, select: { total: true } },
+      peopleDaily: { where: { day }, select: { total: true, vehicles: true } },
     },
     orderBy: { name: "asc" },
   });
@@ -44,6 +44,7 @@ export async function monitorStatus(groupId: string, locale: Locale): Promise<Mo
       return {
         ...camera,
         total: peopleDaily[0]?.total ?? 0,
+        vehicles: peopleDaily[0]?.vehicles ?? 0,
         state: live?.state ?? null,
         error: live?.error ? sourceError(live.error) : null,
         count: camera.detect && live?.state === "running" ? live.count : null,

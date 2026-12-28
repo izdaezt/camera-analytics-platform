@@ -1,5 +1,29 @@
 # AI Camera Analytics: kết quả test
 
+## Lịch sử lượt, đếm người và xe, video hết nhiễu (2026-12-28, QA, mã chưa commit)
+
+Kết luận: Đạt, còn lỗi nhẹ.
+
+Môi trường: Windows không Docker. Ca ghi dữ liệu chạy trên database riêng `qa_people`, web :3199, AI :8199, camera RTSP giả (đã xoá và tắt). App chính (:3100) chỉ xem, có đăng nhập admin. Chưa chạy `verify.py` (cần Docker).
+
+| AC | Case | Kết quả | Bằng chứng |
+|----|------|---------|------------|
+| 1 | Mới nhất trước kể cả sau "Xem thêm"; Người/Xe/Tất cả loại; Hôm nay/Tất cả; Bảng (ảnh nhỏ bên phải)/Lưới, nhớ sau khi tải lại; 375px cả hai kiểu | PASS | `e2e/qa-people-vehicles.spec.ts` 3/3; `qa-people-log`, `qa-people-range` 5/5 |
+| 2 | Thẻ có hai số riêng, bấm số nào mở đúng bộ lọc | PASS | `qa-people-vehicles.spec.ts` |
+| 2 | Tắt web giữa lúc đang đếm rồi bật lại: không mất, không cộng trùng | PASS | camera giả: 3 lần khởi động lại, số trên thẻ khớp số dòng lịch sử |
+| 3 | Video ghép: 3 người, 1 xe máy có người lái, 2 ô tô, 1 ô tô đỗ sẵn: ra 3 lượt người, 3 lượt xe; người lái không tính riêng; hướng right/left/toward/away đúng; xe đỗ (cả xe chạy vào rồi đỗ, theo dõi hơn 3 phút) không đếm lại | PASS | camera giả qua AI riêng (yolox-s, DirectML) |
+| 4 | 4 camera thật: khung vỡ | PASS (không thấy khung vỡ trong ảnh lấy mẫu) | xem luồng trực tiếp 150 giây, mỗi camera khoảng 24 ảnh mẫu; không soát từng khung |
+| 4 | 4 camera thật: hình không đứng/giật rõ | FAIL (Nhẹ) | 100 giây trên /live: số lần đứng hơn 1 giây theo camera 10/4/3/0, lâu nhất 1,4 giây |
+| 4 | 4 camera kịp nhận diện với yolox-s (trần 10 khung/giây) | Gần đủ | trung vị trên /live: 8, 10, 9, 10; có lúc tụt 1-4 |
+| 5 | pytest ai/, npm test, typecheck | PASS trừ 1 ca do Windows | pytest 111 đạt, 3 bỏ qua, 1 hỏng (`test_serverless_is_read_only...`: không có quyền tạo symlink); npm test 85/85; typecheck đạt |
+
+Ghi chú (không chặn):
+- Hai người mặc đồng phục giống nhau đi cách nhau vài giây bị tính một lượt (gặp 2/2 lần); đổi người thứ hai sang quần áo khác thì đếm đủ.
+- "Nửa trái/nửa phải" là vị trí trung bình: vật đi ngang hết khung thì giá trị này gần như ngẫu nhiên.
+- Ảnh của lượt chụp lúc vật vừa vào khung, xe thường mới ló một nửa.
+
+Chưa test và lý do: xe đạp (không có ảnh thử sạch); độ chính xác ban đêm trên camera thật (không có số đúng để đối chiếu); xe bị che hay đèn pha chiếu thẳng; hiệu năng, tải (cần chủ dự án đồng ý).
+
 ## Sửa lỗi sau QA (2026-12-25, dev tự kiểm, chưa QA độc lập retest)
 
 `verify.py --fresh`: kiểm kiểu, unit, build, chạy, health, E2E 85/85 PASS, không bỏ qua. pytest AI service 30/30. Log: `docs/evidence/verify-20261225-003849.log`.
@@ -323,3 +347,31 @@ Nghiệm thu trên database trống: 172 đạt, 3 bỏ qua (passive AC38, đo A
 `verify.py` của skill giới hạn E2E 20 phút nên lượt này chạy với giới hạn 1 giờ, các bước khác giữ nguyên.
 QA độc lập: R1-R13, R15, R16 đạt (3 lỗi nhẹ, đã sửa); R14, R17-R24 đạt sau khi sửa 3 lỗi (ghi sự kiện vào camera RTSP, cộng trùng khi web khởi động lại, cờ degraded). Ba lỗi sau sửa được kiểm bằng test của QA, QA không kiểm lại bằng tay.
 Chưa kiểm: camera thật và tốc độ (cần chủ dự án đồng ý), webcam/điện thoại thật, Windows, Linux NVIDIA.
+
+## Gộp "Người / xe máy", thẻ /live thu gọn, "car" hẹp tính là xe máy (2026-12-28)
+
+Kết luận: Đạt, còn lỗi nhẹ; riêng điều "ô tô thật không bị đổi thành xe máy" chưa đạt hết (L1), cần chủ dự án quyết.
+QA trên bản riêng (web 3199, AI 8199 CPU, camera RTSP giả TCP, database `qa_pv`, build trong bản sao), đã xoá sau test. App chính 3100/8010 không dừng, chỉ đăng nhập xem `/live` (hình bị che khi chụp).
+
+| AC | Case | Kết quả |
+| --- | --- | --- |
+| 1 | `qa-people-vehicles` (lượt chèn tay, gồm kind motorcycle cũ): nhãn, bộ lọc, hai số trên thẻ, Bảng/Lưới, 375px | PASS 3/3 |
+| 1 | Đếm thật qua RTSP giả khoảng 100 giây (người, xe máy, ô tô, ô tô đi sau cột): thẻ 6 và 7, lọc ra đúng 6 và 7 dòng, không đếm đôi | PASS |
+| 2 | 1280 (2 cột), 1440 và 1920 (3 cột), 375 (1 cột): không tràn ngang; dòng tốc độ "22 FPS - AI 5 FPS"; nút và ô chọn trên màn cảm ứng 44px; webcam bật, tắt được | PASS (ghi chú L2, L3) |
+| 3 | `qa-people-log` 2, `qa-people-range` 3, `detect-toggle` AC79, AC81, `fix-monitor` 4, `qa-live` AC73 (2) | PASS |
+| 3 | `detect-toggle` AC80, `qa-live` AC74, AC75, AC75/76 (máy không có Docker: chạy bản tạm trỏ camera giả, bỏ lệnh docker) | PASS (sửa một chỗ chờ đổi ngôn ngữ trong `qa-live.spec.ts`) |
+| 3 | `qa-live` AC76 `/api/monitor/stream` | PASS phần quyền; phần kiểm cổng Docker chưa chạy |
+| 3 | `fix-monitor` R15/R16 nguyên bản | FAIL do test cũ: nút "Xem lượt người" nay chỉ còn biểu tượng, 28px trên máy bàn, 44px cảm ứng. Bỏ hai dòng đó thì đạt (L4) |
+| 3 | `qa-r-server`; `qa-live` AC76 hình chạy thật, AC75 (đo), AC77 | Chưa chạy (cần Docker; đo tốc độ) |
+| 4 | `npm test` 86/86, typecheck | PASS |
+| 4 | `pytest` trong `ai/`: 113 đạt, 3 bỏ qua, 1 hỏng (`symlink`, Windows không đủ quyền, có từ trước) | PASS (môi trường) |
+| 4 | Ảnh COCO val2017 (258 ảnh có ô tô): khung đúng là ô tô bị đổi thành xe máy | FAIL: yolox-tiny 14/321 (4,4%), yolox-s 18/346 (5,2%) |
+
+| Mã | Mức | Mô tả |
+|----|-----|-------|
+| L1 | Cần quyết | Ô tô bị che hoặc bị cắt một phần (xe xếp hàng, sau cột, sau gương xe khác), một ít nhìn chéo đầu trong đêm, có khung hẹp nên bị đổi thành xe máy. Không thấy ca nào là ô tô nhìn thẳng đầu/đuôi không bị che rõ ràng. Đo từng ảnh, chưa đo trên camera thật; lượt đếm xét nhiều khung nên ảnh hưởng thật có thể thấp hơn |
+| L2 | Nhẹ | Hàng đầu thẻ thường xuống 2 hàng ("Ngưỡng, RTSP" rớt xuống) ở thẻ rộng 264-322px; tên dài tới 4 hàng |
+| L3 | Nhẹ | Dưới hình không đúng 2 hàng: nhãn "Lượt người/xe máy hôm nay" xuống 2 dòng ở mọi cỡ, thành 3 hàng. Ở 375px số "Người hiện tại" lệch thấp hơn hai số kia |
+| L4 | Nhẹ, test | `e2e/fix-monitor.spec.ts` dòng 86-87 cần dev cập nhật theo nút mới |
+
+Lượt đếm trước thay đổi vẫn giữ số cũ trên thẻ (xe máy từng cộng vào số xe), nên hôm nay thẻ có thể lệch số dòng khi lọc.

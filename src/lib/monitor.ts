@@ -4,7 +4,7 @@ import { decryptSecret } from "./camera-secret";
 import { db } from "./db";
 import { recordDetection, sampleCrowd } from "./events";
 import { thumbnail } from "./images";
-import { addPeople, addSightings } from "./monitor-people";
+import { addPeople, addSightings, addVehicles } from "./monitor-people";
 import { sourceStates } from "./monitor-state";
 
 export type RtspCamera = { id: string; rtspUrl: string | null; rtspUser: string | null; rtspSecret: string | null; crowdThreshold: number; analyzeFps: number; liveFps: number; detect: boolean };
@@ -21,6 +21,7 @@ export const defaultMonitorDeps = {
   decrypt: decryptSecret,
   addPeople,
   addSightings,
+  addVehicles,
   sampleCrowd,
   recordDetection,
   thumbnail,
@@ -89,7 +90,7 @@ export function createMonitor(deps: MonitorDeps = defaultMonitorDeps) {
           // Ghi lỗi thì không xác nhận, lượt sau AI trả lại.
           let ack = acks.get(camera.id);
           if (status.run && ack?.run !== status.run) {
-            ack = { run: status.run, people: (status.people ?? 0) - status.newPeople, sighting: 0 };
+            ack = { run: status.run, people: (status.people ?? 0) - status.newPeople, vehicles: (status.vehicles ?? 0) - (status.newVehicles ?? 0), sighting: 0 };
             acks.set(camera.id, ack);
           }
           if (status.newPeople > 0) {
@@ -100,12 +101,20 @@ export function createMonitor(deps: MonitorDeps = defaultMonitorDeps) {
               report("cộng lượt người", error);
             }
           }
+          if (status.newVehicles) {
+            try {
+              await deps.addVehicles(camera.id, status.newVehicles, now, status.run ? { run: status.run, total: status.vehicles ?? 0 } : undefined);
+              if (ack) ack.vehicles = status.vehicles ?? ack.vehicles;
+            } catch (error) {
+              report("cộng lượt xe", error);
+            }
+          }
           if (status.sightings?.length) {
             try {
               await deps.addSightings(camera.id, status.sightings, status.run);
               if (ack) ack.sighting = Math.max(ack.sighting, ...status.sightings.map((s) => s.seq ?? 0));
             } catch (error) {
-              report("ghi ảnh lượt người", error);
+              report("ghi ảnh lượt", error);
             }
           }
           if (!camera.detect || status.state !== "running") return;

@@ -103,3 +103,15 @@ Chờ chủ dự án: kiosk chống giả mạo cho cửa thật; có đòi quy�
 ### Kết quả đợt 2026-12-28
 R1-R24 xong, đã đưa lên app (chế độ `scripts/gpu.sh`), sao lưu trước ở `docs/evidence/backup/truoc-ra-soat.dump`.
 Đã sửa skill: giới hạn E2E của `verify.py` là 40 phút (`E2E_TIMEOUT`). Còn mở: các mục "Chờ chủ dự án" ở trên.
+
+## 2026-12-28 (tối): đếm xe, lịch sử dạng bảng, video nhiễu
+- Lịch sử lượt: Bảng/Lưới, lọc Người/Xe, mới nhất trước. Đếm xe riêng, mỗi lượt có loại, hướng, nửa khung (migration `vehicle_sightings`, đã áp).
+- AI: yolox-s trên GPU (trần 10 khung/giây mỗi camera), RTSP `auto` = TCP (hết vỡ hình, trễ 1-1,6 giây).
+- QA đạt (`e2e/qa-people-vehicles.spec.ts`). Chưa commit.
+- Còn mở: hình còn đứng ngắn (10/4/3/0 lần >1 giây trong 100 giây ở 4 camera, dài nhất 1,4 giây, chưa rõ do mạng hay app); ban đêm sót khi loá đèn pha/quá xa/camera PTZ đang quay (thử ngắn: 0/10 -> 5/10, dev tự chấm); hai người đồng phục đi sát nhau có thể tính một; người chạy ban đêm có thể tính là xe máy; chưa đo tải; chưa verify.py.
+
+## 2026-12-28 (đêm): gộp người/xe máy, thẻ thu gọn
+- Người, xe máy, xe đạp là một loại; ô tô, buýt, tải là "Ô tô". Số đã cộng trong ngày đổi không sửa.
+- Thẻ /live thu gọn. QA đạt; `fix-monitor` cập nhật hai dòng theo nút biểu tượng.
+- Xe máy ban đêm (8 lượt, 5 phút mỗi camera): đúng 1 -> 3, còn sót 5 do model không thấy.
+- Còn mở: L1 khoảng 5% ô tô bị che/cắt một phần bị tính thành xe máy (quy tắc `narrow_cars`, đo trên ảnh COCO); L2/L3 thẻ hẹp: hàng đầu xuống 2 dòng, dưới hình thành 3 hàng; chưa kiểm ban ngày.

@@ -2,6 +2,8 @@ import logging
 
 import numpy as np
 
+from .tracking import LARGE, TWO_WHEELERS
+
 log = logging.getLogger("uvicorn.error")
 
 FEATURES = ("face", "plate", "crowd")
@@ -86,3 +88,80 @@ def persons(img: np.ndarray, detector) -> tuple[list[list[float]], list[float]]:
     h, w = img.shape[:2]
     found = detector.detect(img)
     return [norm_box(*b, w, h) for b, _ in found], [round(s, 4) for _, s in found]
+
+
+def riding(person, wheels) -> bool:
+    """Người đang ngồi trên xe hai bánh: chồng theo chiều ngang, chân ở tầm thân xe, đầu nhô trên xe."""
+    px, py, pw, ph = person
+    x, y, w, h = wheels
+    across = min(px + pw, x + w) - max(px, x)
+    return across >= 0.4 * min(pw, w) and y + 0.15 * h <= py + ph <= y + 1.25 * h and py < y + 0.3 * h and ph <= 3.5 * h
+
+
+def merge_riders(boxes: list, kinds: list, strong: list) -> tuple[list, list, list]:
+    """Gộp người vào xe đạp/xe máy đang đi: một khung bao chung, loại là xe."""
+    boxes, strong, ridden = list(boxes), list(strong), set()
+    for i, kind in enumerate(kinds):
+        if kind != "person":
+            continue
+        found = next((j for j, k in enumerate(kinds) if k in TWO_WHEELERS and riding(boxes[i], boxes[j])), None)
+        if found is None:
+            continue
+        a, b = boxes[i], boxes[found]
+        x, y = min(a[0], b[0]), min(a[1], b[1])
+        boxes[found] = (x, y, max(a[0] + a[2], b[0] + b[2]) - x, max(a[1] + a[3], b[1] + b[3]) - y)
+        strong[found] = strong[found] or strong[i]
+        ridden.add(i)
+    left = [i for i in range(len(boxes)) if i not in ridden]
+    return [tuple(boxes[i]) for i in left], [kinds[i] for i in left], [strong[i] for i in left]
+
+
+def overlap(a, b) -> tuple[float, float]:
+    """(IoU, phần của khung nhỏ hơn nằm trong khung kia) của hai khung (x1, y1, x2, y2)."""
+    inter = max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
+    one, two = (a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1])
+    return inter / (one + two - inter or 1), inter / (min(one, two) or 1)
+
+
+def one_box_per_object(found: list) -> list:
+    """Lọc trùng mà NMS theo nhóm không bắt được, hay gặp ban đêm: xe máy đồng thời bị đọc thành "car" đúng chỗ
+    đó (khung gần trùng, giữ người/xe hai bánh trừ khi "car" rất chắc), và xe lớn ra hai khung là cả xe với một
+    mảng của nó (giữ khung điểm cao)."""
+    small = [(box, score) for box, score, kind in found if kind not in LARGE]
+    kept: list = []
+    for box, score, kind in sorted(found, key=lambda f: -f[1]):
+        if kind in LARGE:
+            if score < 0.6 and any(overlap(box, other)[0] > 0.6 for other, _ in small):
+                continue
+            if any(k in LARGE and overlap(box, b)[1] > 0.7 for b, _, k in kept):
+                continue
+        kept.append((box, score, kind))
+    return kept
+
+
+NARROW_CAR = 0.7  # rộng/cao: ô tô nhìn từ đầu, đuôi hay ngang đều không hẹp hơn mức này
+
+
+def narrow_cars(found: list, width: int) -> list:
+    """Khung "car" cao và hẹp là xe máy bị đọc nhầm (hay gặp ban đêm). Khung sát mép trái/phải giữ nguyên:
+    ô tô mới ló vào cũng hẹp. Gọi sau `one_box_per_object` để không thành hai khung xe máy chồng nhau."""
+    return [
+        (box, score, "motorcycle")
+        if kind == "car" and box[2] - box[0] < NARROW_CAR * (box[3] - box[1]) and box[0] > 2 and box[2] < width - 2
+        else (box, score, kind)
+        for box, score, kind in found
+    ]
+
+
+def objects(img: np.ndarray, detector, thresholds: dict[str, float], weak: float) -> tuple[list, list, list]:
+    """(khung bao chuẩn hoá, loại, đủ điểm) của người và phương tiện, người trên xe đã gộp vào xe.
+
+    Box từ `weak` tới ngưỡng của loại được trả về với "đủ điểm" sai: chỉ dùng để nối dài track đã có.
+    """
+    h, w = img.shape[:2]
+    found = one_box_per_object(detector.objects(img, {kind: min(weak, value) for kind, value in thresholds.items()}))
+    found = narrow_cars(found, w)
+    return merge_riders(
+        [tuple(norm_box(*b, w, h)) for b, _, _ in found], [k for _, _, k in found],
+        [s >= thresholds[k] for _, s, k in found],
+    )

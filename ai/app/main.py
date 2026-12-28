@@ -42,6 +42,7 @@ class SourceIn(BaseModel):
 class AckIn(BaseModel):
     run: str = Field(max_length=64)
     people: int = Field(ge=0)
+    vehicles: int = Field(0, ge=0)
     sighting: int = Field(ge=0)
 
 

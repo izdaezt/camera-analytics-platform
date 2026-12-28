@@ -23,11 +23,18 @@ Cần Docker Desktop đang chạy. Lần đầu cần mạng (build, tải font 
 | `AI_MAX_PARALLEL` | 3 | số khung suy luận đồng thời; máy yếu đặt 2 |
 | `COMPOSE_PROFILES` | trống | `rtsp-demo` bật camera giả `rtsp://rtsp-demo:8554/walk` (tài khoản demo trong `.env.example`) |
 
-**UDP hay TCP (`RTSP_TRANSPORT`).** `auto` thử UDP trước (đường xa thường đều khung hơn TCP); không mở được hoặc 5 giây không có gì về thì dùng TCP, và camera đó nối lại thẳng bằng TCP trong 10 phút rồi mới thử lại UDP. Log ghi `Camera <id>: đọc RTSP qua UDP/TCP`. `rtsps` luôn dùng TCP.
-- Hình vỡ, nhoè từng mảng: UDP đang mất gói, đặt `tcp`. UDP không gửi lại gói, nên mất 0,1% gói cũng đủ làm vỡ nhiều khung.
-- Qua UDP, `AI_DECODE=videotoolbox` không áp dụng: hình giải mã bằng CPU (VideoToolbox đứng hình vài giây mỗi khi mất gói).
-- Dịch vụ AI chạy trong Docker trên Mac không nhận được UDP từ camera: `auto` vẫn chạy nhưng lần nối đầu chậm thêm khoảng 5 giây; đặt `tcp` để bỏ qua.
-- Linux giới hạn bộ đệm nhận theo `net.core.rmem_max`; hay vỡ hình thì tăng giá trị này trên máy chạy (dịch vụ xin 4 MB).
+**UDP hay TCP (`RTSP_TRANSPORT`).** `auto` (mặc định) dùng TCP. `udp` chỉ dùng khi camera không phát qua TCP. `rtsps` luôn dùng TCP. Log ghi `Camera <id>: đọc RTSP qua UDP/TCP`.
+- Đo 2026-12-28 trên 4 camera thật 1080p H.264 (mạng gia đình/đường xa): qua UDP 2-34% khung bị vỡ (FFmpeg báo `error while decoding MB`), cả khi chỉ một chương trình đọc (2-5%, có lúc 33%); qua TCP gần như 0 khung vỡ.
+- TCP gửi lại gói mất nên khung về dồn cục (đo được trễ tới 1,5 giây). Hình trực tiếp có đệm tự nới theo độ trễ thấy trong 30 giây gần nhất, từ 0,4 tới 1,6 giây: hình mượt nhưng trễ hơn thực tế chừng đó. RAM đệm khi mạng xấu tới khoảng 90 MB mỗi camera.
+
+### Đếm người và phương tiện từ camera RTSP
+- Đếm người, xe đạp, xe máy, ô tô, xe buýt, xe tải (lớp COCO của YOLOX). Vì khó phân biệt, người, xe máy, xe đạp gộp thành một loại "Người / xe máy"; ô tô, xe buýt, xe tải là "Ô tô". Người ngồi trên xe đạp/xe máy chỉ tính một lượt. Ảnh đã lưu trước đây được xếp lại theo hai loại này, còn số đã cộng trong ngày nâng cấp giữ nguyên (hết ngày đó mới khớp số dòng).
+- Phương tiện phải di chuyển mới thành một lượt, nên xe đỗ không bị đếm lại. Số "đang có mặt" và cảnh báo đông vẫn chỉ tính người.
+- Mỗi lượt có hướng (`left`/`right`/`toward`/`away`, trống nếu quãng đi quá ngắn) và nửa khung nơi đi qua. Lượt được báo chậm khoảng 3 giây để có đủ quỹ đạo.
+- Máy có GPU dùng `yolox-s` (tải tự động, đổi được ở trang Model); ảnh 16:9 chạy đầu vào 384x640. Với `yolox-s`, mỗi camera nhận diện tối đa 10 khung/giây. Ước tính từ số đo ở dưới (**chưa đo tải**): 25 ms mỗi lượt ở 640x640, 384x640 không chậm hơn, 4 camera x 10 khung là tối đa 1 giây GPU mỗi giây, thực tế dự kiến khoảng 0,7. Không kịp thì khung cũ nhất bị bỏ, không treo; khi đó chọn lại `yolox-tiny`.
+- Camera quay (PTZ, đi tuần nhiều góc): tạm ngưng đếm khi hình đang quay và bám lại từ đầu. Xe đi qua đúng lúc đó bị sót; người đứng yên có thể được đếm lại sau mỗi vòng. Nên để camera đếm đứng cố định.
+
+**Giới hạn do hình ảnh** (đo trên hình đêm thật): đèn pha chiếu thẳng vào camera thành quầng trắng, model gần như không thấy xe (điểm dưới 0,2), kể cả model lớn hơn (`yolox-m`, `yolox-l`) hay đầu vào 736x1280. Vật cao dưới khoảng 3-4% khung (xa) cũng bị sót. Muốn đếm được ban đêm: camera có chống loá (WDR/HLC), đặt nhìn chéo làn đường thay vì đối đầu đèn pha, đủ sáng, không phóng quá xa.
 
 ## Dung lượng đĩa, hạn lưu và giới hạn container
 

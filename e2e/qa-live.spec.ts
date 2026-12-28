@@ -590,7 +590,7 @@ test("AC76: hình chạy thật, khung khớp người, một kết nối, nối
   await openLive(page, a);
   for (const name of [c1, c2]) {
     await expect(tile(page, name).getByTestId("source-state")).toHaveText("Đang chạy", { timeout: 60_000 });
-    await expect(tile(page, name).getByTestId("rate")).toHaveText(/Hình \d+ khung\/giây · nhận diện \d+ khung\/giây/, { timeout: 30_000 });
+    await expect(tile(page, name).getByTestId("rate")).toHaveText(/^\d+ FPS - AI \d+ FPS$/, { timeout: 30_000 });
     await expect(tile(page, name).getByTestId("person-box").first()).toBeVisible({ timeout: 40_000 });
   }
   // Mốc đo việc nối lại sau 60 giây: các kiểm tra bên dưới cũng tính vào khoảng chờ này.
@@ -862,7 +862,9 @@ test("AC75/76: /live và hộp sửa camera ở 375px và tiếng Anh, lỗi t�
   await shot(page, "live-375");
 
   await page.getByRole("button", { name: "English" }).click();
-  await expect(tile(page, name).getByTestId("rate")).toHaveText(/^Video \d+ fps · detection \d+ fps$/, { timeout: 30_000 });
+  // Dòng tốc độ giống nhau ở hai thứ tiếng nên phải chờ trang đổi ngôn ngữ xong.
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(tile(page, name).getByTestId("rate")).toHaveText(/^\d+ FPS - AI \d+ FPS$/, { timeout: 30_000 });
   expect(await overflow(page)).toBe(0);
   expect.soft(await page.getByRole("main").innerText(), "chữ Việt ở /live (EN), trừ tên do test đặt").not.toMatch(
     new RegExp(`(?<!QAlive nh)${VIETNAMESE.source}`, "i"),

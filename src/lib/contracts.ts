@@ -32,7 +32,8 @@ export type CameraRow = { id: string; name: string; location: string; crowdThres
 export type MonitorCamera = { id: string; name: string; location: string; crowdThreshold: number; source: "BROWSER" | "RTSP"; detect: boolean };
 export type MonitorStatus = {
   cameras: (MonitorCamera & {
-    total: number; // lượt người hôm nay
+    total: number; // lượt người, xe máy, xe đạp hôm nay
+    vehicles: number; // lượt ô tô, xe buýt, xe tải hôm nay
     state: "connecting" | "running" | "error" | null; // null = camera webcam, máy chủ không đọc
     error: string | null;
     count: number | null; // số người máy chủ đang thấy; null = không biết

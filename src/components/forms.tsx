@@ -17,6 +17,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { ActionResult } from "@/lib/contracts";
 
+// Lỗi nằm cuối form: vừa hiện thì cuộn tới và chuyển focus, form dài hay màn hẹp vẫn thấy.
+const reveal = (element: HTMLDivElement | null) => {
+  element?.focus({ preventScroll: true });
+  element?.scrollIntoView({ block: "nearest" });
+};
+
 // Gửi bằng onSubmit (không dùng <form action>) để khi lỗi thì dữ liệu đã nhập còn nguyên.
 export function ActionForm({
   action, onSuccess, success, submitLabel, extend, resetOnSuccess, children,
@@ -58,7 +64,7 @@ export function ActionForm({
     >
       {children}
       {error && (
-        <Alert variant="destructive">
+        <Alert variant="destructive" ref={reveal} tabIndex={-1} className="outline-none focus-visible:ring-3 focus-visible:ring-destructive/40">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
@@ -83,7 +89,8 @@ export function FormDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+      {/* Lỡ bấm ra ngoài không được làm mất chữ và ảnh đang nhập: chỉ đóng bằng nút đóng hoặc Esc. */}
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg" onInteractOutside={(event) => event.preventDefault()}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description ?? t("requiredNote")}</DialogDescription>
@@ -120,7 +127,7 @@ export function ConfirmButton({
           variant="destructive"
           size={iconOnly ? "icon-sm" : "sm"}
           aria-label={label}
-          className={iconOnly ? undefined : "h-auto min-h-7 max-w-full shrink py-1 text-left whitespace-normal [overflow-wrap:anywhere]"}
+          className={iconOnly ? undefined : "h-auto min-h-7 pointer-coarse:h-auto pointer-coarse:min-h-11 max-w-full shrink py-1 text-left whitespace-normal [overflow-wrap:anywhere]"}
         >
           {icon}
           {!iconOnly && label}
@@ -180,9 +187,9 @@ export function Field({ label, hint, id, className, ...props }: React.ComponentP
 
 export function CheckField({ id, label, ...props }: React.ComponentProps<typeof Checkbox> & { id: string; label: string }) {
   return (
-    <div className="flex max-w-full min-w-0 items-start gap-2">
-      <Checkbox id={id} className="mt-0.5" {...props} />
-      <Label htmlFor={id} className="min-w-0 leading-snug font-normal [overflow-wrap:anywhere]">{label}</Label>
+    <div className="flex max-w-full min-w-0 items-start gap-2 pointer-coarse:items-center">
+      <Checkbox id={id} className="mt-0.5 pointer-coarse:mt-0" {...props} />
+      <Label htmlFor={id} className="min-w-0 leading-snug font-normal [overflow-wrap:anywhere] pointer-coarse:min-h-11">{label}</Label>
     </div>
   );
 }

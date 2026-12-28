@@ -1,5 +1,3 @@
-"use client"
-
 import * as React from "react"
 import { cn } from "cn"
 
@@ -77,16 +75,29 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
   )
 }
 
-function TableCell({ className, ...props }: React.ComponentProps<"td">) {
+// Chữ ngắn (số, ngày giờ, nhãn) giữ một dòng; dài hơn thì xuống dòng, không ép cột hẹp hơn 12rem.
+const ONE_LINE = 24
+
+function textOf(node: React.ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node)
+  if (Array.isArray(node)) return node.map(textOf).join("")
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) return textOf(node.props.children)
+  return ""
+}
+
+function TableCell({ className, children, ...props }: React.ComponentProps<"td">) {
   return (
     <td
       data-slot="table-cell"
       className={cn(
-        "p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        "p-2 align-middle [&:has([role=checkbox])]:pr-0",
+        textOf(children).length > ONE_LINE ? "min-w-48 whitespace-normal [overflow-wrap:anywhere]" : "whitespace-nowrap",
         className
       )}
       {...props}
-    />
+    >
+      {children}
+    </td>
   )
 }
 

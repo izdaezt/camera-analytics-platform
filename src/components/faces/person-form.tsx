@@ -20,6 +20,16 @@ function PersonFields({ person, minPhotos, close }: { person?: PersonValues; min
   const router = useRouter();
   const t = useT(views);
 
+  const limits = (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Field id="validFrom" name="validFrom" type="date" label={t("people.validFrom")} defaultValue={person?.validFrom} />
+      <Field id="validUntil" name="validUntil" type="date" label={t("people.validUntil")} defaultValue={person?.validUntil} />
+      <Field id="accessStart" name="accessStart" type="time" label={t("people.accessStart")} defaultValue={person?.accessStart} />
+      <Field id="accessEnd" name="accessEnd" type="time" label={t("people.accessEnd")} defaultValue={person?.accessEnd} hint={t("people.allDayHint")} />
+    </div>
+  );
+  const allow = <CheckField id="active" name="active" label={t("people.allow")} defaultChecked={person?.active ?? true} />;
+
   return (
     <ActionForm
       action={savePerson}
@@ -33,16 +43,25 @@ function PersonFields({ person, minPhotos, close }: { person?: PersonValues; min
         <Field id="code" name="code" label={t("people.code")} required maxLength={50} defaultValue={person?.code} autoFocus />
         <Field id="name" name="name" label={t("people.name")} required maxLength={100} defaultValue={person?.name} />
         <Field id="department" name="department" label={t("people.department")} maxLength={100} defaultValue={person?.department} className="sm:col-span-2" />
-        <Field id="validFrom" name="validFrom" type="date" label={t("people.validFrom")} defaultValue={person?.validFrom} />
-        <Field id="validUntil" name="validUntil" type="date" label={t("people.validUntil")} defaultValue={person?.validUntil} />
-        <Field id="accessStart" name="accessStart" type="time" label={t("people.accessStart")} defaultValue={person?.accessStart} />
-        <Field id="accessEnd" name="accessEnd" type="time" label={t("people.accessEnd")} defaultValue={person?.accessEnd} hint={t("people.allDayHint")} />
       </div>
-      <CheckField id="active" name="active" label={t("people.allow")} defaultChecked={person?.active ?? true} />
-      {!person && (
+      {person ? (
+        <>
+          {limits}
+          {allow}
+        </>
+      ) : (
         <>
           <FaceCapture files={files} onChange={setFiles} minPhotos={minPhotos} legend={t("photo.legend")} uploadLabel={t("photo.upload")} inputId="photo-files" />
           <CheckField id="consent" name="consent" label={t("people.consent")} />
+          <details>
+            <summary className="w-fit cursor-pointer rounded-md py-1 text-sm font-medium text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:py-3">
+              {t("people.limits")}
+            </summary>
+            <div className="mt-3 space-y-4">
+              {limits}
+              {allow}
+            </div>
+          </details>
         </>
       )}
     </ActionForm>

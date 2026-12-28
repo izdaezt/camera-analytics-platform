@@ -31,6 +31,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
     to: p.to && DATE.test(p.to) ? p.to : undefined,
   };
   const query = Object.fromEntries(Object.entries(filter).filter(([, v]) => v)) as Record<string, string>;
+  const filtered = Object.keys(query).length > 0;
   const [data, cameras] = await Promise.all([listEvents({ ...filter, page: Math.max(1, Number(p.page) || 1) }), listCameras()]);
   const selects = [
     { name: "type", label: t("events.type"), options: Object.values(EventType).map((v) => [v, c(`type.${v}`)]), value: filter.type },
@@ -72,7 +73,12 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
         </div>
       </form>
       {data.items.length === 0 ? (
-        <EmptyState icon={History} title={t("events.empty")} description={t("events.emptyHint")} />
+        // Có bộ lọc mà trống là do lọc, không phải do chưa có sự kiện.
+        <EmptyState
+          icon={History}
+          title={t(filtered ? "events.noMatch" : "events.empty")}
+          description={t(filtered ? "events.noMatchHint" : "events.emptyHint")}
+        />
       ) : (
         <div className="rounded-xl border bg-card"><EventTable items={data.items} /></div>
       )}

@@ -15,6 +15,8 @@ import { can, requirePermission } from "@/lib/auth";
 import { enrollMin } from "@/lib/face-quality";
 import { listPeople } from "@/lib/queries";
 
+const WIDE = "hidden @3xl:table-cell";
+
 export default async function PeoplePage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string }> }) {
   const user = await requirePermission("faces.view");
   const { q, page } = await searchParams;
@@ -34,45 +36,59 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
       {data.items.length === 0 ? (
         <EmptyState icon={ScanFace} title={t(q ? "people.noMatch" : "people.empty")} description={t(q ? "people.tryOther" : "people.emptyHint")} />
       ) : (
-        <div className="rounded-xl border bg-card">
+        <div className="@container rounded-xl border bg-card">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>{t("people.code")}</TableHead>
+                <TableHead className={WIDE}>{t("people.code")}</TableHead>
                 <TableHead>{t("people.name")}</TableHead>
-                <TableHead>{t("people.department")}</TableHead>
-                <TableHead>{t("people.samples")}</TableHead>
-                <TableHead>{c("status")}</TableHead>
-                <TableHead>{t("people.validUntil")}</TableHead>
+                <TableHead className={WIDE}>{t("people.department")}</TableHead>
+                <TableHead className={WIDE}>{t("people.samples")}</TableHead>
+                <TableHead className={WIDE}>{c("status")}</TableHead>
+                <TableHead className={WIDE}>{t("people.validUntil")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.items.map((p) => (
-                <TableRow key={p.id}>
-                  <TableCell className="font-mono">{p.code}</TableCell>
-                  <TableCell>
-                    <Link href={`/people/${p.id}`} className="font-medium text-primary underline-offset-4 hover:underline">{p.name}</Link>
-                  </TableCell>
-                  <TableCell>{p.department || "-"}</TableCell>
-                  <TableCell>
-                    {p.faceCount}
+              {data.items.map((p) => {
+                const flags = (
+                  <>
                     {p.faceCount < min && (
-                      <Badge variant="outline" className="ml-2 border-warning/40 text-warning">
+                      <Badge variant="outline" className="border-warning/40 text-warning">
                         <ImagePlus aria-hidden />
                         {f("needsMore")}
                       </Badge>
                     )}
                     {p.staleFaces && p.faceCount > 0 && (
-                      <Badge variant="outline" className="ml-2 border-warning/40 text-warning">
+                      <Badge variant="outline" className="border-warning/40 text-warning">
                         <TriangleAlert aria-hidden />
                         {t("people.stale")}
                       </Badge>
                     )}
-                  </TableCell>
-                  <TableCell><ActiveBadge active={p.active} /></TableCell>
-                  <TableCell>{p.validUntil ? formatDate(p.validUntil, locale) : c("unlimited")}</TableCell>
-                </TableRow>
-              ))}
+                  </>
+                );
+                const until = p.validUntil ? formatDate(p.validUntil, locale) : c("unlimited");
+                return (
+                  <TableRow key={p.id}>
+                    <TableCell className={`${WIDE} font-mono`}>{p.code}</TableCell>
+                    <TableCell className="whitespace-normal">
+                      <div className="min-w-32 [overflow-wrap:anywhere]">
+                        <Link href={`/people/${p.id}`} className="font-medium text-primary underline-offset-4 hover:underline">{p.name}</Link>
+                        <div className="mt-1 space-y-1 text-xs text-muted-foreground @3xl:hidden">
+                          <p>{[p.code, p.department].filter(Boolean).join(" · ")}</p>
+                          <p>{t("people.samples")}: {p.faceCount} · {t("people.validUntil")}: {until}</p>
+                          <p className="flex flex-wrap gap-1"><ActiveBadge active={p.active} />{flags}</p>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell className={`${WIDE} whitespace-normal [overflow-wrap:anywhere]`}>{p.department || "-"}</TableCell>
+                    <TableCell className={WIDE}>
+                      <div className="flex flex-wrap items-center gap-2">{p.faceCount}{flags}</div>
+                    </TableCell>
+                    <TableCell className={WIDE}><ActiveBadge active={p.active} /></TableCell>
+                    <TableCell className={WIDE}>{until}</TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         </div>

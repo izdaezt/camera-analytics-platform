@@ -1,10 +1,10 @@
 "use client";
 
-import { Copy, LoaderCircle } from "lucide-react";
+import { Copy, LoaderCircle, Plus } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { createInvite, type InviteResult } from "@/app/actions/enrollments";
-import { Field } from "@/components/forms";
+import { Field, FormDialog } from "@/components/forms";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,7 +14,16 @@ import { useT } from "@/i18n/client";
 import { messages } from "@/i18n/messages/enroll";
 import { INVITE_HOURS } from "@/lib/enrollment-rules";
 
-export function InviteForm() {
+export function InviteDialog() {
+  const t = useT(messages);
+  return (
+    <FormDialog title={t("create")} trigger={<Button><Plus aria-hidden />{t("create")}</Button>}>
+      {() => <InviteForm />}
+    </FormDialog>
+  );
+}
+
+function InviteForm() {
   const t = useT(messages);
   const [result, setResult] = useState<InviteResult | null>(null);
   const [pending, start] = useTransition();
@@ -22,7 +31,7 @@ export function InviteForm() {
   return (
     <div className="space-y-4">
       <form
-        className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-5"
+        className="grid items-end gap-4 sm:grid-cols-2"
         onSubmit={(event) => {
           event.preventDefault();
           const form = new FormData(event.currentTarget);
@@ -52,7 +61,7 @@ export function InviteForm() {
         </div>
         <Field id="invite-max" name="maxUses" type="number" min={1} max={500} defaultValue={1} required label={t("maxUses")} />
         <Field id="invite-note" name="note" maxLength={100} label={t("note")} />
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" disabled={pending} className="sm:col-span-2">
           {pending && <LoaderCircle className="animate-spin" aria-hidden />}
           {t("create")}
         </Button>

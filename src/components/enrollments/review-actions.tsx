@@ -1,8 +1,9 @@
 "use client";
 
-import { X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { approveRequest, rejectRequest, revokeInvite } from "@/app/actions/enrollments";
-import { ActionForm, CheckField, ConfirmButton, Field } from "@/components/forms";
+import { ActionForm, CheckField, ConfirmButton, Field, FormDialog } from "@/components/forms";
+import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n/client";
 import { messages } from "@/i18n/messages/enroll";
 
@@ -10,13 +11,22 @@ export type PendingValues = {
   id: string; type: "STAFF" | "VISITOR"; name: string; department: string; host: string; validFrom: string; validUntil: string;
 };
 
-export function ApproveForm({ request, doors }: { request: PendingValues; doors: { id: string; name: string }[] }) {
+export function ApproveDialog(props: { request: PendingValues; doors: { id: string; name: string }[] }) {
+  const t = useT(messages);
+  return (
+    <FormDialog title={`${t("approve")}: ${props.request.name}`} trigger={<Button><Check aria-hidden />{t("approve")}</Button>}>
+      {(close) => <ApproveForm {...props} onSuccess={close} />}
+    </FormDialog>
+  );
+}
+
+function ApproveForm({ request, doors, onSuccess }: { request: PendingValues; doors: { id: string; name: string }[]; onSuccess: () => void }) {
   const t = useT(messages);
   const visitor = request.type === "VISITOR";
   const key = (name: string) => `${name}-${request.id}`;
   const period = visitor ? "datetime-local" : "date";
   return (
-    <ActionForm action={approveRequest} success={t("approved")} submitLabel={t("approve")}>
+    <ActionForm action={approveRequest} onSuccess={onSuccess} success={t("approved")} submitLabel={t("approve")}>
       <input type="hidden" name="requestId" value={request.id} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field id={key("code")} name="code" label={t("code")} required maxLength={40} />
@@ -44,16 +54,21 @@ export function ApproveForm({ request, doors }: { request: PendingValues; doors:
 
 export function RejectButton({ id, name }: { id: string; name: string }) {
   const t = useT(messages);
+  // Nút chỉ ghi "Từ chối", tên nằm ở aria-label và hộp xác nhận. ConfirmButton không tách được chữ hiện với
+  // tên trợ năng nên dùng kiểu nút biểu tượng rồi nới bề ngang cho vừa chữ.
   return (
-    <ConfirmButton
-      run={() => rejectRequest(id)}
-      label={t("rejectLabel", { name })}
-      confirmLabel={t("reject")}
-      title={t("rejectTitle", { name })}
-      description={t("rejectText")}
-      success={t("rejected")}
-      icon={<X aria-hidden />}
-    />
+    <div className="[&>button]:w-auto [&>button]:px-3">
+      <ConfirmButton
+        iconOnly
+        run={() => rejectRequest(id)}
+        label={t("rejectLabel", { name })}
+        confirmLabel={t("reject")}
+        title={t("rejectTitle", { name })}
+        description={t("rejectText")}
+        success={t("rejected")}
+        icon={<><X aria-hidden />{t("reject")}</>}
+      />
+    </div>
   );
 }
 

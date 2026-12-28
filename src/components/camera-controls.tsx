@@ -43,7 +43,6 @@ export function CameraDialog({ camera, copyOf, groups, serverless }: {
           <Field id="name" name="name" label={t("cameras.name")} required maxLength={100} defaultValue={copyOf ? copyName(copyOf.name, (name) => m("copyName", { name })) : camera?.name} autoFocus />
           <Field id="location" name="location" label={t("cameras.location")} maxLength={200} defaultValue={from?.location} />
           <Field id="crowdThreshold" name="crowdThreshold" type="number" min={1} max={10000} step={1} required label={t("cameras.thresholdLabel")} defaultValue={from?.crowdThreshold ?? 5} />
-          <Field id="linePosition" name="linePosition" type="number" min={0} max={1} step={0.01} label={t("cameras.lineLabel")} defaultValue={from?.linePosition ?? ""} hint={t("cameras.lineHint")} />
           <SourceFields camera={from} copy={Boolean(copyOf)} serverless={serverless} />
           <fieldset className="min-w-0 space-y-2">
             <legend className="mb-2 text-sm font-medium">{m("groups")}</legend>
@@ -65,6 +64,8 @@ export function CameraDialog({ camera, copyOf, groups, serverless }: {
 function SourceFields({ camera, copy, serverless }: { camera?: CameraSetupRow; copy: boolean; serverless: boolean }) {
   const t = useT(cameraMessages);
   const [source, setSource] = useState(camera?.source ?? "BROWSER");
+  const views_ = useT(views);
+  const [line, setLine] = useState(String(camera?.linePosition ?? ""));
 
   // Dán rtsp://user:pass@host thì chuyển user/mật khẩu sang ô riêng.
   function split(input: HTMLInputElement) {
@@ -88,8 +89,18 @@ function SourceFields({ camera, copy, serverless }: { camera?: CameraSetupRow; c
           <NativeSelectOption value="RTSP">{t("sourceRtsp")}</NativeSelectOption>
         </NativeSelect>
       </div>
+      {source === "BROWSER" ? (
+        <Field
+          id="linePosition" name="linePosition" type="number" min={0} max={1} step={0.01} label={views_("cameras.lineLabel")}
+          value={line} onChange={(e) => setLine(e.target.value)} hint={views_("cameras.lineHint")}
+        />
+      ) : (
+        // Vẫn gửi giá trị cũ để đổi qua RTSP không làm mất vạch đã lưu.
+        <input type="hidden" id="linePosition" name="linePosition" value={line} />
+      )}
       {source === "RTSP" && (
         <>
+          <p className="text-sm text-muted-foreground">{t("lineRtspNote")}</p>
           {serverless && <Alert><AlertDescription>{t("serverless")}</AlertDescription></Alert>}
           <Field
             id="rtspUrl" name="rtspUrl" label={t("url")} required maxLength={500} defaultValue={camera?.rtspUrl ?? ""}

@@ -36,6 +36,7 @@ test.afterAll(async () => {
 
 async function createInvite(page: Page, note: string, opts: { uses?: number; type?: "STAFF" | "VISITOR" } = {}) {
   await page.goto("/enrollments");
+  await page.getByRole("button", { name: "Tạo link", exact: true }).click();
   await page.getByLabel("Loại").selectOption(opts.type ?? "STAFF");
   await page.getByLabel("Số lượt tối đa").fill(String(opts.uses ?? 1));
   await page.getByLabel("Ghi chú").fill(note);
@@ -76,6 +77,11 @@ const send = (tab: Page) => tab.getByRole("button", { name: "Gửi đăng ký" }
 const sent = (tab: Page) => expect(tab.getByRole("heading", { name: "Đã gửi, chờ duyệt" })).toBeVisible({ timeout: 60_000 });
 const invalid = (tab: Page) => expect(tab.getByRole("heading", { name: "Link không còn dùng được" })).toBeVisible();
 const card = (page: Page, name: string) => page.getByRole("article", { name });
+// Form duyệt nằm trong hộp thoại, mở từ thẻ.
+async function openApprove(page: Page, name: string) {
+  await card(page, name).getByRole("button", { name: "Duyệt", exact: true }).click();
+  return page.getByRole("dialog");
+}
 const faceCount = async () => (await query(`SELECT count(*)::int AS n FROM "FaceSample"`))[0].n as number;
 
 test("AC39, AC40, AC42, AC43: mời, gửi từ điện thoại, duyệt, cấp cửa; hai người duyệt chỉ một lần", async ({ page }) => {
@@ -127,14 +133,18 @@ test("AC39, AC40, AC42, AC43: mời, gửi từ điện thoại, duyệt, cấp 
 
   const second = await page.context().newPage();
   await second.goto("/enrollments");
+  const forms = [];
   for (const [view, code] of [[page, `E2E-${id}`], [second, `E2E-${id}-b`]] as const) {
-    await card(view, name).getByRole("textbox", { name: "Mã" }).fill(code);
-    await card(view, name).getByRole("checkbox", { name: door.name }).check();
+    const form = await openApprove(view, name);
+    await form.getByRole("textbox", { name: "Mã" }).fill(code);
+    await form.getByRole("checkbox", { name: door.name }).check();
+    forms.push(form);
   }
-  await item.getByRole("button", { name: "Duyệt", exact: true }).click();
+  await forms[0].getByRole("button", { name: "Duyệt", exact: true }).click();
+  await expect(forms[0]).toBeHidden({ timeout: 30_000 });
   await expect(item).toBeHidden({ timeout: 30_000 });
-  await card(second, name).getByRole("button", { name: "Duyệt", exact: true }).click();
-  await expect(card(second, name).getByRole("alert")).toContainText("đã được người khác xử lý");
+  await forms[1].getByRole("button", { name: "Duyệt", exact: true }).click();
+  await expect(forms[1].getByRole("alert")).toContainText("đã được người khác xử lý");
 
   const people = await query(`SELECT p.id, p.code, (SELECT count(*)::int FROM "FaceSample" f WHERE f."personId" = p.id) AS faces,
     (SELECT count(*)::int FROM "DoorGrant" g WHERE g."personId" = p.id AND g."doorId" = $2) AS grants FROM "Person" p WHERE p.name = $1`, [name, door.id]);
@@ -155,8 +165,10 @@ test("AC42, AC43: cảnh báo trùng khuôn mặt; từ chối xoá hẳn ảnh 
     await tab.context().close();
   }
   await page.goto("/enrollments");
-  await card(page, names[0]).getByRole("textbox", { name: "Mã" }).fill(`E2E-${id}`);
-  await card(page, names[0]).getByRole("button", { name: "Duyệt", exact: true }).click();
+  const form = await openApprove(page, names[0]);
+  await form.getByRole("textbox", { name: "Mã" }).fill(`E2E-${id}`);
+  await form.getByRole("button", { name: "Duyệt", exact: true }).click();
+  await expect(form).toBeHidden({ timeout: 30_000 });
   await expect(card(page, names[0])).toBeHidden({ timeout: 30_000 });
 
   const item = card(page, names[1]);
@@ -246,11 +258,13 @@ test("AC45, AC46: khách được duyệt có hạn và cửa; dọn khách hế
   }
   await page.goto("/enrollments");
   const item = card(page, names[0]);
-  await item.getByRole("textbox", { name: "Mã" }).fill(`E2E-${id}`);
-  await item.getByRole("button", { name: "Duyệt", exact: true }).click();
-  await expect(item.getByRole("alert")).toContainText("ít nhất một cửa");
-  await item.getByRole("checkbox", { name: door.name }).check();
-  await item.getByRole("button", { name: "Duyệt", exact: true }).click();
+  const form = await openApprove(page, names[0]);
+  await form.getByRole("textbox", { name: "Mã" }).fill(`E2E-${id}`);
+  await form.getByRole("button", { name: "Duyệt", exact: true }).click();
+  await expect(form.getByRole("alert")).toContainText("ít nhất một cửa");
+  await form.getByRole("checkbox", { name: door.name }).check();
+  await form.getByRole("button", { name: "Duyệt", exact: true }).click();
+  await expect(form).toBeHidden({ timeout: 30_000 });
   await expect(item).toBeHidden({ timeout: 30_000 });
   const [visitor] = await query(`SELECT kind, host, "validUntil" FROM "Person" WHERE name = $1`, [names[0]]);
   expect(visitor).toMatchObject({ kind: "VISITOR", host: "Chị Lan" });

@@ -132,7 +132,7 @@ export const ops = defineMessages({
     crowdAll: "View in Events",
     noCrowd: "No crowd alerts yet",
     alerts: "Alerts",
-    openCount: "{count} open alerts",
+    openCount: "Open alerts: {count}",
     openAlerts: "Open",
     doneAlerts: "Recently resolved",
     noOpen: "No open alerts",

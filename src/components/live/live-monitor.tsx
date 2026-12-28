@@ -212,12 +212,12 @@ export function LiveMonitor({ cameras, permitted, canModels }: { cameras: Camera
             <fieldset className="flex flex-wrap items-center gap-x-6 gap-y-3">
               <legend className="sr-only">{t("live.features")}</legend>
               {permitted.map((f) => (
-                <div key={f} className="flex items-center gap-2">
+                <div key={f} className="flex items-center gap-2 pointer-coarse:min-h-11">
                   <Switch id={`feature-${f}`} checked={features.includes(f)} onCheckedChange={(on) => setFeatures(on ? permitted.filter((x) => x === f || features.includes(x)) : features.filter((x) => x !== f))} />
                   <Label htmlFor={`feature-${f}`}>{t(`feature.${f}`)}</Label>
                 </div>
               ))}
-              <div className="flex items-center gap-2 sm:ml-auto">
+              <div className="flex items-center gap-2 sm:ml-auto pointer-coarse:min-h-11">
                 <Switch id="mirror" checked={mirror} onCheckedChange={setMirror} />
                 <Label htmlFor="mirror">{t("live.mirror")}</Label>
               </div>

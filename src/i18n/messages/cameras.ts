@@ -67,7 +67,7 @@ export const cameraMessages = defineMessages({
     passwordFromSource: "Leave empty to use the original camera's password",
     cameraNoGroupsYet: "No groups yet. Create one with the Add group button below.",
     groupsTitle: "Camera groups",
-    groupsDescription: "Group cameras to watch them together on the Monitoring page. A camera can belong to several groups.",
+    groupsDescription: "Group cameras to watch them together on the Live monitor page. A camera can belong to several groups.",
     groupsEmpty: "No groups yet",
     groupsEmptyHint: "Create a group, then choose its cameras.",
     groupAdd: "Add group",

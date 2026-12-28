@@ -3,7 +3,7 @@
 import { Images } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useT } from "@/i18n/client";
 import { monitor } from "@/i18n/messages/monitor";
 
@@ -53,33 +53,35 @@ export function PeopleLog({ cameraId, name, total }: { cameraId: string; name: s
           <Images aria-hidden />{t("viewPeopleShort")}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-4xl">
+      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle>{t("peopleLog", { name })}</DialogTitle>
           <DialogDescription>{t("peopleLogNote")}</DialogDescription>
         </DialogHeader>
-        <div role="group" aria-label={t("peopleLogRange")} className="flex gap-2">
-          {[true, false].map((today) => (
-            <Button key={String(today)} size="sm" variant={todayOnly === today ? "default" : "outline"} aria-pressed={todayOnly === today} onClick={() => { if (todayOnly !== today) show(today); }}>
-              {t(today ? "rangeToday" : "rangeAll")}
-            </Button>
-          ))}
-        </div>
-        {state === "ready" && items.length === 0 && <p className="text-muted-foreground">{t(todayOnly ? "peopleLogEmptyToday" : "peopleLogEmpty")}</p>}
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {items.map((item) => (
-            <li key={item.id}>
-              <a href={`/api/sightings/${item.id}/photo`} target="_blank" rel="noreferrer">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/api/sightings/${item.id}/photo`} alt={t("sightingAlt", { time: item.time })} loading="lazy" className="w-full rounded-lg border" />
-              </a>
-              <p className="mt-1 text-xs text-muted-foreground tabular-nums">{item.time}</p>
-            </li>
-          ))}
-        </ul>
-        {state === "failed" && <p role="alert" className="text-danger">{t("peopleLogFailed")}</p>}
-        {state === "loading" && <p className="text-muted-foreground">{t("loading")}</p>}
-        {more && <Button variant="outline" disabled={state === "loading"} onClick={() => void load(todayOnly, { before: items[items.length - 1].id, day })}>{t("loadMore")}</Button>}
+        <DialogBody className="space-y-4">
+          <div role="group" aria-label={t("peopleLogRange")} className="flex gap-2">
+            {[true, false].map((today) => (
+              <Button key={String(today)} size="sm" variant={todayOnly === today ? "default" : "outline"} aria-pressed={todayOnly === today} onClick={() => { if (todayOnly !== today) show(today); }}>
+                {t(today ? "rangeToday" : "rangeAll")}
+              </Button>
+            ))}
+          </div>
+          {state === "ready" && items.length === 0 && <p className="text-muted-foreground">{t(todayOnly ? "peopleLogEmptyToday" : "peopleLogEmpty")}</p>}
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {items.map((item) => (
+              <li key={item.id}>
+                <a href={`/api/sightings/${item.id}/photo`} target="_blank" rel="noreferrer">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/api/sightings/${item.id}/photo`} alt={t("sightingAlt", { time: item.time })} loading="lazy" className="w-full rounded-lg border" />
+                </a>
+                <p className="mt-1 text-xs text-muted-foreground tabular-nums">{item.time}</p>
+              </li>
+            ))}
+          </ul>
+          {state === "failed" && <p role="alert" className="text-danger">{t("peopleLogFailed")}</p>}
+          {state === "loading" && <p className="text-muted-foreground">{t("loading")}</p>}
+          {more && <Button variant="outline" disabled={state === "loading"} onClick={() => void load(todayOnly, { before: items[items.length - 1].id, day })}>{t("loadMore")}</Button>}
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

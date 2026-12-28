@@ -2,6 +2,7 @@
 
 import { useLocale, useT } from "@/i18n/client";
 import { common } from "@/i18n/messages/common";
+import { monitor } from "@/i18n/messages/monitor";
 import { translateError } from "@/i18n/messages/errors";
 import { views } from "@/i18n/messages/views";
 import { Camera, ImageUp, LoaderCircle, RefreshCw, TriangleAlert, Users, Video, VideoOff } from "lucide-react";
@@ -43,6 +44,7 @@ const toProblem = (e: unknown): Problem =>
 export function LiveMonitor({ cameras, permitted, canModels }: { cameras: CameraRow[]; permitted: Feature[]; canModels: boolean }) {
   const t = useT(views);
   const c = useT(common);
+  const m = useT(monitor);
   const locale = useLocale();
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -220,13 +222,13 @@ export function LiveMonitor({ cameras, permitted, canModels }: { cameras: Camera
                 <Label htmlFor="mirror">{t("live.mirror")}</Label>
               </div>
             </fieldset>
-            <div className="flex flex-wrap items-end gap-3">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
               {live || webcam.state === "starting" ? (
                 <Button variant="outline" onClick={webcam.stop}><VideoOff aria-hidden />{t("live.stopWebcam")}</Button>
               ) : (
                 <Button onClick={startWebcam} disabled={!features.length}><Video aria-hidden />{t("live.startWebcam")}</Button>
               )}
-              <div className="space-y-1">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <Label htmlFor="still"><ImageUp className="size-4" aria-hidden />{t("live.uploadStill")}</Label>
                 <input
                   id="still"
@@ -319,7 +321,8 @@ export function LiveMonitor({ cameras, permitted, canModels }: { cameras: Camera
             <Card className={cn(crowd?.alert && "ring-2 ring-danger")}>
               <CardHeader><CardTitle className="flex items-center gap-2"><Users className="size-4" aria-hidden />{t("live.peopleNow")}</CardTitle></CardHeader>
               <CardContent className="space-y-3">
-                <p className="text-6xl font-semibold" data-testid="people-count">{crowd ? crowd.count : "-"}</p>
+                <p className={crowd ? "text-6xl font-semibold" : "sr-only"} data-testid="people-count">{crowd ? crowd.count : "-"}</p>
+                {!crowd && <p className="text-sm text-muted-foreground">{m("demoNoCount")}</p>}
                 {crowd && <p className="text-sm text-muted-foreground">{t("live.threshold", { n: crowd.threshold })}</p>}
                 {crowd?.alert && (
                   <p role="alert" className="flex items-center gap-2 font-medium text-danger">

@@ -131,6 +131,7 @@ export const ERRORS_EN: Record<string, string> = {
   "Không đủ quyền cho chức năng đã chọn": "You do not have permission for the selected feature",
   "Camera không tồn tại hoặc đang tắt": "Camera does not exist or is disabled",
   "Camera này đang tắt nhận diện": "Detection is turned off for this camera",
+  "Camera RTSP do máy chủ tự đọc, không nhận hình trực tiếp gửi từ máy này": "The server reads RTSP cameras itself; it does not accept live pictures sent from this computer",
   "Email hoặc mật khẩu không đúng": "Incorrect email or password",
   "Thử sai quá nhiều lần, đợi một phút": "Too many attempts, wait a minute",
 

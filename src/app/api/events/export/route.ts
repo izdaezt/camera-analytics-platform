@@ -4,7 +4,8 @@ import type { EventFilter } from "@/lib/contracts";
 import { toCsv } from "@/lib/csv";
 import { common, eventLabel } from "@/i18n/messages/common";
 import { views } from "@/i18n/messages/views";
-import { getT } from "@/i18n/server";
+import { translateError } from "@/i18n/messages/errors";
+import { getLocale, getT } from "@/i18n/server";
 import { eventWhere, findEvents } from "@/lib/queries";
 import { localDate, localParts } from "@/lib/time";
 
@@ -16,7 +17,9 @@ export async function GET(request: Request) {
   const user = await apiUser("events.view");
   if (user instanceof Response) return user;
   const filter = Object.fromEntries(new URL(request.url).searchParams) as EventFilter;
-  const events = await findEvents(eventWhere(filter), MAX_ROWS);
+  const found = await findEvents(eventWhere(filter), MAX_ROWS + 1);
+  const events = found.slice(0, MAX_ROWS);
+  const cut = found.length > MAX_ROWS;
   const stamp = (date: Date) => {
     const p = localParts(date);
     return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
@@ -33,13 +36,16 @@ export async function GET(request: Request) {
       e.doorName, t(`source.${e.source}`), e.reasonCode && t(`reason.${e.reasonCode}`), e.liveness && t(`liveness.${e.liveness}`),
       e.livenessScore,
     ]),
+    // Báo ngay trong tệp: người mở CSV không thấy header.
+    ...(cut ? [[translateError("Chỉ xuất {max} sự kiện mới nhất, còn sự kiện cũ hơn bị cắt. Thu hẹp bộ lọc để xuất đủ", await getLocale(), { max: MAX_ROWS })]] : []),
   ]);
-  await audit(user.id, "events.export", `${events.length} dòng`);
+  await audit(user.id, "events.export", `${events.length} dòng${cut ? " (bị cắt)" : ""}`);
   return new Response(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="${v("csv.filename")}-${localDate(new Date())}.csv"`,
       "Cache-Control": "private, no-store",
+      ...(cut && { "X-Truncated": String(MAX_ROWS) }),
     },
   });
 }

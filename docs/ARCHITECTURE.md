@@ -28,7 +28,7 @@ Box luôn là `[x, y, w, h]` chuẩn hoá 0..1. Lỗi: `{"detail": "thông báo 
 
 | Endpoint | Vào | Ra |
 |---|---|---|
-| GET /health | | `{"status":"ok","device":"cpu\|coreml\|cuda","decode":"cpu\|videotoolbox\|cuda","models":{id: thiết bị thật của model đã nạp}}` (không cần token) |
+| GET /health | | `{"status":"ok\|degraded","degraded":[id model đang chạy CPU vì GPU lỗi],"device":"cpu\|coreml\|cuda","decode":"cpu\|videotoolbox\|cuda","models":{id: thiết bị thật của model đã nạp}}` (không cần token) |
 | GET /models | | `{"models":[{id, task, name, description, license, sizeBytes, installed, active, builtin, downloading, progress (0..1), error, threshold: number\|null}]}` (`threshold`: ngưỡng cosine, chỉ model nhúng mặt) task ∈ face_detect, face_embed, person_detect, plate_detect, plate_ocr, face_liveness (chỉ model dựng sẵn, không nhận tải lên) |
 | POST /models/{id}/download | | 202, tải nền, kiểm tra sha256 |
 | POST /models/{id}/activate | | 200 (409 nếu chưa cài) |
@@ -47,7 +47,7 @@ Kiểu dữ liệu và chữ ký: `src/lib/contracts.ts` (nguồn đúng duy nh�
 | POST /api/analyze | quyền `live.*` tương ứng từng feature (403 nếu không có feature nào; feature không quyền bị bỏ) | multipart `image`, `cameraId`, `features`, `streamId` → `AnalyzeResult` |
 | GET /api/events/[id]/snapshot | events.view | JPEG |
 | GET /api/faces/[id]/photo | faces.view | JPEG (id = FaceSample) |
-| GET /api/events/export | events.view | CSV theo query của trang sự kiện |
+| GET /api/events/export | events.view | CSV theo query của trang sự kiện; quá 10.000 dòng thì cắt, thêm dòng báo ở cuối và header `X-Truncated` |
 | GET /api/models | models.manage | `ModelInfo[]` (poll tiến trình) |
 | POST /api/models/upload | models.manage | multipart `file`, `task`, `name` → `ActionResult` |
 
@@ -97,12 +97,12 @@ Một repo, `vercel.json` kiểu Services: `web` (Next.js, gốc repo) và `ai` 
 **Dữ liệu:** `Camera.source` (BROWSER | RTSP), `rtspUrl` (không chứa user/mật khẩu), `rtspUser`, `rtspSecret` (AES-256-GCM, khoá suy từ env `CAMERA_SECRET`, dạng `v1.<iv>.<tag>.<cipher>` base64url; hàm ở `src/lib/camera-secret.ts`). `CameraGroup` n-n `Camera`. `PeopleDaily(cameraId, day "YYYY-MM-DD" theo APP_TIMEZONE, total)`.
 
 **AI service (một tiến trình, trạng thái trong bộ nhớ):**
-- `PUT /sources` JSON `{"sources":[{"id","url","username","password"}]}` = trạng thái mong muốn: mở nguồn mới, dừng nguồn thiếu, mở lại nguồn đổi cấu hình; rỗng = dừng hết. Trả `{"sources":[{"id","state":"connecting|running|error","error":str|null,"count":int,"newPeople":int,"width","height","updatedAt":epoch_giây}]}`. `newPeople` = số người mới xác nhận kể từ lần gọi trước (đọc xong về 0). `error` là câu chung, không chứa URL hay mật khẩu. Chỉ nhận scheme rtsp/rtsps.
+- `PUT /sources` JSON `{"sources":[{"id","url","username","password"}],"acks":{id:{"run","people","sighting"}}}` = trạng thái mong muốn: mở nguồn mới, dừng nguồn thiếu, mở lại nguồn đổi cấu hình; rỗng = dừng hết. Trả `{"sources":[{"id","state":"connecting|running|error","error":str|null,"count":int,"run":str,"people":int,"newPeople":int,"sightings":[{"seq","at","image"}],"width","height","updatedAt":epoch_giây}]}`. Lượt và ảnh được giữ tới khi web xác nhận đã lưu: `newPeople` = `people` (tổng của bộ đếm `run`) trừ phần đã ack; `sightings` tối đa 32 ảnh chưa ack mỗi lần, AI giữ tối đa 100. Web ack ở lần gọi sau, chỉ phần đã ghi vào database (web khởi động lại đúng giữa hai lần thì phần đó bị cộng lại một lần). Đổi cấu hình camera giữ nguyên bộ đếm; khởi động lại dịch vụ AI thì mất phần chưa ack. Không gửi `acks` (web cũ): đọc xong là xoá. Tối đa 1024 nguồn mỗi lần, quá `MAX_SOURCES` thì từng nguồn thừa báo lỗi. `error` là câu chung, không chứa URL hay mật khẩu. Chỉ nhận scheme rtsp/rtsps.
 - `GET /sources/stream?ids=a,b` → luồng gói `dòng JSON {id,size,boxes,analyzed,runs}` + JPEG (rộng 960), tối đa 60 giây mỗi lượt. Khung được chọn và phát theo PTS của camera qua đệm 0,4 giây (`LIVE_DELAY`, tối đa 20 khung mỗi camera) nên đường truyền giao khung dồn cục vẫn phát đều; PTS thiếu thì dùng lúc đến. Hình trễ thêm 0,4 giây; khung bao được ghép theo lúc đọc của hình đang phát.
 - `GET /sources/{id}/frame` → 200 `image/jpeg` khung mới nhất, header `X-Boxes` = JSON `[{"box":[x,y,w,h],"trackId":n}]` (toạ độ 0..1), `X-Count`; 404 nếu chưa có khung.
 - `/analyze` với `crowd`: `persons` thêm `newPeople` cho stream đó.
 
-**Web:** `src/instrumentation.ts` chạy vòng 1 giây (chỉ Docker/Node, không chạy khi có `VERCEL`): gửi camera RTSP đang dùng vào `PUT /sources`, ghi `CrowdSample`, sự kiện CROWD khi đạt ngưỡng (chống lặp như cũ), cộng `PeopleDaily`. Trình duyệt chỉ gọi web: `GET /api/cameras/[id]/frame` (quyền `live.crowd`) chuyển tiếp khung.
+**Web:** `src/instrumentation.ts` chạy vòng 1 giây (chỉ Docker/Node, không chạy khi có `VERCEL`): gửi camera RTSP đang dùng vào `PUT /sources`, ghi `CrowdSample`, sự kiện CROWD khi đạt ngưỡng (chống lặp như cũ), cộng `PeopleDaily`, lưu `PersonSighting`. Trình duyệt chỉ gọi web: `GET /api/cameras/[id]/frame` (quyền `live.crowd`) chuyển tiếp khung.
 
 **Action** (`src/app/actions/cameras.ts`, quyền `cameras.manage`, trả `ActionResult`): `saveCamera` thêm `source`, `rtspUrl`, `rtspUser`, `rtspPassword` (trống = giữ), `clearPassword`; `saveCameraGroup` (form `id?`, `name`, `cameraIds` nhiều giá trị); `deleteCameraGroup(id)`.
 

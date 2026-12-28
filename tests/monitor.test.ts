@@ -70,7 +70,7 @@ test("giám sát: AI hoặc DB lỗi không ném ra, lượt người chưa ghi 
   };
   const tick = createMonitor(f.deps);
   await tick();
-  newPeople = 1;
+  newPeople = 3; // chưa xác nhận nên AI trả cả phần cũ lẫn mới
   f.deps.addPeople = add;
   await tick();
   assert.deepEqual(f.added, [["a", 3]]);
@@ -89,12 +89,13 @@ test("AC80: camera tắt nhận diện vẫn gửi xuống AI để xem hình, k
   const tick = createMonitor(f.deps);
   await tick();
   assert.equal(f.sent[0][0].detect, false);
-  assert.deepEqual([f.samples, f.events, f.added], [[], [], []]);
+  assert.deepEqual([f.samples, f.events], [[], []]);
+  // Lượt AI đếm trước lúc tắt vẫn được cộng, không bỏ.
+  assert.deepEqual(f.added, [["a", 2]]);
   assert.equal(sourceState("a").state, "running");
   assert.equal(sourceState("a").count, 0);
   off.detect = true;
   await tick();
-  assert.deepEqual(f.added, [["a", 2]]);
   assert.equal(f.events.length, 1);
 });
 
@@ -122,18 +123,37 @@ test("vòng lặp không chạy chồng và vẫn tiếp tục sau lỗi", async
   assert.equal(most, 1);
 });
 
-test("giám sát: ảnh lượt người ghi lỗi thì giữ lại, lượt sau ghi tiếp; camera tắt nhận diện không ghi", async () => {
+test("giám sát: chỉ xác nhận với AI phần đã ghi được; ghi lỗi thì lượt sau AI trả lại", async () => {
   sourceStates().clear();
-  let sightings = [{ at: 1, image: "AA==" }];
-  const f = fakes([camera("a"), camera("b", { detect: false })], () => [status("a", { sightings }), status("b", { sightings })]);
+  // AI giả: giữ lượt và ảnh cho tới khi được xác nhận.
+  let total = 2, acked = 0, seen = [{ at: 1, image: "AA==", seq: 1 }];
+  const sent: unknown[] = [];
+  const f = fakes([camera("a")], () => []);
+  f.deps.putSources = async (_sources, acks = {}) => {
+    sent.push(structuredClone(acks));
+    if (acks.a) {
+      acked = Math.max(acked, acks.a.people);
+      seen = seen.filter((s) => s.seq > acks.a.sighting);
+    }
+    return [status("a", { run: "r1", people: total, newPeople: total - acked, sightings: [...seen] })];
+  };
   const add = f.deps.addSightings;
   f.deps.addSightings = async () => {
     throw new Error("db");
   };
   const tick = createMonitor(f.deps);
   await tick();
-  sightings = [{ at: 2, image: "AA==" }];
+  total = 3;
+  seen.push({ at: 2, image: "AA==", seq: 2 });
   f.deps.addSightings = add;
   await tick();
+  await tick();
+  await tick();
+  assert.deepEqual(f.added, [["a", 2], ["a", 1]]); // không cộng trùng
   assert.deepEqual(f.shots, [["a", 2]]);
+  assert.deepEqual(sent.slice(1), [
+    { a: { run: "r1", people: 2, sighting: 0 } },
+    { a: { run: "r1", people: 3, sighting: 2 } },
+    { a: { run: "r1", people: 3, sighting: 2 } },
+  ]);
 });

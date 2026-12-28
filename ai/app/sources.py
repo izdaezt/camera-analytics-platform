@@ -8,6 +8,7 @@ import base64
 import json
 import logging
 import os
+import secrets
 import threading
 import time
 from collections import deque
@@ -33,7 +34,9 @@ UDP_WAIT = 5.0  # chế độ auto: ngần này giây không nhận được gì
 TCP_PIN_SECONDS = 600.0  # camera đã lùi về TCP: trong ngần này giây nối lại thẳng bằng TCP, sau đó thử lại UDP
 MAX_WIDTH = 1280  # khung lớn hơn được thu lại trước khi đếm
 JPEG_WIDTH = 960
-SIGHTINGS = 32  # ảnh lượt người chờ web lấy (mỗi camera); web không lấy kịp thì bỏ ảnh cũ nhất
+SIGHTINGS = 100  # ảnh lượt người chờ web xác nhận đã lưu (mỗi camera); đầy thì bỏ ảnh cũ nhất
+SIGHTINGS_PAGE = 32  # số ảnh tối đa mỗi lần trả về
+SIGHTING_WIDTH = 640  # ảnh lượt người lưu vào DB: nhỏ hơn hình xem trực tiếp
 STREAM_SECONDS = 60.0  # hết giờ thì trình duyệt nối lại, nhờ đó quyền được kiểm tra lại
 WATCHED_SECONDS = 3.0  # không ai xem thì chỉ giải mã đủ khung để đếm
 # Đệm hình trực tiếp: đường truyền giao khung dồn cục, giữ lại chừng này giây để phát đều nhịp (như VLC).
@@ -80,8 +83,8 @@ def build_url(url: str, username: str = "", password: str = "") -> str | None:
     return f"{parts.scheme}://{userinfo + '@' if userinfo else ''}{host}{rest}"
 
 
-def encode(image) -> bytes | None:
-    ok, data = cv2.imencode(".jpg", shrink(image, JPEG_WIDTH), [cv2.IMWRITE_JPEG_QUALITY, 75])
+def encode(image, width: int = JPEG_WIDTH, quality: int = 75) -> bytes | None:
+    ok, data = cv2.imencode(".jpg", shrink(image, width), [cv2.IMWRITE_JPEG_QUALITY, quality])
     return data.tobytes() if ok else None
 
 
@@ -155,7 +158,7 @@ def sightings(image, before: tracking.State, after: tracking.State) -> list[dict
         h, w = frame.shape[:2]
         x, y, bw, bh = track.box
         cv2.rectangle(frame, (int(x * w), int(y * h)), (int((x + bw) * w), int((y + bh) * h)), (248, 189, 56), 2)
-        data = encode(shrink(frame, JPEG_WIDTH))
+        data = encode(frame, SIGHTING_WIDTH, 70)
         if data is not None:
             found.append({"at": time.time(), "image": base64.b64encode(data).decode()})
     return found
@@ -295,8 +298,48 @@ def open_capture(url: str):
     return capture
 
 
+class Tally:
+    """Lượt người và ảnh chưa được web xác nhận đã lưu. Sống qua lần đổi cấu hình của camera.
+
+    Web gửi lại `run`, số lượt và số thứ tự ảnh đã lưu (ack) ở lần gọi sau; chưa ack thì trả lại lần nữa,
+    nên web chậm hay khởi động lại không làm mất. `run` đổi khi bộ đếm bắt đầu lại (dịch vụ AI khởi động lại).
+    """
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.run = secrets.token_hex(8)
+        self.total = self.acked = self.seq = 0
+        self.seen = deque(maxlen=SIGHTINGS)
+
+    def add(self, people: int = 0, shots=()) -> None:
+        with self.lock:
+            self.total += people
+            for shot in shots:
+                self.seq += 1
+                self.seen.append({**shot, "seq": self.seq})
+
+    @property
+    def new(self) -> int:
+        return self.total - self.acked
+
+    def take(self, ack: dict | None) -> dict:
+        """ack None: web cũ không biết xác nhận, đọc xong là xoá. {}: chưa có gì để xác nhận."""
+        with self.lock:
+            if ack is None:
+                new, shots = self.new, list(self.seen)
+                self.acked = self.total
+                self.seen.clear()
+            else:
+                if ack.get("run") == self.run:
+                    self.acked = max(self.acked, min(ack["people"], self.total))
+                    while self.seen and self.seen[0]["seq"] <= ack["sighting"]:
+                        self.seen.popleft()
+                new, shots = self.new, list(self.seen)[:SIGHTINGS_PAGE]
+            return {"run": self.run, "people": self.total, "newPeople": new, "sightings": shots}
+
+
 class Source:
-    def __init__(self, config: Config, infer, fps: float, pending: int = 0, error: str | None = None):
+    def __init__(self, config: Config, infer, fps: float, tally: Tally | None = None, error: str | None = None):
         self.config = config
         self.infer = infer  # (ảnh, state, now) -> (state, boxes, ids) hoặc None khi chưa có model
         self.default_fps = fps
@@ -314,8 +357,7 @@ class Source:
         self.jpeg = None  # (seq, bytes)
         self.count = 0
         self.problem = None  # lỗi đếm người (kết nối vẫn tốt)
-        self.new = pending
-        self.seen = deque(maxlen=SIGHTINGS)  # ảnh lượt người chưa trả về web
+        self.tally = tally or Tally()
         self.width = self.height = 0
         self.updated = time.time()
         url = None if error else build_url(config.url, config.username, config.password)
@@ -327,6 +369,10 @@ class Source:
                 thread = threading.Thread(target=target, args=args, daemon=True, name=f"source-{config.id}")
                 thread.start()
                 self.threads.append(thread)
+
+    @property
+    def new(self) -> int:
+        return self.tally.new
 
     @property
     def fps(self) -> float:
@@ -463,50 +509,49 @@ class Source:
                 if self.stopped.is_set():
                     return
                 done, read_at, image = self.frame
-            image = shrink(image, MAX_WIDTH)
-            next_at = max(next_at + 1.0 / self.fps, time.monotonic())
-            if paused:  # bật lại: người còn đứng đó không bị đếm thêm lượt
-                tracks, paused = tracking.resume(tracks, read_at), False
             try:
+                image = shrink(image, MAX_WIDTH)
+                next_at = max(next_at + 1.0 / self.fps, time.monotonic())
+                if paused:  # bật lại: người còn đứng đó không bị đếm thêm lượt
+                    tracks, paused = tracking.resume(tracks, read_at), False
                 found = self.infer(image, tracks, read_at)
-            except Exception as exc:
+                if found is None:
+                    self._fail(E_MODEL)
+                    self.stopped.wait(5)
+                    continue
+                if not self.config.detect:  # tắt trong lúc đang đếm: bỏ cả kết quả lẫn lượt
+                    continue
+                try:
+                    shots = sightings(image, tracks, found[0])
+                except Exception as exc:  # thiếu ảnh không được làm mất lượt người
+                    log.warning("Camera %s: lỗi tạo ảnh lượt người (%s)", self.config.id, type(exc).__name__)
+                    shots = []
+                tracks, boxes, ids = found
+                self.tally.add(tracks.new, shots)
+                with self.cond:
+                    if self.state != "running":  # mất kết nối trong lúc đang đếm
+                        continue
+                    self.problem = None
+                    self.count = len(boxes)
+                    self.runs += 1
+                    self.result = (done, image, [{"box": list(b), "trackId": i} for b, i in zip(boxes, ids)], read_at)
+                    self.results.append((read_at, done, self.result[2]))
+                    self.updated = time.time()
+            except Exception as exc:  # không để luồng đếm chết trong khi camera vẫn báo đang chạy
                 log.warning("Camera %s: lỗi xử lý (%s)", self.config.id, type(exc).__name__)
                 self._fail(E_PROCESS)
                 self.stopped.wait(5)
-                continue
-            if found is None:
-                self._fail(E_MODEL)
-                self.stopped.wait(5)
-                continue
-            if not self.config.detect:  # tắt trong lúc đang đếm: bỏ cả kết quả lẫn lượt
-                continue
-            shots = sightings(image, tracks, found[0])
-            tracks, boxes, ids = found
-            with self.cond:
-                self.seen.extend(shots)
-                if self.state != "running":  # mất kết nối trong lúc đang đếm
-                    self.new += tracks.new
-                    continue
-                self.problem = None
-                self.count = len(boxes)
-                self.new += tracks.new
-                self.runs += 1
-                self.result = (done, image, [{"box": list(b), "trackId": i} for b, i in zip(boxes, ids)], read_at)
-                self.results.append((read_at, done, self.result[2]))
-                self.updated = time.time()
 
-    def snapshot(self) -> dict:
-        """Đọc newPeople và sightings xong thì xoá."""
+    def snapshot(self, ack: dict | None = None) -> dict:
+        """newPeople và sightings theo `Tally.take`."""
+        tally = self.tally.take(ack)
         with self.cond:
-            new, self.new = self.new, 0
-            shots = list(self.seen)
-            self.seen.clear()
             detect = self.config.detect
             failed = detect and self.state == "running" and self.problem
             return {
                 "id": self.config.id, "state": "error" if failed else self.state,
                 "error": self.problem if failed else self.error, "count": self.count if detect else 0,
-                "newPeople": new, "sightings": shots, "width": self.width, "height": self.height, "updatedAt": self.updated,
+                **tally, "width": self.width, "height": self.height, "updatedAt": self.updated,
             }
 
     def latest(self) -> tuple[bytes, str, int] | None:
@@ -546,7 +591,7 @@ class Sources:
             state, ids, _, _ = tracking.update(state, boxes, None, now, describe)
         return state, boxes, ids
 
-    def sync(self, wanted: list[Config]) -> list[dict]:
+    def sync(self, wanted: list[Config], acks: dict[str, dict] | None = None) -> list[dict]:
         with self.lock:
             keep = {c.id for c in wanted}
             for source_id in [k for k in self.items if k not in keep]:
@@ -561,10 +606,10 @@ class Sources:
                     del self.items[config.id]
                 running = sum(1 for s in self.items.values() if s.error != E_LIMIT)
                 self.items[config.id] = Source(
-                    config, self.infer, self.fps, pending=old.new if old else 0,
+                    config, self.infer, self.fps, tally=old.tally if old else None,
                     error=E_LIMIT if running >= self.max_sources else None,
                 )
-            return [self.items[c.id].snapshot() for c in wanted]
+            return [self.items[c.id].snapshot(None if acks is None else acks.get(c.id, {})) for c in wanted]
 
     def get(self, source_id: str) -> Source | None:
         with self.lock:

@@ -12,7 +12,11 @@ export async function addPeople(cameraId: string, count: number, now = new Date(
   });
 }
 
+/** SIGHTING_PHOTOS=false: chỉ đếm lượt người, không lưu ảnh. */
+export const sightingPhotos = () => !["false", "0", "off", "no"].includes((process.env.SIGHTING_PHOTOS ?? "").trim().toLowerCase());
+
 export async function addSightings(cameraId: string, sightings: AiSighting[]) {
+  if (!sightingPhotos()) return;
   await db.personSighting.createMany({
     data: sightings.map((s) => ({ cameraId, createdAt: new Date(s.at * 1000), snapshot: new Uint8Array(Buffer.from(s.image, "base64")) })),
   });

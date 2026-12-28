@@ -510,3 +510,70 @@ def test_sightings_one_picture_per_newly_counted_person():
 
     assert len(found) == 1 and base64.b64decode(found[0]["image"])[:2] == b"\xff\xd8"
     assert not image.any()  # khung gốc không bị vẽ đè
+
+
+def test_unacked_people_survive_slow_web_and_reconfigure(monkeypatch):
+    monkeypatch.setattr(sources.Source, "_read", lambda self, url: None)
+    monkeypatch.setattr(sources.Source, "_process", lambda self: None)
+    group = sources.Sources(None, threading.Semaphore(1), 2, 5, 2)
+    config = sources.Config("a", "rtsp://h/x")
+    group.sync([config], {})
+    group.get("a").tally.add(2, [{"at": 1.0, "image": "x"}])
+    first = group.sync([config], {})[0]
+    assert (first["newPeople"], [s["seq"] for s in first["sightings"]]) == (2, [1])
+    # Web không nhận được trả lời rồi đổi mật khẩu: cả lượt lẫn ảnh còn nguyên.
+    changed = sources.Config("a", "rtsp://h/x", password="moi")
+    again = group.sync([changed], {})[0]
+    assert (again["newPeople"], again["sightings"], again["run"]) == (2, first["sightings"], first["run"])
+    ack = {"a": {"run": again["run"], "people": again["people"], "sighting": 1}}
+    group.get("a").tally.add(1)
+    for _ in range(2):  # ack gửi lại không trừ hai lần
+        state = group.sync([changed], ack)[0]
+        assert (state["newPeople"], state["sightings"]) == (1, [])
+    stale = {"a": {"run": "cu", "people": 99, "sighting": 99}}
+    assert group.sync([changed], stale)[0]["newPeople"] == 1
+    assert group.sync([changed])[0]["newPeople"] == 1  # web cũ: đọc xong là xoá
+    assert group.sync([changed])[0]["newPeople"] == 0
+
+
+def test_counting_thread_survives_errors(monkeypatch):
+    class Capture:
+        def isOpened(self):
+            return True
+
+        def grab(self):
+            time.sleep(0.02)
+            return True
+
+        def retrieve(self):
+            return True, scene.background()
+
+        def release(self):
+            pass
+
+    calls, real = [], sources.shrink
+
+    def broken(image, width):
+        if width == sources.MAX_WIDTH and not calls:
+            calls.append("loi")
+            raise MemoryError
+        return real(image, width)
+
+    monkeypatch.setattr(sources, "open_capture", lambda _: Capture())
+    monkeypatch.setattr(sources, "shrink", broken)
+    source = sources.Source(sources.Config("a", "rtsp://h/x"), lambda i, s, n: (s, [], []), 10)
+    try:
+        deadline = time.time() + 12
+        while not source.runs and time.time() < deadline:
+            time.sleep(0.1)
+        assert calls and source.runs and source.threads[1].is_alive()
+    finally:
+        source.stop()
+
+
+def test_more_than_64_cameras_are_accepted(client, monkeypatch):
+    monkeypatch.setattr(sources.Source, "_read", lambda self, url: None)
+    monkeypatch.setattr(sources.Source, "_process", lambda self: None)
+    res = put(client, *[src(str(i)) for i in range(70)])
+    assert res.status_code == 200
+    assert sum(1 for s in res.json()["sources"] if s["state"] != "error") == config.MAX_SOURCES

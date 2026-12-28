@@ -36,6 +36,8 @@ DIRECTML_MODELS = frozenset({
     "cct-s-v2-ocr", "w600k-r50", "adaface-ir101", "yunet-2023mar", "sface-2021dec", "sface-2021dec-int8", "minifasnet-v2-v1se",
 })
 CUSTOM = "custom-"
+# GPU lỗi thì chạy CPU, sau ngần này giây thử lại GPU.
+RETRY_SECONDS = float(os.environ.get("GPU_RETRY_SECONDS") or "600")
 
 
 def resolve(requested: str, available: list[str]) -> str:
@@ -71,9 +73,10 @@ def providers(model_id: str, device: str = DEVICE) -> list:
 
 
 class Session:
-    """InferenceSession chạy trên thiết bị đã chọn; nạp hoặc chạy lỗi thì chuyển hẳn sang CPU."""
+    """InferenceSession chạy trên thiết bị đã chọn; nạp hoặc chạy lỗi thì tạm sang CPU, lát sau thử lại GPU."""
 
     used: dict[str, str] = {}  # model -> thiết bị đang thật sự chạy (cho /health)
+    degraded: set[str] = set()  # model đang chạy CPU vì GPU lỗi (cho /health)
     verdicts: dict[str, bool] = {}  # model tải lên -> GPU có hơn CPU không (đo một lần)
 
     def __init__(self, path: str, options: ort.SessionOptions, device: str = DEVICE, graph: bytes | None = None):
@@ -82,6 +85,7 @@ class Session:
         self.model_id = Path(path).name.removesuffix(".onnx")
         self.lock = threading.Lock()
         wanted = providers(Path(path).name.split(".")[0], device)
+        self.wanted, self.retry_at = wanted, None
         dml = "DmlExecutionProvider" in wanted
         if dml:  # DirectML bắt buộc chạy tuần tự và tắt mem pattern
             options.enable_mem_pattern = False
@@ -145,6 +149,8 @@ class Session:
 
     def _cpu(self, exc: Exception) -> ort.InferenceSession:
         log.warning("Model %s không chạy được trên GPU (%s), chuyển sang CPU.", self.model_id, type(exc).__name__)
+        self.degraded.add(self.model_id)
+        self.retry_at = time.monotonic() + RETRY_SECONDS
         return ort.InferenceSession(self.path, self.options, providers=["CPUExecutionProvider"])
 
     def get_inputs(self):
@@ -153,11 +159,33 @@ class Session:
     def get_outputs(self):
         return self.inner.get_outputs()
 
+    def _restore(self) -> None:
+        """Tạo lại phiên GPU; chạy lỗi nữa thì `run` lại lùi về CPU và hẹn lần sau."""
+        with self.lock:
+            if self.retry_at is None or time.monotonic() < self.retry_at:
+                return
+            self.retry_at = time.monotonic() + RETRY_SECONDS
+            try:
+                with DML_LOCK if "DmlExecutionProvider" in self.wanted else nullcontext():
+                    inner = ort.InferenceSession(self.path, self.options, providers=self.wanted)
+            except Exception as exc:
+                log.warning("Model %s: GPU vẫn chưa dùng được (%s).", self.model_id, type(exc).__name__)
+                return
+            self.inner, self.retry_at = inner, None
+            self.device = next((name for name, p in PROVIDERS.items() if p == inner.get_providers()[0]), CPU)
+            self.used[self.model_id] = self.device
+            log.info("Model %s: thử lại trên %s", self.model_id, self.device)
+
     def run(self, outputs, feeds):
+        if self.retry_at is not None and time.monotonic() >= self.retry_at:
+            self._restore()
         inner = self.inner
         try:
             with DML_LOCK if inner.get_providers()[0] == "DmlExecutionProvider" else nullcontext():
-                return inner.run(outputs, feeds)
+                result = inner.run(outputs, feeds)
+            if self.degraded and inner.get_providers()[0] != "CPUExecutionProvider":
+                self.degraded.discard(self.model_id)
+            return result
         except Exception as exc:
             if inner.get_providers()[0] == "CPUExecutionProvider":
                 raise

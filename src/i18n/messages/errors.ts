@@ -141,6 +141,10 @@ export const ERRORS_EN: Record<string, string> = {
   "Biển số bị khoá": "Plate is blocked",
   "Giống hai hồ sơ, không phân biệt được": "Matches two profiles too closely",
   "Model vừa được đổi, hãy chạy lại": "The model has just changed, run it again",
+  "Ảnh đã lưu của người này thuộc model khuôn mặt cũ. Vào trang Model bấm Tạo lại đặc trưng (hoặc xoá ảnh cũ) rồi thêm ảnh":
+    "This person's saved photos belong to an older face model. Re-create face features on the Models page (or delete the old photos), then add photos",
+  "Chỉ xuất {max} sự kiện mới nhất, còn sự kiện cũ hơn bị cắt. Thu hẹp bộ lọc để xuất đủ":
+    "Only the newest {max} events were exported; older ones are left out. Narrow the filter to export them all",
 };
 
 export function translateError(text: string, locale: Locale, vars?: Record<string, string | number>) {

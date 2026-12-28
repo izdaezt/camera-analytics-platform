@@ -39,8 +39,17 @@ class SourceIn(BaseModel):
     detect: bool = True
 
 
+class AckIn(BaseModel):
+    run: str = Field(max_length=64)
+    people: int = Field(ge=0)
+    sighting: int = Field(ge=0)
+
+
 class SourcesIn(BaseModel):
-    sources: list[SourceIn] = Field(max_length=64)
+    # Quá MAX_SOURCES thì từng camera thừa báo lỗi riêng; trần này chỉ chặn thân request bất thường.
+    sources: list[SourceIn] = Field(max_length=1024)
+    # Phần web đã lưu, theo id camera. Thiếu hẳn (web cũ): đọc newPeople/sightings xong là xoá.
+    acks: dict[str, AckIn] | None = None
 
 
 def create_app(registry: Registry | None = None, token: str | None = None, auto_download: bool | None = None) -> FastAPI:
@@ -90,8 +99,12 @@ def create_app(registry: Registry | None = None, token: str | None = None, auto_
 
     @app.get("/health")
     async def health():
-        # models: thiết bị thật của từng model đã nạp.
-        return {"status": "ok", "device": device.DEVICE, "decode": decode.DECODE, "models": dict(device.Session.used)}
+        # models: thiết bị thật của từng model đã nạp. degraded: model đang phải chạy CPU vì GPU lỗi (vẫn trả 200).
+        degraded = sorted(device.Session.degraded)
+        return {
+            "status": "degraded" if degraded else "ok", "device": device.DEVICE, "decode": decode.DECODE,
+            "models": dict(device.Session.used), "degraded": degraded,
+        }
 
     # Các handler dưới đây khai báo "def" để FastAPI chạy trong threadpool, không chặn event loop.
     @app.get("/models")
@@ -127,7 +140,9 @@ def create_app(registry: Registry | None = None, token: str | None = None, auto_
     def put_sources(request: Request, body: SourcesIn):
         if len({s.id for s in body.sources}) != len(body.sources):
             raise ApiError(422, "Danh sách camera bị trùng mã.")
-        states = sources.sync([Config(s.id, s.url, s.username or "", s.password or "", s.fps, s.liveFps, s.detect) for s in body.sources])
+        acks = None if body.acks is None else {k: v.model_dump() for k, v in body.acks.items()}
+        wanted = [Config(s.id, s.url, s.username or "", s.password or "", s.fps, s.liveFps, s.detect) for s in body.sources]
+        states = sources.sync(wanted, acks)
         for state in states:
             state["error"] = translate(state["error"], locale_of(request))
         return {"sources": states}

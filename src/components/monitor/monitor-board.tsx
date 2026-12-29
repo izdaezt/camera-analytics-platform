@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { LayoutPicker, useGridLayout } from "@/components/monitor/layout-picker";
 import { useLiveFeed } from "@/components/monitor/live-feed";
 import { RtspView } from "@/components/monitor/rtsp-view";
 import { Tile } from "@/components/monitor/tile";
@@ -12,6 +13,7 @@ import { formatDate } from "@/components/labels";
 import { useLocale, useT } from "@/i18n/client";
 import { monitor } from "@/i18n/messages/monitor";
 import type { MonitorStatus } from "@/lib/contracts";
+import { GRID_CLASS } from "@/lib/monitor-layout";
 import { cn } from "@/lib/utils";
 
 const REFRESH_MS = 2000;
@@ -22,6 +24,7 @@ export function MonitorBoard({ groupId, initial, serverless, canViewImages }: {
 }) {
   const t = useT(monitor);
   const locale = useLocale();
+  const layout = useGridLayout();
   const [status, setStatus] = useState(initial);
   const [failed, setFailed] = useState<"" | "refreshFailed" | "sessionExpired">("");
   // Số người theo khung đang hiện trên từng ô, để ô và cột bên luôn khớp.
@@ -73,19 +76,23 @@ export function MonitorBoard({ groupId, initial, serverless, canViewImages }: {
             </AlertDescription>
           </Alert>
         )}
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-3">
-          {status.cameras.map((camera) => (
-            <li key={camera.id} className="min-w-0">
-              <Tile camera={camera} count={countOf(camera)} canViewImages={canViewImages}>
-                {(head) => camera.source === "RTSP" ? (
-                  <RtspView camera={camera} head={head} feed={feed} serverless={serverless} onCount={report} />
-                ) : (
-                  <WebcamView camera={camera} head={head} onCount={report} />
-                )}
-              </Tile>
-            </li>
-          ))}
-        </ul>
+        {/* Đổi bố cục chỉ đổi class của lưới: thẻ không bị dựng lại nên hình không ngắt. */}
+        <div className="@container space-y-3">
+          <LayoutPicker value={layout} className="hidden flex-wrap justify-end gap-2 @md:flex" />
+          <ul className={cn("grid gap-3", GRID_CLASS[layout])}>
+            {status.cameras.map((camera) => (
+              <li key={camera.id} className="min-w-0">
+                <Tile camera={camera} count={countOf(camera)} canViewImages={canViewImages}>
+                  {(head) => camera.source === "RTSP" ? (
+                    <RtspView camera={camera} head={head} feed={feed} serverless={serverless} onCount={report} />
+                  ) : (
+                    <WebcamView camera={camera} head={head} onCount={report} />
+                  )}
+                </Tile>
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
 
       <aside className="min-w-0 space-y-4">

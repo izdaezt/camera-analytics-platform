@@ -1,5 +1,30 @@
 # AI Camera Analytics: kết quả test
 
+## Bộ chọn bố cục lưới ở /live (2026-12-29, QA, mã chưa commit)
+
+Kết luận: Đạt, còn lỗi nhẹ.
+
+Môi trường: app đang chạy thật ở :3100 (4 camera), chỉ đăng nhập admin và xem, Playwright chạy ngầm. `e2e/qa-grid-layout.spec.ts` 9/9 PASS. Chưa chạy `verify.py` (cần Docker).
+
+| AC | Case | Kết quả | Bằng chứng |
+|----|------|---------|------------|
+| Lưới | 1280px và 1920px: mặc định Tự động; 2/3 cột ra đúng số cột; nhớ sau tải lại; console không lỗi | PASS | spec; 1280px lặp thêm 20 lần đều đạt. Tự động ra 2 cột ở 1280px, 3 cột ở 1920px |
+| Lưới | 1280px trừ 15px thanh cuộn (giả lập): vẫn 3 cột | PASS | lưới 641px |
+| Lưới | Cỡ vừa (600px): chọn 3 lùi về 2, không cuộn ngang | PASS | lưới 568px |
+| Lưới | 375px: luôn 1 cột với cả ba lựa chọn đã nhớ, không cuộn ngang | PASS | spec |
+| Lưới | Đổi bố cục: không có request stream mới, không ngắt luồng, khung hình giữ nguyên, không về "Chưa có hình" | PASS | spec |
+| Lưới | `aria-pressed`; nút cảm ứng 73x44, 53x44, 53x44px | PASS | spec |
+| Lưới | Bản tiếng Anh: Auto / 2 columns / 3 columns | PASS | spec |
+| Lưới | 1280px 3 cột: thẻ đọc được, chữ không tràn, không chồng | PASS (còn lỗi nhẹ G1) | xem ảnh chụp đã che hình camera, đã xoá sau khi xem |
+
+| Mã | Mức | Mô tả |
+|----|-----|-------|
+| G1 | Nhẹ | 3 cột ở 1280px (thẻ khoảng 207px): hàng đầu thẻ thành 3 hàng, nhãn "Lượt người/xe máy hôm nay" xuống 4 dòng, số "Người hiện tại" nằm thấp hơn hai số kia |
+
+Ghi nhận một lần, không tái hiện được: lượt chạy đầu, sau khi chọn "Tự động" rồi tải lại ở 1280px, đo ra 3 cột (đúng phải là 2). Sau đó thêm kiểm lựa chọn được lưu và chạy lại 26 lần đều đúng.
+
+Chưa test và lý do: trình duyệt khác Chromium; trình duyệt chặn localStorage; đồng bộ giữa hai tab (ngoài AC).
+
 ## Lịch sử lượt, đếm người và xe, video hết nhiễu (2026-12-28, QA, mã chưa commit)
 
 Kết luận: Đạt, còn lỗi nhẹ.

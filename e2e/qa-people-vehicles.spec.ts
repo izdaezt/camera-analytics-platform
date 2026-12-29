@@ -84,8 +84,8 @@ async function open(page: Page) {
 
 test("hai con số riêng, bấm số nào mở đúng bộ lọc; mới nhất trước kể cả sau Xem thêm; Hôm nay/Tất cả", async ({ page }) => {
   const tile = await open(page);
-  await expect(tile.getByText("Lượt người/xe máy hôm nay")).toBeVisible();
-  await expect(tile.getByText("Lượt ô tô hôm nay")).toBeVisible();
+  await expect(tile.getByText("Người/xe máy", { exact: true })).toBeVisible();
+  await expect(tile.getByText("Ô tô", { exact: true })).toBeVisible();
   await expect(tile.getByTestId("total")).toHaveText("30");
   await expect(tile.getByTestId("vehicles")).toHaveText("27");
 

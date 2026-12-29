@@ -115,3 +115,7 @@ R1-R24 xong, đã đưa lên app (chế độ `scripts/gpu.sh`), sao lưu trư�
 - Thẻ /live thu gọn. QA đạt; `fix-monitor` cập nhật hai dòng theo nút biểu tượng.
 - Xe máy ban đêm (8 lượt, 5 phút mỗi camera): đúng 1 -> 3, còn sót 5 do model không thấy.
 - Còn mở: L1 khoảng 5% ô tô bị che/cắt một phần bị tính thành xe máy (quy tắc `narrow_cars`, đo trên ảnh COCO); L2/L3 thẻ hẹp: hàng đầu xuống 2 dòng, dưới hình thành 3 hàng; chưa kiểm ban ngày.
+
+## 2026-12-29: chọn số cột lưới camera
+- /live có "Tự động" / "2 cột" / "3 cột" (nhớ bằng localStorage). QA đạt (`e2e/qa-grid-layout.spec.ts`). Chưa commit.
+- Còn nhẹ: 1280px 3 cột thẻ rộng khoảng 207px, chữ xuống nhiều dòng.

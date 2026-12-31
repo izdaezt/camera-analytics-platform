@@ -1,5 +1,67 @@
 # AI Camera Analytics: kết quả test
 
+## Nút Test đẩy sự kiện sang Nx Witness (2026-12-30, QA, mã chưa commit)
+
+Kết luận: Đạt, còn lỗi nhẹ. Màu vàng không ra được trên Nx và chưa tua lại video được (xem ghi chú).
+
+Môi trường: Windows không Docker, Nx Witness 6.1.4 thử nghiệm trên máy. Database riêng `qa_nx`, bản sao app ở thư mục tạm (web :3299, AI :8299 chạy CPU, camera RTSP giả), lượt chèn tay với ảnh màu trơn, trình duyệt đặt múi giờ America/New_York. App chính không bị dừng, không bị ghi dữ liệu. Đã xoá database, bản sao và tắt các tiến trình QA. Chưa chạy `verify.py` (cần Docker).
+
+`e2e/qa-nx.spec.ts`: 14 đạt, ca sai mật khẩu chạy riêng 1 lần và đạt (mặc định bỏ qua). Spec chỉ chạy trên instance QA riêng, biến môi trường cần có ghi ở đầu file, thiếu `NX_URL` thì bỏ qua.
+
+| AC | Case | Kết quả | Bằng chứng |
+|----|------|---------|------------|
+| 1 | Bảng và Lưới: mỗi lượt có nút Test; hộp điền sẵn Đỏ, tiêu đề, mô tả (có hướng nếu có), giờ đúng lượt; sửa được; Gửi báo thành công | PASS | qa-nx |
+| 1 | Vai thiếu `cameras.manage` xem được lịch sử, không có nút; người đó và người chưa đăng nhập gọi thẳng server action gửi sự kiện và lấy danh sách camera bị chuyển /forbidden, /login, Nx không nhận gì; đối chứng admin gửi lại thì có tác dụng | PASS | qa-nx |
+| 1 | Nhật ký `nx.event.sent`, `nx.event.failed` | PASS | qa-nx |
+| 1 | vi/en, 375px và 1280px: hộp nằm trong màn hình, gửi được | PASS | qa-nx |
+| 1 | Esc đóng hộp Test, giữ hộp lịch sử; Esc lần nữa đóng lịch sử; mở lại là giá trị điền sẵn | PASS | qa-nx (lỗi nhẹ số 1) |
+| 2 | `GET /rest/v4/events/log`: Source `AI-Camera-red/yellow/green`; timestamp đúng đến mili giây của lượt, hoặc đúng giờ đã sửa (UTC+7); deviceIds đúng camera (cả hai camera Nx); mỗi sự kiện một bản ghi, đúng luật tương ứng | PASS | qa-nx |
+| 3 | Camera chưa khai ID; thiếu cấu hình; sai mật khẩu; sai cổng (ECONNREFUSED); bỏ `NX_TLS_INSECURE` (DEPTH_ZERO_SELF_SIGNED_CERT): đúng câu lỗi, hộp còn nguyên chữ đã nhập, Nx không nhận gì. Phản hồi tới trình duyệt và log web không có mật khẩu, token | PASS | qa-nx |
+| 4 | /cameras: lấy danh sách từ Nx, chọn, lưu; ID sai bị từ chối; dạng ngoặc nhọn viết hoa được chuẩn hoá; để trống là bỏ khai | PASS | qa-nx |
+| 5 | `qa-pause` 11/11; `qa-grid-layout` 8 đạt, 1 bỏ qua (ca chỉ chụp ảnh); `qa-people-log`, `qa-people-range`, `qa-people-vehicles` 8/8 | PASS | chạy trên instance QA |
+| 5 | npm test 102/102; typecheck đạt; build đạt | PASS | chạy trên bản sao |
+
+Lỗi nhẹ:
+1. Bấm Esc trong khoảng dưới 0,2 giây sau khi mở hộp Test thì đóng luôn cả hộp lịch sử (chờ 200 ms trở lên thì đúng). Chỉ tái hiện bằng Playwright, người thật khó bấm kịp.
+2. Có từ trước, không do thay đổi này: bảng lịch sử tiếng Anh ở 375px phải cuộn ngang 22px (360px: 37px); người không có nút Test cũng vậy.
+
+Ghi chú:
+- Màu do luật bên Nx. Hiện chỉ luật đỏ bật Force Acknowledgment; luật vàng và xanh giống nhau nên trên Nx chỉ phân biệt được bằng Source. Chưa nhìn màu trên Nx Client.
+- Hai camera Nx đang tắt ghi hình, không có giấy phép ghi: chưa kiểm được việc tua tới đúng thời điểm.
+- Sự kiện thử (tiêu đề "TEST QA") còn trong nhật ký Nx; 14 sự kiện đỏ có thể phải bấm xác nhận trên Nx Client.
+
+Chưa test và lý do: Nx cũ hơn 6.1 (nhánh `/api/createEvent`, mới có test với máy chủ giả); Nx không trả lời kịp; tài khoản Nx thiếu quyền; `NX_URL` dạng http; camera thật; trình duyệt khác Chromium, điện thoại thật; hiệu năng, tải.
+
+## Tạm dừng / Chạy lại ở /live (2026-12-29, QA, mã chưa commit)
+
+Kết luận: Đạt. Không thấy lỗi.
+
+Môi trường: Windows không Docker. Database riêng `qa_pause`, bản sao app ở thư mục tạm (web :3299, AI :8299 chạy CPU), camera RTSP giả trên máy (video `ai/demo/walk.mp4` và một video người đứng yên dựng từ `ai/demo/scene.py`). App chính (:3100) không bị đụng. Đã xoá database, bản sao và tắt các tiến trình QA. Chưa chạy `verify.py` (cần Docker).
+
+`e2e/qa-pause.spec.ts` 11/11 PASS (6,5 phút). Spec chỉ chạy trên instance QA riêng; biến môi trường cần có ghi ở đầu file, thiếu `QA_RTSP_URL` thì bỏ qua.
+
+| AC | Case | Kết quả | Bằng chứng |
+|----|------|---------|------------|
+| 1 | Mỗi thẻ RTSP có Tạm dừng / Chạy lại; webcam chỉ có nút Bật webcam sẵn có | PASS | qa-pause |
+| 1 | Tạm dừng tất cả / Chạy lại tất cả chỉ đổi camera RTSP của nhóm đang xem; nhóm khác vẫn đọc; trang mở ở nơi khác tự cập nhật | PASS | qa-pause |
+| 2 | Tạm dừng: AI đóng kết nối tới nguồn giả, log ghi "tạm dừng", không nối lại; 70 giây (hơn hạn chống lặp cảnh báo đông, hơn 4 vòng video) số lượt, ảnh lượt, mẫu số người, sự kiện đứng yên; không báo mất kết nối; thẻ hiện "Tạm dừng" | PASS | qa-pause, log RTSP giả và log AI |
+| 2 | Lượt trước khi dừng còn nguyên; chạy lại đếm tiếp (2 lượt lúc dừng, 4 sau chạy lại); số trên thẻ bằng số dòng lịch sử | PASS | qa-pause |
+| 2 | Người đứng yên: dừng 20 giây rồi chạy lại không bị đếm lần hai. Người đang đi: dừng 1, 2, 4 giây giữa khung không bị đếm lần hai | PASS | qa-pause; ca người đang đi chạy tay, 3 lần |
+| 2 | Khởi động lại AI rồi web lúc đang tạm dừng: vẫn tạm dừng, camera không được mở lại (camera khác nối lại bình thường), số lượt giữ nguyên | PASS | qa-pause |
+| 3 | Vai thiếu `cameras.manage` không thấy nút; người đó và người chưa đăng nhập gọi thẳng 2 server action đều bị chuyển /forbidden, /login, database và nhật ký không đổi; đối chứng admin gửi lại thì có tác dụng | PASS | qa-pause |
+| 3 | Nhật ký `camera.pause` / `camera.resume`: một dòng mỗi camera thật sự đổi | PASS | qa-pause |
+| 4 | Nhãn vi và en | PASS | qa-pause |
+| 4 | Cảm ứng 375px và 1280px 3 cột: nút trên thẻ 44x44 (tạm dừng), 78-83x44 (chạy lại), nút tổng cao 44px | PASS | qa-pause |
+| 4 | 375px, 1280px tự động, 1280px 3 cột: nút không đè chữ hay số, không tràn ngang; thẻ cao bằng thẻ không có nút, tạm dừng cao bằng đang chạy (321 / 309 / 337px) | PASS | qa-pause, đã xem ảnh chụp camera giả |
+| 5 | `qa-grid-layout` 8 đạt, 1 bỏ qua (ca chỉ chụp ảnh); `qa-people-log`, `qa-people-range`, `qa-people-vehicles` 8/8; `detect-toggle` AC79, AC81 | PASS | chạy trên instance QA |
+| 5 | npm test 89/89; typecheck đạt; build đạt; pytest ai/ 115 đạt, 3 bỏ qua, 1 hỏng do Windows không cho tạo symlink (`test_serverless_is_read_only...`, có từ trước) | PASS | chạy trên bản sao |
+
+Ghi chú (không tính là lỗi):
+- Nút Tạm dừng nằm đè góc trên phải của hình: camera nào in giờ hay tên ở góc đó sẽ bị che một phần.
+- Ở 375px hàng nút tổng đẩy lưới xuống thêm 40px (thẻ không cao thêm). Từ 1280px nút tổng nằm chung hàng với nút chọn cột.
+
+Chưa test và lý do: `detect-toggle` AC80, `qa-detect` và các spec cần camera giả trong Docker; camera thật (không được tạm dừng); camera tạm dừng có chiếm chỗ trong giới hạn số camera của dịch vụ AI hay không (ngoài AC); trình duyệt khác Chromium, điện thoại thật; hiệu năng, tải.
+
 ## Bộ chọn bố cục lưới ở /live (2026-12-29, QA, mã chưa commit)
 
 Kết luận: Đạt, còn lỗi nhẹ.
@@ -400,3 +462,17 @@ QA trên bản riêng (web 3199, AI 8199 CPU, camera RTSP giả TCP, database `q
 | L4 | Nhẹ, test | `e2e/fix-monitor.spec.ts` dòng 86-87 cần dev cập nhật theo nút mới |
 
 Lượt đếm trước thay đổi vẫn giữ số cũ trên thẻ (xe máy từng cộng vào số xe), nên hôm nay thẻ có thể lệch số dòng khi lọc.
+
+## 31/12: hộp Test chọn loại gửi sang Nx (Notification, Bookmark, Object, Event)
+
+QA độc lập, hai vòng; vòng 2 gửi từ nút thật vào Nx 6.1.4, camera 10557.
+
+| Kiểm | Kết quả |
+|---|---|
+| Event vào nhật ký Nx (loại `analytics`), không tạo rule trùng | PASS 2/2 |
+| Object có trong `objectTracks`, ảnh thu nhỏ đúng xe | PASS 5/5 |
+| Khung object trên video trúng xe | Cộng bù +250 ms: trúng 7/10, một phần 1/10, trượt 2/10. **Hạn chế còn lại** |
+| Notification, Bookmark, chọn loại, lỗi từng loại, thiếu cấu hình, phân quyền, VI/EN ở 375px | PASS (vòng 1) |
+| `npm test` | 113/113 |
+
+Chưa kiểm: xem bằng mắt trên Nx Desktop. `verify.py` không chạy được (cần Docker).

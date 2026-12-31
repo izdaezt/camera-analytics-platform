@@ -6,7 +6,7 @@ import { sourceState, sourceStates } from "../src/lib/monitor-state";
 import type { AiSource, AiSourceStatus } from "../src/lib/ai";
 
 const camera = (id: string, extra: Partial<RtspCamera> = {}): RtspCamera => ({
-  id, rtspUrl: `rtsp://10.0.0.1/${id}`, rtspUser: "admin", rtspSecret: `enc-${id}`, crowdThreshold: 3, analyzeFps: 10, liveFps: 25, detect: true, ...extra,
+  id, rtspUrl: `rtsp://10.0.0.1/${id}`, rtspUser: "admin", rtspSecret: `enc-${id}`, crowdThreshold: 3, analyzeFps: 10, liveFps: 25, detect: true, paused: false, ...extra,
 });
 const status = (id: string, extra: Partial<AiSourceStatus> = {}): AiSourceStatus => ({ id, state: "running", error: null, count: 1, newPeople: 0, ...extra });
 
@@ -42,7 +42,7 @@ test("giám sát: gửi mật khẩu đã giải mã, ghi mẫu, cảnh báo khi
   sourceStates().clear();
   const f = fakes([camera("a"), camera("b")], () => [status("a", { count: 3, newPeople: 2 }), status("b", { state: "error", count: 9, newPeople: 1 })]);
   await createMonitor(f.deps)();
-  assert.deepEqual(f.sent[0][0], { id: "a", url: "rtsp://10.0.0.1/a", username: "admin", password: "mk-enc-a", fps: 10, liveFps: 25, detect: true });
+  assert.deepEqual(f.sent[0][0], { id: "a", url: "rtsp://10.0.0.1/a", username: "admin", password: "mk-enc-a", fps: 10, liveFps: 25, detect: true, paused: false });
   assert.deepEqual(f.samples, [["a", 3]]); // nguồn lỗi không ghi số người
   assert.deepEqual(f.events, ["Đông người: 3/3"]);
   assert.deepEqual(f.added, [["a", 2], ["b", 1]]);
@@ -197,4 +197,24 @@ test("lượt xe: cộng riêng khỏi lượt người, chỉ xác nhận phầ
     { a: { run: "r1", people: 0, vehicles: 1, sighting: 0 } },
     { a: { run: "r1", people: 0, vehicles: 4, sighting: 0 } },
   ]);
+});
+
+test("tạm dừng: AI được báo ngừng đọc, lượt đếm trước đó vẫn ghi một lần, không ghi mẫu, không cảnh báo", async () => {
+  sourceStates().clear();
+  const paused = camera("a", { paused: true, rtspSecret: "hong" }); // mật khẩu hỏng cũng không được bỏ nguồn
+  let acked = 0;
+  const f = fakes([paused], () => []);
+  f.deps.putSources = async (sources, acks = {}) => {
+    f.sent.push(sources);
+    if (acks.a) acked = Math.max(acked, acks.a.people);
+    // AI cũ chưa biết tạm dừng vẫn báo đang chạy.
+    return [status("a", { count: 9, run: "r1", people: 2, newPeople: 2 - acked })];
+  };
+  const tick = createMonitor(f.deps);
+  await tick();
+  await tick();
+  assert.deepEqual([f.sent[0][0].id, f.sent[0][0].paused, f.sent[0][0].detect], ["a", true, false]);
+  assert.deepEqual(f.added, [["a", 2]]);
+  assert.deepEqual([f.samples, f.events], [[], []]);
+  assert.deepEqual([sourceState("a").state, sourceState("a").count, sourceState("a").error], ["paused", 0, null]);
 });

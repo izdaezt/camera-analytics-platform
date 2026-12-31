@@ -12,6 +12,12 @@ export type KindFilter = "all" | "person" | "vehicle";
 
 const oneOf = <T extends string>(list: readonly T[], value: unknown) => (list.includes(value as T) ? (value as T) : null);
 
+/** Khung [x, y, rộng, cao] theo tỉ lệ 0..1; thiếu (dịch vụ AI cũ) hoặc sai thì rỗng. */
+export const boxOf = (value: unknown): number[] =>
+  Array.isArray(value) && value.length === 4 && value.every((v) => typeof v === "number" && v >= 0 && v <= 1) && value[2] > 0 && value[3] > 0
+    ? value
+    : [];
+
 /** Trường thiếu (dịch vụ AI cũ) hoặc lạ: coi là người, không rõ hướng. */
 export const sightingFields = (s: { kind?: unknown; direction?: unknown; side?: unknown }) => ({
   kind: oneOf(KINDS, s.kind) ?? "person",

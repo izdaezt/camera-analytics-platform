@@ -43,11 +43,27 @@ export function addDays(day: string, days: number) {
   return date.toISOString().slice(0, 10);
 }
 
-/** Thời điểm UTC ứng với 00:00 của ngày YYYY-MM-DD theo múi giờ. */
-export function startOfDay(day: string, timeZone = appTimezone()) {
-  const guess = Date.parse(`${day}T00:00:00Z`);
+/** Giờ địa phương viết như thể là UTC (mili giây) đổi ra thời điểm thật. */
+function fromWallClock(guess: number, timeZone: string) {
   const first = guess - offsetMs(guess, timeZone);
   return new Date(guess - offsetMs(first, timeZone));
+}
+
+/** Thời điểm UTC ứng với 00:00 của ngày YYYY-MM-DD theo múi giờ. */
+export const startOfDay = (day: string, timeZone = appTimezone()) => fromWallClock(Date.parse(`${day}T00:00:00Z`), timeZone);
+
+/** Giá trị cho ô datetime-local: YYYY-MM-DDTHH:mm:ss theo múi giờ. */
+export function localDateTime(date: Date, timeZone = appTimezone()) {
+  const p = localParts(date, timeZone);
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}`;
+}
+
+/** Ngược lại của localDateTime (ô datetime-local bỏ phần giây khi là 00). null = không hợp lệ. */
+export function parseLocalDateTime(value: string, timeZone = appTimezone()) {
+  const match = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/.exec(value);
+  if (!match || !isDateString(match[1])) return null;
+  const [, day, hour, minute, second = "00"] = match;
+  return fromWallClock(Date.parse(`${day}T${hour}:${minute}:${second}Z`), timeZone);
 }
 
 export const endOfDay = (day: string, timeZone = appTimezone()) => new Date(startOfDay(addDays(day, 1), timeZone).getTime() - 1);

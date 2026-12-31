@@ -35,6 +35,7 @@ export type CameraSetupRow = CameraRow & {
   rtspUrl: string | null;
   rtspUser: string | null;
   hasPassword: boolean;
+  nxCameraId: string | null;
   groups: { id: string; name: string }[];
 };
 
@@ -44,7 +45,7 @@ export async function listCameraSetup(): Promise<CameraSetupRow[]> {
     db.camera.findMany({
       select: {
         id: true, name: true, location: true, crowdThreshold: true, linePosition: true, active: true, detect: true,
-        source: true, rtspUrl: true, rtspUser: true, analyzeFps: true, liveFps: true,
+        source: true, rtspUrl: true, rtspUser: true, analyzeFps: true, liveFps: true, nxCameraId: true,
         groups: { select: { id: true, name: true }, orderBy: { name: "asc" } },
       },
       orderBy: { name: "asc" },

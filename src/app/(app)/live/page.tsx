@@ -27,7 +27,7 @@ export default async function MonitorPage({ searchParams }: { searchParams: Prom
       ) : initial.cameras.length === 0 ? (
         <EmptyState icon={Cctv} title={t("emptyGroup")}>{toCameras}</EmptyState>
       ) : (
-        <MonitorBoard key={group.id} groupId={group.id} initial={initial} serverless={Boolean(process.env.VERCEL)} canViewImages={can(user, "events.view")} />
+        <MonitorBoard key={group.id} groupId={group.id} initial={initial} serverless={Boolean(process.env.VERCEL)} canViewImages={can(user, "events.view")} canManage={manage} />
       )}
     </>
   );

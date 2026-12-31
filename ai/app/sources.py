@@ -70,6 +70,8 @@ class Config:
     fps: float | None = field(default=None, compare=False)
     live_fps: float | None = field(default=None, compare=False)
     detect: bool = field(default=True, compare=False)  # False: chỉ phát hình, không chạy model
+    # True: không đọc camera. Giữ nguyên nguồn để lượt chưa xác nhận và người đang bám không mất.
+    paused: bool = field(default=False, compare=False)
 
     def __repr__(self) -> str:  # không bao giờ in địa chỉ hay mật khẩu
         return f"Config(id={self.id!r})"
@@ -179,16 +181,28 @@ def snapshot_of(image, box) -> str | None:
     return None if data is None else base64.b64encode(data).decode()
 
 
-def sightings(image, before: tracking.State, after: tracking.State) -> dict[int, dict]:
-    """Ảnh cho mỗi đối tượng vừa được xác nhận, theo trackId; giữ tới khi lượt được báo."""
+def ratios(box) -> list[float]:
+    """Khung (x, y, rộng, cao) theo tỉ lệ khung hình, cắt cho nằm trong hình."""
+    x, y, w, h = (float(v) for v in box)
+    left, top = min(max(x, 0.0), 1.0), min(max(y, 0.0), 1.0)
+    return [round(v, 4) for v in (left, top, max(min(x + w, 1.0) - left, 0.0), max(min(y + h, 1.0) - top, 0.0))]
+
+
+def sightings(image, before: tracking.State, after: tracking.State, read_at: float) -> dict[int, dict]:
+    """Ảnh và khung bao cho mỗi đối tượng vừa được xác nhận, theo trackId; giữ tới khi lượt được báo.
+
+    `read_at`: lúc khung này được chụp theo time.monotonic. `at` là giờ tường của đúng lúc đó, không phải lúc
+    nhận diện xong (khung chờ trong hàng đợi lâu hay mau tuỳ tải).
+    """
     known = {t.id for t in before.tracks if t.confirmed}
     found = {}
+    at = time.time() - (time.monotonic() - read_at)
     for track in after.tracks:
         if not track.confirmed or track.id in known:
             continue
         data = snapshot_of(image, track.box)
         if data is not None:
-            found[track.id] = {"at": time.time(), "image": data}
+            found[track.id] = {"at": at, "image": data, "box": ratios(track.box)}
     return found
 
 
@@ -428,13 +442,22 @@ class Source:
         seq = 0
         playout = Playout(LIVE_DELAY, limit=LIVE_DELAY_MAX)
         while not self.stopped.is_set():
+            if self.config.paused:
+                if self.state != "paused":
+                    log.info("Camera %s: tạm dừng", self.config.id)
+                    self._set("paused")
+                delay = 1.0
+                self.stopped.wait(0.2)
+                continue
+            if self.state == "paused":
+                self._set("connecting")
             capture = None
             try:
                 capture = open_capture(url)
                 due = show_at = count_at = 0.0
                 last_pts, timed = None, None
                 playout.reset()
-                while capture.isOpened() and not self.stopped.is_set():
+                while capture.isOpened() and not self.stopped.is_set() and not self.config.paused:
                     if not capture.grab():  # đọc hết mọi khung để luôn ở khung mới nhất
                         break
                     now = time.monotonic()
@@ -491,6 +514,8 @@ class Source:
                     capture.release()
             if self.stopped.is_set():
                 return
+            if self.config.paused:  # tạm dừng không phải mất kết nối
+                continue
             if self.state != "error":
                 log.warning("Camera %s: mất kết nối, sẽ thử lại", self.config.id)
             self._set("error", E_CONNECT)
@@ -558,7 +583,7 @@ class Source:
                     if not self.config.detect:  # tắt trong lúc đang đếm: bỏ cả kết quả lẫn lượt
                         continue
                     try:
-                        shots.update(sightings(image, tracks, found[0]))
+                        shots.update(sightings(image, tracks, found[0], read_at))
                     except Exception as exc:  # thiếu ảnh không được làm mất lượt
                         log.warning("Camera %s: lỗi tạo ảnh lượt (%s)", self.config.id, type(exc).__name__)
                     tracks, boxes, ids = found
@@ -583,11 +608,13 @@ class Source:
         """newPeople, newVehicles và sightings theo `Tally.take`."""
         tally = self.tally.take(ack)
         with self.cond:
-            detect = self.config.detect
+            paused, detect = self.config.paused, self.config.detect and not self.config.paused
             failed = detect and self.state == "running" and self.problem
+            state, error = ("error", self.problem) if failed else (self.state, self.error)
+            if paused:  # luồng đọc chưa kịp dừng cũng báo tạm dừng
+                state, error = "paused", None
             return {
-                "id": self.config.id, "state": "error" if failed else self.state,
-                "error": self.problem if failed else self.error, "count": self.count if detect else 0,
+                "id": self.config.id, "state": state, "error": error, "count": self.count if detect else 0,
                 **tally, "width": self.width, "height": self.height, "updatedAt": self.updated,
             }
 

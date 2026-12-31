@@ -124,6 +124,42 @@ export const ERRORS_EN: Record<string, string> = {
   "Tên model từ 1 đến 100 ký tự": "Model name must be 1 to 100 characters",
   "File không phải model ONNX": "The file is not an ONNX model",
 
+  "ID camera trong Nx không hợp lệ (dạng UUID, ví dụ 13bbe255-ab22-2031-2144-01aa6d8874b4)": "Invalid Nx camera ID (a UUID, for example 13bbe255-ab22-2031-2144-01aa6d8874b4)",
+  "Loại sự kiện không hợp lệ": "Invalid event type",
+  "Loại gửi không hợp lệ": "Invalid data type",
+  "Không chuẩn bị được Event Rule cho analytics event trên Nx (HTTP {status}) {detail}": "Could not prepare the analytics Event Rule in Nx (HTTP {status}) {detail}",
+  "Event Rule AI Camera - analytics event đang tắt trên Nx: bật lại rồi gửi lại": "The Event Rule AI Camera - analytics event is disabled in Nx: enable it and send again",
+  "Chọn ít nhất một loại để gửi": "Choose at least one type to send",
+  "Chưa cấu hình integration của Nx: đặt NX_INTEGRATION_USER, NX_INTEGRATION_PASSWORD trong .env rồi khởi động lại web":
+    "The Nx integration is not configured: set NX_INTEGRATION_USER, NX_INTEGRATION_PASSWORD in .env and restart the web app",
+  "Nx từ chối đăng nhập integration: kiểm tra NX_INTEGRATION_USER, NX_INTEGRATION_PASSWORD":
+    "Nx rejected the integration sign-in: check NX_INTEGRATION_USER and NX_INTEGRATION_PASSWORD",
+  "Máy chủ Nx chưa có integration AI Camera: đăng ký theo docs/NX_API.md": "The Nx server has no AI Camera integration: register it as described in docs/NX_API.md",
+  "Nx đã nhận object nhưng không nhận ảnh thu nhỏ, gửi lại sẽ tạo thêm object (bestShot HTTP {status}) {detail}":
+    "Nx accepted the object but not its thumbnail; sending again creates another object (bestShot HTTP {status}) {detail}",
+  "Thiếu tiêu đề": "Title is required",
+  "tiêu đề quá dài": "Title is too long",
+  "mô tả quá dài": "Description is too long",
+  "Thiếu thời gian": "Time is required",
+  "thời gian quá dài": "Invalid time",
+  "Thời gian không hợp lệ": "Invalid time",
+  "Chưa cấu hình Nx: đặt NX_URL, NX_USER, NX_PASSWORD trong .env rồi khởi động lại web":
+    "Nx is not configured: set NX_URL, NX_USER, NX_PASSWORD in .env and restart the web app",
+  "NX_URL không hợp lệ (dạng https://may-chu:7001)": "NX_URL is invalid (use https://server:7001)",
+  "Camera này chưa khai ID trong Nx. Vào trang Camera, sửa camera và điền ô ID camera trong Nx":
+    "This camera has no Nx ID. Edit it on the Cameras page and fill in Camera ID in Nx",
+  "Nx từ chối đăng nhập: kiểm tra NX_USER, NX_PASSWORD (tài khoản Local của máy chủ, không phải Nx Cloud)":
+    "Nx rejected the sign-in: check NX_USER and NX_PASSWORD (a Local server account, not Nx Cloud)",
+  "Tài khoản Nx không đủ quyền (HTTP {status}) {detail}": "The Nx account does not have permission (HTTP {status}) {detail}",
+  "Nx không nhận sự kiện (HTTP {status}) {detail}": "Nx did not accept the event (HTTP {status}) {detail}",
+  "NX_URL không trả lời như máy chủ Nx Witness (HTTP {status}): kiểm tra địa chỉ và cổng":
+    "NX_URL does not answer like an Nx Witness server (HTTP {status}): check the address and port",
+  "Máy chủ Nx không trả lời kịp. Kiểm tra bên Nx trước khi gửi lại vì sự kiện có thể đã được tạo":
+    "The Nx server did not answer in time. Check Nx before sending again, the event may already exist",
+  "Chứng chỉ HTTPS của máy chủ Nx không được tin cậy ({code}). Nếu đúng là chứng chỉ tự ký của máy chủ Nx này, đặt NX_TLS_INSECURE=true trong .env":
+    "The Nx server's HTTPS certificate is not trusted ({code}). If it really is this Nx server's self-signed certificate, set NX_TLS_INSECURE=true in .env",
+  "Không kết nối được máy chủ Nx ({code}): kiểm tra NX_URL, cổng và mạng": "Cannot connect to the Nx server ({code}): check NX_URL, the port and the network",
+
   "Dịch vụ AI không phản hồi": "The AI service is not responding",
   "Dịch vụ AI trả lỗi": "The AI service returned an error",
   "Nguồn yêu cầu không hợp lệ": "Invalid request origin",

@@ -29,7 +29,7 @@ export function ActionForm({
 }: {
   action: (prev: ActionResult | null, form: FormData) => Promise<ActionResult>;
   onSuccess?: () => void;
-  success?: string;
+  success?: string | null; // null: không báo, form tự hiện kết quả
   submitLabel?: string;
   extend?: (form: FormData) => void;
   resetOnSuccess?: boolean;
@@ -52,7 +52,7 @@ export function ActionForm({
           try {
             const result = await action(null, form);
             if (!result.ok) return setError(result.error);
-            toast.success(success ?? t("saved"));
+            if (success !== null) toast.success(success ?? t("saved"));
             if (resetOnSuccess) element.reset();
             onSuccess?.();
           } catch (e) {

@@ -1,12 +1,14 @@
 import { formatDateTime } from "@/components/labels";
 import { getLocale } from "@/i18n/server";
-import { apiUser } from "@/lib/auth";
+import { apiUser, can } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { tr } from "@/lib/errors-server";
 import { isUuid } from "@/lib/ids";
+import { nxIntegration, nxTimeOffsetMs } from "@/lib/nx";
 import { jsonError } from "@/lib/request";
 import { sightingDay } from "@/lib/sighting-day";
 import { kindWhere, NEWEST_FIRST, olderThan, sightingFields } from "@/lib/sightings";
+import { localDateTime } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 
@@ -28,11 +30,14 @@ export async function GET(request: Request) {
   const last = before === null ? null : await db.personSighting.findFirst({ where: { id: before, cameraId: camera }, select: { id: true, createdAt: true } });
   const rows = before !== null && !last ? [] : await db.personSighting.findMany({
     where: { cameraId: camera, ...kind, ...(range.createdAt && { createdAt: range.createdAt }), ...(last && olderThan(last)) },
-    select: { id: true, createdAt: true, kind: true, direction: true, side: true },
+    select: { id: true, createdAt: true, kind: true, direction: true, side: true, box: true },
     orderBy: [...NEWEST_FIRST],
     take: PAGE + 1,
   });
   const locale = await getLocale();
-  const items = rows.slice(0, PAGE).map((r) => ({ id: r.id, time: formatDateTime(r.createdAt, locale), ...sightingFields(r) }));
-  return Response.json({ items, more: rows.length > PAGE, day: range.day }, { headers: { "Cache-Control": "private, no-store" } });
+  // `at`: cùng giờ theo múi giờ ứng dụng, để điền sẵn ô thời gian khi gửi sang Nx.
+  const items = rows.slice(0, PAGE).map((r) => ({ id: r.id, time: formatDateTime(r.createdAt, locale), at: localDateTime(r.createdAt), hasBox: r.box.length === 4, ...sightingFields(r) }));
+  // Cho hộp gửi sang Nx, chỉ người được gửi: có tài khoản integration không (không trả tên, mật khẩu) và số bù giờ.
+  const nx = can(user, "cameras.manage") ? { integration: nxIntegration() !== null, offsetMs: nxTimeOffsetMs() } : undefined;
+  return Response.json({ items, more: rows.length > PAGE, day: range.day, nx }, { headers: { "Cache-Control": "private, no-store" } });
 }

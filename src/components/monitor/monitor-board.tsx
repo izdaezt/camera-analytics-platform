@@ -1,16 +1,22 @@
 "use client";
 
+import { Pause, Play } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { unstable_rethrow } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { toast } from "sonner";
+import { setCameraPaused, setGroupPaused } from "@/app/actions/cameras";
 import { LayoutPicker, useGridLayout } from "@/components/monitor/layout-picker";
 import { useLiveFeed } from "@/components/monitor/live-feed";
 import { RtspView } from "@/components/monitor/rtsp-view";
 import { Tile } from "@/components/monitor/tile";
 import { WebcamView } from "@/components/monitor/webcam-view";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDate } from "@/components/labels";
 import { useLocale, useT } from "@/i18n/client";
+import { common } from "@/i18n/messages/common";
 import { monitor } from "@/i18n/messages/monitor";
 import type { MonitorStatus } from "@/lib/contracts";
 import { GRID_CLASS } from "@/lib/monitor-layout";
@@ -19,10 +25,11 @@ import { cn } from "@/lib/utils";
 const REFRESH_MS = 2000;
 const ALERT_CAMERAS = 5;
 
-export function MonitorBoard({ groupId, initial, serverless, canViewImages }: {
-  groupId: string; initial: MonitorStatus; serverless: boolean; canViewImages: boolean;
+export function MonitorBoard({ groupId, initial, serverless, canViewImages, canManage }: {
+  groupId: string; initial: MonitorStatus; serverless: boolean; canViewImages: boolean; canManage: boolean;
 }) {
   const t = useT(monitor);
+  const tc = useT(common);
   const locale = useLocale();
   const layout = useGridLayout();
   const [status, setStatus] = useState(initial);
@@ -31,17 +38,23 @@ export function MonitorBoard({ groupId, initial, serverless, canViewImages }: {
   const [seen, setSeen] = useState<Record<string, number | null>>({});
   const report = useCallback((id: string, count: number | null) => setSeen((s) => (s[id] === count ? s : { ...s, [id]: count })), []);
 
+  // Số lần đã tạm dừng/chạy lại: trạng thái tải từ trước đó là cũ, bỏ qua để nút không nhảy ngược.
+  const changes = useRef(0);
+  const [pausing, startPausing] = useTransition();
+
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const controller = new AbortController();
     const refresh = async () => {
+      const before = changes.current;
       try {
         const response = await fetch(`/api/monitor?group=${encodeURIComponent(groupId)}`, {
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
         });
         if (response.status === 401) return setFailed("sessionExpired");
         if (!response.ok) throw new Error();
-        setStatus(await response.json());
+        const next: MonitorStatus = await response.json();
+        if (before === changes.current) setStatus(next);
         setFailed("");
       } catch {
         if (controller.signal.aborted) return;
@@ -56,7 +69,31 @@ export function MonitorBoard({ groupId, initial, serverless, canViewImages }: {
     };
   }, [groupId]);
 
-  const rtsp = status.cameras.filter((c) => c.source === "RTSP").map((c) => c.id).join();
+  /** Không có `cameraId` là mọi camera RTSP của nhóm. */
+  const setPaused = (paused: boolean, cameraId?: string) =>
+    startPausing(async () => {
+      try {
+        const result = await (cameraId ? setCameraPaused(cameraId, paused) : setGroupPaused(groupId, paused));
+        if (!result.ok) return void toast.error(result.error);
+        changes.current += 1;
+        setStatus((s) => ({
+          ...s,
+          cameras: s.cameras.map((c) =>
+            c.source === "RTSP" && (!cameraId || c.id === cameraId) && (c.state === "paused") !== paused
+              ? { ...c, state: paused ? "paused" : "connecting", error: null, count: null }
+              : c,
+          ),
+        }));
+      } catch (error) {
+        unstable_rethrow(error);
+        toast.error(tc("networkError"));
+      }
+    });
+  const pauseCamera = canManage ? (id: string, paused: boolean) => setPaused(paused, id) : undefined;
+
+  const rtspCameras = status.cameras.filter((c) => c.source === "RTSP");
+  const rtsp = rtspCameras.map((c) => c.id).join();
+  const pauseAll = canManage && !serverless && rtspCameras.length > 0;
   const feed = useLiveFeed(groupId, rtsp, !serverless);
 
   const countOf = (camera: MonitorStatus["cameras"][number]) =>
@@ -78,13 +115,26 @@ export function MonitorBoard({ groupId, initial, serverless, canViewImages }: {
         )}
         {/* Đổi bố cục chỉ đổi class của lưới: thẻ không bị dựng lại nên hình không ngắt. */}
         <div className="@container space-y-3">
-          <LayoutPicker value={layout} className="hidden flex-wrap justify-end gap-2 @md:flex" />
+          {/* Chung một hàng với nút chọn bố cục để lưới không bị đẩy xuống thêm. */}
+          <div className={cn("flex-wrap items-center justify-between gap-2", pauseAll ? "flex" : "hidden @md:flex")}>
+            {pauseAll && (
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" disabled={pausing || rtspCameras.every((c) => c.state === "paused")} onClick={() => setPaused(true)}>
+                  <Pause aria-hidden />{t("pauseAll")}
+                </Button>
+                <Button size="sm" variant="outline" disabled={pausing || rtspCameras.every((c) => c.state !== "paused")} onClick={() => setPaused(false)}>
+                  <Play aria-hidden />{t("resumeAll")}
+                </Button>
+              </div>
+            )}
+            <LayoutPicker value={layout} className="ml-auto hidden flex-wrap justify-end gap-2 @md:flex" />
+          </div>
           <ul className={cn("grid gap-3", GRID_CLASS[layout])}>
             {status.cameras.map((camera) => (
               <li key={camera.id} className="min-w-0">
-                <Tile camera={camera} count={countOf(camera)} canViewImages={canViewImages}>
+                <Tile camera={camera} count={countOf(camera)} canViewImages={canViewImages} canSend={canManage}>
                   {(head) => camera.source === "RTSP" ? (
-                    <RtspView camera={camera} head={head} feed={feed} serverless={serverless} onCount={report} />
+                    <RtspView camera={camera} head={head} feed={feed} serverless={serverless} onCount={report} onPause={pauseCamera} busy={pausing} />
                   ) : (
                     <WebcamView camera={camera} head={head} onCount={report} />
                   )}
@@ -106,7 +156,7 @@ export function MonitorBoard({ groupId, initial, serverless, canViewImages }: {
                   const crowded = count !== null && count >= camera.crowdThreshold;
                   return (
                     <li key={camera.id} className={cn("flex items-center justify-between gap-3 text-sm", crowded && "font-medium text-danger")}>
-                      <span className="min-w-0 [overflow-wrap:anywhere]">{camera.name}{crowded && ` · ${t("crowded")}`}{!camera.detect && ` · ${t("detectOff")}`}</span>
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{camera.name}{crowded && ` · ${t("crowded")}`}{!camera.detect && ` · ${t("detectOff")}`}{camera.state === "paused" && ` · ${t("paused")}`}</span>
                       <span className="text-lg tabular-nums">{count ?? "-"}</span>
                     </li>
                   );

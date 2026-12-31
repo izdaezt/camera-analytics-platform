@@ -1,5 +1,5 @@
 // Kết quả lượt gần nhất của vòng giám sát. Để trên globalThis vì instrumentation và route có thể nạp module riêng.
-export type SourceState = { state: "connecting" | "running" | "error"; error: string | null; count: number; at: number };
+export type SourceState = { state: "connecting" | "running" | "error" | "paused"; error: string | null; count: number; at: number };
 
 const STALE_MS = 15_000;
 const store = globalThis as unknown as { monitorStates?: Map<string, SourceState> };

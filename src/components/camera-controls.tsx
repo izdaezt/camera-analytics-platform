@@ -6,6 +6,7 @@ import { Copy, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { deleteCamera, saveCamera } from "@/app/actions/cameras";
 import { ActionForm, CheckField, ConfirmButton, Field, FormDialog } from "@/components/forms";
+import { NxCameraField } from "@/components/nx-camera-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -44,6 +45,8 @@ export function CameraDialog({ camera, copyOf, groups, serverless }: {
           <Field id="location" name="location" label={t("cameras.location")} maxLength={200} defaultValue={from?.location} />
           <Field id="crowdThreshold" name="crowdThreshold" type="number" min={1} max={10000} step={1} required label={t("cameras.thresholdLabel")} defaultValue={from?.crowdThreshold ?? 5} />
           <SourceFields camera={from} copy={Boolean(copyOf)} serverless={serverless} />
+          {/* Bản sao thường là kênh khác nên không chép ID Nx. */}
+          <NxCameraField defaultValue={camera?.nxCameraId ?? ""} />
           <fieldset className="min-w-0 space-y-2">
             <legend className="mb-2 text-sm font-medium">{m("groups")}</legend>
             {groups.length === 0 && <p className="text-sm text-muted-foreground">{m("cameraNoGroupsYet")}</p>}

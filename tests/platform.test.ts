@@ -42,10 +42,11 @@ test("mọi câu lỗi của phần v1 đều có bản tiếng Anh", () => {
   const files = [
     "src/lib/forms.ts", "src/lib/access-rules.ts", "src/lib/actor.ts", "src/lib/enroll.ts", "src/lib/images.ts", "src/lib/model-upload.ts",
     "src/lib/ai.ts", "src/lib/action.ts", "src/lib/decision.ts",
-    ...["cameras", "vehicles", "people", "roles", "users"].map((name) => `src/app/actions/${name}.ts`),
+    "src/lib/nx.ts",
+    ...["cameras", "vehicles", "people", "roles", "users", "nx"].map((name) => `src/app/actions/${name}.ts`),
   ];
   // Không phải câu báo lỗi: tên trường ghép vào câu, dòng log, nhãn lưu DB.
-  const notMessages = new Set(["họ tên", "biển số", "tên chủ xe", "tên camera", "vai trò", "tên vai trò", "đọc ảnh:", "Người đã xoá"]);
+  const notMessages = new Set(["họ tên", "biển số", "tên chủ xe", "tên camera", "vai trò", "tên vai trò", "tiêu đề", "thời gian", "đọc ảnh:", "Người đã xoá"]);
   const missing: string[] = [];
   for (const file of files) {
     const code = readFileSync(file, "utf8").split("\n").filter((line) => !line.trim().startsWith("//")).join("\n");

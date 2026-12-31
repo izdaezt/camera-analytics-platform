@@ -435,9 +435,14 @@ def test_sightings_one_picture_per_newly_counted_person():
     new = tracking.Track(2, (0.5, 0.2, 0.1, 0.3), seen=1.0, confirmed=True)
     tentative = tracking.Track(3, (0.8, 0.2, 0.1, 0.3), seen=1.0)
 
-    found = sources.sightings(image, tracking.State((old,)), tracking.State((old, new, tentative)))
+    # Khung được chụp 3 giây trước khi nhận diện xong: giờ của lượt là giờ chụp.
+    found = sources.sightings(image, tracking.State((old,)), tracking.State((old, new, tentative)), time.monotonic() - 3)
+
+    assert abs(found[2]["at"] - (time.time() - 3)) < 0.5
 
     assert list(found) == [2] and base64.b64decode(found[2]["image"])[:2] == b"\xff\xd8"
+    assert found[2]["box"] == [0.5, 0.2, 0.1, 0.3]  # đúng khung của đối tượng trong ảnh
+    assert sources.ratios((-0.1, 0.9, 0.3, 0.3)) == [0.0, 0.9, 0.2, 0.1]
     assert not image.any()  # khung gốc không bị vẽ đè
 
 
@@ -571,3 +576,76 @@ def test_more_than_64_cameras_are_accepted(client, monkeypatch):
     res = put(client, *[src(str(i)) for i in range(70)])
     assert res.status_code == 200
     assert sum(1 for s in res.json()["sources"] if s["state"] != "error") == config.MAX_SOURCES
+
+
+def test_pause_stops_reading_and_keeps_unsaved_counts(monkeypatch):
+    picture = scene.background()
+
+    class Capture:
+        def isOpened(self):
+            return True
+
+        def grab(self):
+            time.sleep(1 / 30)
+            return True
+
+        def retrieve(self):
+            return True, picture
+
+        def release(self):
+            released.append(None)
+
+    opened, released, calls = [], [], []
+
+    def infer(image, state, now):
+        calls.append(now)
+        boxes = [(0.4, 0.3, 0.2, 0.5)]  # một người đứng yên
+        state, ids, _, _ = tracking.update(state, boxes, None, now)
+        return state, boxes, ids
+
+    def config(paused):
+        return sources.Config("a", "rtsp://h/x", fps=15, live_fps=25, detect=not paused, paused=paused)
+
+    def wait(done):
+        deadline = time.time() + 10
+        while not done() and time.time() < deadline:
+            time.sleep(0.05)
+        assert done()
+
+    monkeypatch.setattr(sources, "open_capture", lambda url: opened.append(url) or Capture())
+    monkeypatch.setattr(tracking, "TRACK_TTL", 1.5)  # tạm dừng lâu hơn thời gian nhớ người
+    group = sources.Sources(lambda: None, threading.Semaphore(2), 4, 5, 2)
+    group.infer = infer
+    try:
+        group.sync([config(False)], {})
+        source = group.get("a")
+        wait(lambda: source.new == 1)
+
+        state = group.sync([config(True)], {})[0]
+        assert group.get("a") is source
+        assert (state["state"], state["error"], state["count"]) == ("paused", None, 0)
+        wait(lambda: len(released) == 1)
+        time.sleep(0.5)
+        ran = len(calls)
+        time.sleep(2.0)
+        assert len(calls) == ran and len(opened) == 1 and source.live(None) is None
+        state = group.sync([config(True)], {})[0]
+        assert state["newPeople"] == 1  # chưa xác nhận thì còn nguyên
+        ack = {"a": {"run": state["run"], "people": state["people"], "vehicles": 0, "sighting": 0}}
+        assert group.sync([config(True)], ack)[0]["newPeople"] == 0
+
+        group.sync([config(False)], ack)
+        wait(lambda: len(calls) > ran + 15)
+        state = group.sync([config(False)], ack)[0]
+        assert state["state"] == "running" and len(opened) == 2
+        assert (state["people"], state["newPeople"]) == (1, 0)  # người còn đứng đó không bị đếm lại
+    finally:
+        group.close()
+
+
+def test_source_created_paused_never_opens_camera(client, monkeypatch):
+    monkeypatch.setattr(sources, "open_capture", lambda _: pytest.fail("không được mở"))
+    put(client, src("a", paused=True))
+    time.sleep(0.5)
+    state = put(client, src("a", paused=True)).json()["sources"][0]
+    assert (state["state"], state["error"], state["count"]) == ("paused", None, 0)

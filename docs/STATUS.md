@@ -119,3 +119,32 @@ R1-R24 xong, đã đưa lên app (chế độ `scripts/gpu.sh`), sao lưu trư�
 ## 2026-12-29: chọn số cột lưới camera
 - /live có "Tự động" / "2 cột" / "3 cột" (nhớ bằng localStorage). QA đạt (`e2e/qa-grid-layout.spec.ts`). Chưa commit.
 - Còn nhẹ: 1280px 3 cột thẻ rộng khoảng 207px, chữ xuống nhiều dòng.
+
+## 2026-12-29: tạm dừng camera ở /live
+- Nút Tạm dừng/Chạy lại mỗi camera RTSP và Tạm dừng tất cả cho nhóm đang xem. Lưu ở `Camera.paused` (migration `camera_paused`, đã áp), quyền `cameras.manage`, có nhật ký.
+- Đã build lên app; QA đạt cả 5 AC (`e2e/qa-pause.spec.ts`). Chưa commit. Nút trên thẻ đè góc trên phải hình camera.
+- Còn mở: trang /cameras chưa hiện trạng thái tạm dừng; camera tạm dừng vẫn chiếm chỗ trong giới hạn số camera; AI khởi động lại lúc đang tạm dừng thì đối tượng còn trong khung có thể bị đếm lại.
+
+## 2026-12-30: nút Test đẩy sự kiện sang Nx Witness
+- Mỗi lượt có nút Test (loại đỏ/vàng/xanh, tiêu đề, mô tả, thời gian). Gửi `POST /rest/v4/events/generic`, camera gắn qua `Camera.nxCameraId`. Cấu hình `NX_*` trong .env. Đã build lên app; QA đạt (`e2e/qa-nx.spec.ts`). Chưa commit. Lỗi nhẹ: Esc bấm trong 0,2 giây đầu đóng cả hộp lịch sử.
+- Nx local 6.1.4: thêm 3 luật "AI Camera - do/vang/xanh" (luật đỏ bật Force Acknowledgment); luật generic mặc định nay bỏ qua source "AI-Camera-". Đỏ suy ra từ mã nguồn client Nx, chưa nhìn trên màn hình. Generic event không ra được màu vàng.
+- Camera đã gắn: 10556, 10557. Nx đang tắt ghi hình nên chưa tua lại được.
+
+### 30/12: API cho 5 tab của Nx (docs/NX_API.md)
+- Đã chạy thử trên Nx local, camera 10557: notification, bookmark (giờ lưu đúng mili giây); motion tự sinh khi ghi hình, không có API đẩy.
+- Event và Object: chờ chủ dự án đồng ý bật tạm `allowRegisteringIntegrations` để đăng ký integration. Chưa chạy thử.
+- Lệch giờ app so với video Nx: Nx muộn hơn khoảng 1-2 giây (6 lượt xe, -0,2 đến +2,6 giây). Chưa cộng bù.
+- Ghi hình camera 10557 đã bật tạm 18:11-18:14 để thử, rồi tắt lại như cũ.
+
+### 31/12: thử đủ 5 tab Nx và màu timeline (docs/NX_API.md)
+- Được chủ dự án yêu cầu: đã bật tạm `allowRegisteringIntegrations`, đăng ký + duyệt integration "AI Camera", rồi tắt lại. Tài khoản integration nằm trong `.env`.
+- Camera 10557: 3 xe thật (11:29:53, 11:31:05, 11:32:32) có notification, bookmark, object; motion tự sinh. Ảnh thu nhỏ Nx cắt đúng xe.
+- Analytics event: chưa được lưu (tạo Event Rule qua API bị từ chối). Chưa kiểm bằng mắt trên Nx Desktop.
+- Trên Nx còn lại: integration "AI Camera" đang bật cho camera 10557, 3 rule "AI Camera - do/vang/xanh". Ghi hình do chủ dự án bật.
+
+### 31/12: hộp Test cho chọn loại gửi (Notification, Bookmark, Object, Event)
+- Code xong; typecheck, `npm test` 108/108, pytest phần nguồn RTSP đạt. Chưa QA, chưa gửi thử vào Nx thật, chưa xem giao diện, chưa commit.
+- Cần khi chạy lại app: build web, áp migration `sighting_box` (`scripts\local.ps1 start` tự làm), khởi động lại cả dịch vụ AI để lượt mới có khung đối tượng.
+- Mọi loại cộng `NX_TIME_OFFSET_MS` (mặc định +250, tạm) vào giờ gửi. QA đo trên Nx thật: +250 trúng khung 7/10 lượt, -250 trúng 2/10.
+- Sửa sau QA (Object trượt ảnh thu nhỏ 0/6): giờ lượt lấy theo lúc đọc khung hình; bestShot gửi kèm ảnh của app (đã thử 2 object "TEST DEV" trên 10557, Nx lưu đúng ảnh). Cần QA đo lại giờ bù sau khi AI chạy bản mới.
+- Analytics event đã ghi được: cần Event Rule chọn camera bằng khoá `devices` (rule đã có trên Nx thật cho 10557). App tự tạo hoặc thêm camera khi gửi loại Event (`docs/NX_API.md`).

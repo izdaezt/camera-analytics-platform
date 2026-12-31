@@ -36,6 +36,35 @@ Cần Docker Desktop đang chạy. Lần đầu cần mạng (build, tải font 
 
 **Giới hạn do hình ảnh** (đo trên hình đêm thật): đèn pha chiếu thẳng vào camera thành quầng trắng, model gần như không thấy xe (điểm dưới 0,2), kể cả model lớn hơn (`yolox-m`, `yolox-l`) hay đầu vào 736x1280. Vật cao dưới khoảng 3-4% khung (xa) cũng bị sót. Muốn đếm được ban đêm: camera có chống loá (WDR/HLC), đặt nhìn chéo làn đường thay vì đối đầu đèn pha, đủ sáng, không phóng quá xa.
 
+## Nối Nx Witness (tuỳ chọn)
+
+Ở danh sách lượt (trang Giám sát), người có quyền `cameras.manage` thấy nút **Test** trên từng lượt: chọn loại gửi sang Nx (Notification, Bookmark, Object, Event), gắn camera tương ứng, mang thời điểm của lượt. Motion không gửi được: Nx tự tạo khi đang ghi hình.
+
+1. Trên Nx tạo tài khoản **Local** (không phải tài khoản Nx Cloud) được tạo sự kiện trên các camera cần gửi.
+2. Thêm vào `.env`, rồi dừng và chạy lại có build (`scripts\local.ps1 stop`, `scripts\local.ps1 start`; lệnh `start` tự áp migration `camera_nx_id`):
+
+| Biến | Ý nghĩa |
+|---|---|
+| `NX_URL` | ví dụ `https://192.168.1.20:7001`. Dùng `http` thì mật khẩu đi dạng chữ thường |
+| `NX_USER`, `NX_PASSWORD` | mật khẩu có `#`, `$` hay dấu cách thì đặt trong dấu nháy |
+| `NX_TLS_INSECURE` | `true` khi Nx dùng chứng chỉ tự ký. Chỉ bỏ kiểm chứng chỉ của kết nối tới Nx; lúc đó không chống được kẻ đứng giữa, chỉ dùng trong mạng tin cậy |
+| `NX_INTEGRATION_USER`, `NX_INTEGRATION_PASSWORD` | tài khoản của integration "AI Camera" (đăng ký và duyệt một lần, xem `docs/NX_API.md`). Cần cho Object và Event; trống thì hai loại đó không chọn được |
+| `NX_TIME_OFFSET_MS` | mili giây (được âm) cộng vào giờ gửi của mọi loại cho khớp video bên Nx. Mặc định 250 (tạm, độ lệch còn dao động: `docs/NX_API.md`); `0` = không cộng |
+
+   Bản Docker Compose chưa chuyển các biến này vào container web: thêm chúng vào `environment` của dịch vụ web trong `docker-compose.yml`.
+3. Trang Camera: sửa từng camera, bấm **Lấy danh sách camera từ Nx** và chọn (hoặc dán ID vào ô **ID camera trong Nx**).
+4. Trên Nx tạo Event Rule: sự kiện **Generic Event**, ô Source chứa `AI-Camera-red` (hoặc `-yellow`, `-green`), hành động **Show Desktop Notification**.
+5. Loại **Event (analytics)**: app tự tạo Event Rule `AI Camera - analytics event` (ghi vào Event Log) và thêm camera đang gửi vào đó, bằng `NX_USER` (cần quyền quản trị). Không phải tạo tay; rule bị tắt thì app báo lỗi.
+6. Loại **Object** và **Event**: nếu integration "AI Camera" đang tắt cho camera, app tự bật cho camera đó (bằng `NX_USER`, cần quyền sửa thiết bị) và để bật.
+
+**Object:** khung đối tượng lấy từ lượt (lưu từ migration `sighting_box`, `scripts\local.ps1 start` tự áp; cần khởi động lại cả dịch vụ AI). Lượt cũ không có khung thì gửi khung bằng cả hình. Ảnh thu nhỏ trên Nx là ảnh của lượt do app gửi, không cắt từ video; máy chủ Nx chạy ARM chưa nhận được ảnh này.
+
+**Màu:** API không có tham số chọn màu. Theo mã nguồn `networkoptix/nx_open` (tag 6.1.3, chưa nhìn tận mắt trên app Nx): Generic Event luôn ở mức `common` (xanh lá/thường); luật bật **Force Acknowledgment** thì thông báo thành mức `critical` (đỏ); không có cách ra vàng. Vậy loại vàng chỉ phân biệt được bằng chữ (Source), không bằng màu.
+
+**Thời gian:** lấy theo đồng hồ máy chạy app, nên máy này và máy chủ Nx cần đồng bộ giờ. Muốn tua tới được thì Nx phải đang ghi hình camera đó vào lúc ấy. Giờ đếm có thể trễ vài giây so với lúc người vừa xuất hiện; sửa được trong hộp thoại trước khi gửi.
+
+**API dùng** (chi tiết ở `docs/NX_API.md`): đăng nhập `/rest/v4/login/sessions` rồi `POST /rest/v4/events/generic`. Máy chủ cũ hơn 6.1 (trả 404) thì tự lùi về đăng nhập v3/v1 và `GET /api/createEvent`; nhánh lùi này mới thử bằng máy chủ giả.
+
 ## Dung lượng đĩa, hạn lưu và giới hạn container
 
 ### Ảnh lượt người (camera RTSP)

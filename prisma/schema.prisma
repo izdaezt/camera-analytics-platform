@@ -55,6 +55,8 @@ model Camera {
   analyzeFps     Int           @default(10) // số khung nhận diện mỗi giây (RTSP)
   liveFps        Int           @default(25) // số khung hiển thị trực tiếp mỗi giây (RTSP)
   detect         Boolean       @default(true) // tắt: chỉ xem hình, không nhận diện, không đếm, không cảnh báo
+  nxCameraId     String? // ID camera này bên Nx Witness (UUID), để gửi sự kiện đúng camera
+  paused         Boolean       @default(false) // RTSP tạm dừng ở trang Giám sát: AI không đọc camera, không đếm, không cảnh báo
   groups         CameraGroup[]
   peopleDaily    PeopleDaily[]
   sightings      PersonSighting[]
@@ -106,6 +108,7 @@ model PersonSighting {
   kind      String   @default("person") // person | bicycle | motorcycle | car | bus | truck
   direction String? // left | right | toward | away
   side      String? // nửa khung: left | right
+  box       Float[]  @default([]) // khung đối tượng [x, y, rộng, cao], tỉ lệ 0..1 của ảnh; rỗng = không có
   createdAt DateTime @default(now())
 
   @@index([cameraId, createdAt])

@@ -2,7 +2,7 @@
 import type { AiSighting } from "./ai";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
-import { sightingFields } from "./sightings";
+import { boxOf, sightingFields } from "./sightings";
 import { localDate } from "./time";
 
 export type Mark = { run: string; people: number; sighting: number; vehicles: number };
@@ -59,7 +59,7 @@ export const addVehicles = (cameraId: string, count: number, now = new Date(), f
 /** SIGHTING_PHOTOS=false: chỉ đếm lượt, không lưu ảnh. */
 export const sightingPhotos = () => !["false", "0", "off", "no"].includes((process.env.SIGHTING_PHOTOS ?? "").trim().toLowerCase());
 
-const row = (cameraId: string, s: AiSighting) => ({ cameraId, createdAt: new Date(s.at * 1000), snapshot: new Uint8Array(Buffer.from(s.image, "base64")), ...sightingFields(s) });
+const row = (cameraId: string, s: AiSighting) => ({ cameraId, createdAt: new Date(s.at * 1000), snapshot: new Uint8Array(Buffer.from(s.image, "base64")), box: boxOf(s.box), ...sightingFields(s) });
 
 export async function addSightings(cameraId: string, sightings: AiSighting[], run?: string) {
   if (!sightingPhotos()) return;

@@ -15,8 +15,8 @@ export const ONLINE = "border-success/40 text-success";
 // Hàng đầu thẻ: khung hình biết trạng thái của mình, thẻ biết tên và ngưỡng.
 export type TileHead = (status: React.ReactNode) => React.ReactNode;
 
-export function Tile({ camera, count, canViewImages, children }: {
-  camera: MonitorStatus["cameras"][number]; count: number | null; canViewImages: boolean; children: (head: TileHead) => React.ReactNode;
+export function Tile({ camera, count, canViewImages, canSend, children }: {
+  camera: MonitorStatus["cameras"][number]; count: number | null; canViewImages: boolean; canSend: boolean; children: (head: TileHead) => React.ReactNode;
 }) {
   const t = useT(monitor);
   const crowded = count !== null && count >= camera.crowdThreshold;
@@ -48,7 +48,7 @@ export function Tile({ camera, count, canViewImages, children }: {
             <div className={stat}>
               <dt className={label}>{t("totalToday")}</dt>
               {canViewImages && camera.source === "RTSP" ? (
-                <SightingStat cameraId={camera.id} name={camera.name} total={camera.total} kind="person" testId="total" />
+                <SightingStat cameraId={camera.id} name={camera.name} total={camera.total} kind="person" testId="total" canSend={canSend} />
               ) : (
                 <dd className={value} data-testid="total">{camera.total}</dd>
               )}
@@ -58,7 +58,7 @@ export function Tile({ camera, count, canViewImages, children }: {
               <div className={stat}>
                 <dt className={label}>{t("vehiclesToday")}</dt>
                 {canViewImages ? (
-                  <SightingStat cameraId={camera.id} name={camera.name} total={camera.vehicles} kind="vehicle" testId="vehicles" />
+                  <SightingStat cameraId={camera.id} name={camera.name} total={camera.vehicles} kind="vehicle" testId="vehicles" canSend={canSend} />
                 ) : (
                   <dd className={value} data-testid="vehicles">{camera.vehicles}</dd>
                 )}

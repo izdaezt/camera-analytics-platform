@@ -4,6 +4,12 @@ import { defineMessages } from "../core";
 export const cameraMessages = defineMessages({
   vi: {
     source: "Nguồn hình",
+    nxCameraId: "ID camera trong Nx",
+    nxCameraIdHint: "Tuỳ chọn. UUID của camera này bên Nx Witness, dùng khi gửi sự kiện từ danh sách lượt.",
+    nxLoad: "Lấy danh sách camera từ Nx",
+    nxLoading: "Đang lấy danh sách...",
+    nxPick: "Chọn camera Nx",
+    nxNoCameras: "Máy chủ Nx chưa có camera nào.",
     sourceBrowser: "Webcam (trình duyệt)",
     sourceRtsp: "RTSP",
     url: "Địa chỉ RTSP",
@@ -43,6 +49,12 @@ export const cameraMessages = defineMessages({
   },
   en: {
     source: "Video source",
+    nxCameraId: "Camera ID in Nx",
+    nxCameraIdHint: "Optional. This camera's UUID in Nx Witness, used when sending an event from the count history.",
+    nxLoad: "Get the camera list from Nx",
+    nxLoading: "Getting the list...",
+    nxPick: "Choose an Nx camera",
+    nxNoCameras: "The Nx server has no cameras yet.",
     sourceBrowser: "Webcam (browser)",
     sourceRtsp: "RTSP",
     url: "RTSP address",

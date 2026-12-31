@@ -34,7 +34,7 @@ export type MonitorStatus = {
   cameras: (MonitorCamera & {
     total: number; // lượt người, xe máy, xe đạp hôm nay
     vehicles: number; // lượt ô tô, xe buýt, xe tải hôm nay
-    state: "connecting" | "running" | "error" | null; // null = camera webcam, máy chủ không đọc
+    state: "connecting" | "running" | "error" | "paused" | null; // null = camera webcam, máy chủ không đọc
     error: string | null;
     count: number | null; // số người máy chủ đang thấy; null = không biết
   })[];
@@ -88,7 +88,9 @@ Checkbox gửi "on"; ô trống nghĩa là null.
                                deleteFace(id: string): Promise<ActionResult>
                                deletePerson(id: string): Promise<ActionResult>
   src/app/actions/vehicles.ts: saveVehicle (plate,ownerName,personId,type,status,validUntil), deleteVehicle(id)
-  src/app/actions/cameras.ts:  saveCamera (name,location,crowdThreshold,linePosition (0..1, trống = tắt),active,detect), deleteCamera(id)
+  src/app/actions/cameras.ts:  saveCamera (name,location,crowdThreshold,linePosition (0..1, trống = tắt),active,detect), deleteCamera(id),
+                              setCameraPaused(id, paused), setGroupPaused(groupId, paused)
+  src/app/actions/nx.ts:       sendNxTestEvent (sightingId,types: nhiều giá trị notification|bookmark|object|event,level red|yellow|green,title,description,time YYYY-MM-DDTHH:mm:ss; trả {ok,results:[{type,error?}]}), getNxCameras()
   src/app/actions/users.ts:    saveUser (email,name,roleId,active,password: bắt buộc khi tạo, ≥ 8 ký tự; trống khi sửa = giữ nguyên), deleteUser(id)
   src/app/actions/roles.ts:    saveRole (name, permissions: nhiều giá trị), deleteRole(id)
   src/app/actions/models.ts:   downloadModel(id), activateModel(id), deleteModel(id)

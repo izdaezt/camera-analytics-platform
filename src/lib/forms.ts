@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { UserError } from "./errors";
 import { isUuid } from "./ids";
+import { normalizeNxCameraId, NX_LEVELS, NX_TYPES } from "./nx-event";
 import { normalizePlate } from "./plate";
 import { splitRtspUrl } from "./rtsp-url";
 import { endOfDay, isDateString, startOfDay } from "./time";
@@ -66,6 +67,13 @@ export const cameraSchema = z
     clearPassword: checkbox,
     groupIds: z.array(idSchema).max(100, "Quá nhiều nhóm").default([]),
     cloneFrom: optionalId, // camera gốc khi nhân bản
+    nxCameraId: optional(
+      z.string().transform((value, ctx) => {
+        const id = normalizeNxCameraId(value);
+        if (!id) ctx.addIssue({ code: "custom", message: "ID camera trong Nx không hợp lệ (dạng UUID, ví dụ 13bbe255-ab22-2031-2144-01aa6d8874b4)" });
+        return id;
+      }),
+    ),
     analyzeFps: z.coerce.number("Tốc độ nhận diện không hợp lệ").int("Tốc độ nhận diện phải là số nguyên").min(1, "Tốc độ nhận diện từ 1 đến 15").max(15, "Tốc độ nhận diện từ 1 đến 15").default(10),
     liveFps: z.coerce.number("Tốc độ hiển thị không hợp lệ").int("Tốc độ hiển thị phải là số nguyên").min(5, "Tốc độ hiển thị từ 5 đến 30").max(30, "Tốc độ hiển thị từ 5 đến 30").default(25),
   })
@@ -86,6 +94,20 @@ export const cameraSchema = z
     if (`${user}${password}`.includes("\0")) return fail("Tên đăng nhập hoặc mật khẩu camera không hợp lệ");
     return { ...camera, rtspUrl: parts.url, rtspUser: user || null, rtspPassword: password || null, clearPassword };
   });
+
+/** Gửi một lượt phát hiện sang Nx. Camera lấy theo lượt ở máy chủ, không nhận từ trình duyệt. */
+export const nxEventSchema = z.object({
+  sightingId: idSchema,
+  types: z
+    .array(z.enum(NX_TYPES, "Loại gửi không hợp lệ"))
+    .min(1, "Chọn ít nhất một loại để gửi")
+    .transform((chosen) => NX_TYPES.filter((type) => chosen.includes(type))), // bỏ trùng, giữ thứ tự cố định
+  // Màu chỉ áp cho notification: không chọn notification thì ô màu không được gửi lên.
+  level: z.enum(NX_LEVELS, "Loại sự kiện không hợp lệ").default("red"),
+  title: text("tiêu đề", 200),
+  description: z.string().trim().max(2000, "mô tả quá dài").default(""),
+  time: text("thời gian", 30),
+});
 
 export const cameraGroupSchema = z.object({
   id: optionalId,

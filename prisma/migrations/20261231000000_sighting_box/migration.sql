@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "PersonSighting" ADD COLUMN     "box" DOUBLE PRECISION[] DEFAULT ARRAY[]::DOUBLE PRECISION[];

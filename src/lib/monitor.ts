@@ -7,13 +7,13 @@ import { thumbnail } from "./images";
 import { addPeople, addSightings, addVehicles } from "./monitor-people";
 import { sourceStates } from "./monitor-state";
 
-export type RtspCamera = { id: string; rtspUrl: string | null; rtspUser: string | null; rtspSecret: string | null; crowdThreshold: number; analyzeFps: number; liveFps: number; detect: boolean };
+export type RtspCamera = { id: string; rtspUrl: string | null; rtspUser: string | null; rtspSecret: string | null; crowdThreshold: number; analyzeFps: number; liveFps: number; detect: boolean; paused: boolean };
 
 export const defaultMonitorDeps = {
   cameras: (): Promise<RtspCamera[]> =>
     db.camera.findMany({
       where: { active: true, source: "RTSP" },
-      select: { id: true, rtspUrl: true, rtspUser: true, rtspSecret: true, crowdThreshold: true, analyzeFps: true, liveFps: true, detect: true },
+      select: { id: true, rtspUrl: true, rtspUser: true, rtspSecret: true, crowdThreshold: true, analyzeFps: true, liveFps: true, detect: true, paused: true },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }], // quá giới hạn của AI thì luôn là các camera mới nhất bị báo lỗi
     }),
   putSources: aiPutSources,
@@ -46,7 +46,7 @@ export function createMonitor(deps: MonitorDeps = defaultMonitorDeps) {
     const report = (stage: string, error: unknown) => problems.add(`giám sát: ${stage} lỗi (${describe(error)})`);
     const states = sourceStates();
     const now = deps.now();
-    const setState = (id: string, state: "connecting" | "running" | "error", error: string | null = null, count = 0) =>
+    const setState = (id: string, state: AiSourceStatus["state"], error: string | null = null, count = 0) =>
       states.set(id, { state, error, count, at: now.getTime() });
 
     try {
@@ -61,13 +61,22 @@ export function createMonitor(deps: MonitorDeps = defaultMonitorDeps) {
           setState(camera.id, "error", "errorNoUrl");
           continue;
         }
+        let password = "";
         try {
-          const password = camera.rtspSecret ? deps.decrypt(camera.rtspSecret) : "";
-          sources.push({ id: camera.id, url: camera.rtspUrl, username: camera.rtspUser ?? "", password, fps: camera.analyzeFps, liveFps: camera.liveFps, detect: camera.detect });
+          if (camera.rtspSecret) password = deps.decrypt(camera.rtspSecret);
         } catch (error) {
-          setState(camera.id, "error", "errorSecret");
           report("giải mã mật khẩu camera", error);
+          // Camera tạm dừng vẫn phải gửi: AI bỏ nguồn thiếu cùng lượt chưa ghi của nó.
+          if (!camera.paused) {
+            setState(camera.id, "error", "errorSecret");
+            continue;
+          }
         }
+        // Tạm dừng vẫn gửi nguồn để AI giữ lượt chưa được xác nhận; `detect` tắt để không đếm thêm.
+        sources.push({
+          id: camera.id, url: camera.rtspUrl, username: camera.rtspUser ?? "", password, fps: camera.analyzeFps, liveFps: camera.liveFps,
+          detect: camera.detect && !camera.paused, paused: camera.paused,
+        });
       }
 
       let statuses: AiSourceStatus[] = [];
@@ -84,9 +93,11 @@ export function createMonitor(deps: MonitorDeps = defaultMonitorDeps) {
           const camera = byId.get(status.id);
           if (!camera) return;
           // Tắt nhận diện: camera vẫn được đọc để xem hình, nhưng không đếm, không ghi mẫu, không cảnh báo.
-          setState(camera.id, status.state, status.error, camera.detect ? status.count : 0);
+          const watching = camera.detect && !camera.paused;
+          if (camera.paused) setState(camera.id, "paused");
+          else setState(camera.id, status.state, status.error, watching ? status.count : 0);
 
-          // Lượt và ảnh đã đếm được ghi cả khi camera vừa tắt nhận diện hay mất kết nối: AI chỉ đếm lúc đang bật.
+          // Lượt và ảnh đã đếm được ghi cả khi camera vừa tạm dừng, tắt nhận diện hay mất kết nối: AI chỉ đếm lúc đang bật.
           // Ghi lỗi thì không xác nhận, lượt sau AI trả lại.
           let ack = acks.get(camera.id);
           if (status.run && ack?.run !== status.run) {
@@ -117,7 +128,7 @@ export function createMonitor(deps: MonitorDeps = defaultMonitorDeps) {
               report("ghi ảnh lượt", error);
             }
           }
-          if (!camera.detect || status.state !== "running") return;
+          if (!watching || status.state !== "running") return;
           try {
             await deps.sampleCrowd(camera.id, status.count, now);
             if (status.count < camera.crowdThreshold) return;

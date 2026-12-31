@@ -2,6 +2,7 @@
 
 import { Images, LayoutGrid, Table2 } from "lucide-react";
 import { useRef, useState } from "react";
+import { NxTestButton, type NxOptions } from "@/components/monitor/nx-test";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -9,7 +10,7 @@ import { useT } from "@/i18n/client";
 import { monitor } from "@/i18n/messages/monitor";
 import { groupOf, type Direction, type Kind, type KindFilter, type Side } from "@/lib/sightings";
 
-type Sighting = { id: string; time: string; kind: Kind; direction: Direction | null; side: Side | null };
+type Sighting = { id: string; time: string; at: string; kind: Kind; direction: Direction | null; side: Side | null; hasBox: boolean };
 type Filter = { today: boolean; kind: KindFilter };
 type View = "grid" | "table";
 
@@ -17,12 +18,14 @@ const VIEW_KEY = "sightingView";
 const FILTERS = { all: "filterAll", person: "filterPerson", vehicle: "filterVehicle" } as const;
 
 /** Số lượt hôm nay của một loại và nút mở lịch sử (thời gian, loại, hướng, ảnh) lọc sẵn đúng loại đó. */
-export function SightingStat({ cameraId, name, total, kind, testId }: {
+export function SightingStat({ cameraId, name, total, kind, testId, canSend }: {
   cameraId: string; name: string; total: number; kind: "person" | "vehicle"; testId: string;
+  canSend: boolean; // được gửi lượt sang Nx (máy chủ vẫn kiểm quyền khi gửi)
 }) {
   const t = useT(monitor);
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Sighting[]>([]);
+  const [nx, setNx] = useState<NxOptions>(); // chỉ có với người được gửi sang Nx
   const [more, setMore] = useState(false);
   const [state, setState] = useState<"loading" | "failed" | "ready">("loading");
   const [filter, setFilter] = useState<Filter>({ today: true, kind });
@@ -40,11 +43,12 @@ export function SightingStat({ cameraId, name, total, kind, testId }: {
       if (next) query.set("before", next.before);
       const response = await fetch(`/api/sightings?${query}`, { cache: "no-store" });
       if (!response.ok) throw new Error();
-      const data: { items: Sighting[]; more: boolean; day: string | null } = await response.json();
+      const data: { items: Sighting[]; more: boolean; day: string | null; nx?: NxOptions } = await response.json();
       if (request !== latest.current) return;
       setItems((old) => (next ? [...old, ...data.items] : data.items));
       setMore(data.more);
       setDay(data.day);
+      setNx(data.nx);
       setState("ready");
     } catch {
       if (request === latest.current) setState("failed");
@@ -81,6 +85,7 @@ export function SightingStat({ cameraId, name, total, kind, testId }: {
   );
   const kindOf = (item: Sighting) => t(`kind_${groupOf(item.kind)}`);
   const directionOf = (item: Sighting) => (item.direction ? t(`direction_${item.direction}`) : "—");
+  const sendButton = (item: Sighting) => canSend && nx && <span className="mt-1 block"><NxTestButton item={item} cameraName={name} nx={nx} /></span>;
   const photo = (item: Sighting, className: string) => (
     <a href={`/api/sightings/${item.id}/photo`} target="_blank" rel="noreferrer" className="block">
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -126,6 +131,7 @@ export function SightingStat({ cameraId, name, total, kind, testId }: {
                   {photo(item, "w-full rounded-lg border")}
                   <p className="mt-1 text-xs text-muted-foreground tabular-nums">{item.time}</p>
                   <div className="text-xs">{[kindOf(item), directionOf(item), item.side && t(`side_${item.side}`)].filter(Boolean).join(" · ")}</div>
+                  {sendButton(item)}
                 </li>
               ))}
             </ul>
@@ -142,7 +148,7 @@ export function SightingStat({ cameraId, name, total, kind, testId }: {
               <TableBody>
                 {items.map((item) => (
                   <TableRow key={item.id}>
-                    <TableCell className="px-1 whitespace-normal tabular-nums sm:px-2">{item.time}</TableCell>
+                    <TableCell className="px-1 whitespace-normal tabular-nums sm:px-2">{item.time}{sendButton(item)}</TableCell>
                     <TableCell className="px-1 whitespace-normal sm:px-2">{kindOf(item)}</TableCell>
                     <TableCell className="px-1 whitespace-normal sm:px-2">
                       {directionOf(item)}

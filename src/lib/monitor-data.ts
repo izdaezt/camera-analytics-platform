@@ -20,7 +20,7 @@ export async function monitorStatus(groupId: string, locale: Locale): Promise<Mo
   const cameras = await db.camera.findMany({
     where: { active: true, groups: { some: { id: groupId } } },
     select: {
-      id: true, name: true, location: true, crowdThreshold: true, source: true, detect: true,
+      id: true, name: true, location: true, crowdThreshold: true, source: true, detect: true, paused: true,
       peopleDaily: { where: { day }, select: { total: true, vehicles: true } },
     },
     orderBy: { name: "asc" },
@@ -39,13 +39,16 @@ export async function monitorStatus(groupId: string, locale: Locale): Promise<Mo
   const own = translator(monitor, locale);
   const sourceError = (error: string) => (Object.hasOwn(monitor.vi, error) ? own(error as keyof typeof monitor.vi) : translateError(error, locale));
   return {
-    cameras: cameras.map(({ peopleDaily, ...camera }) => {
-      const live = camera.source === "RTSP" ? sourceState(camera.id) : null;
+    cameras: cameras.map(({ peopleDaily, paused, ...camera }) => {
+      const rtsp = camera.source === "RTSP";
+      // Tạm dừng lấy theo database để trang đổi ngay, không chờ lượt giám sát sau.
+      const live = rtsp && !paused ? sourceState(camera.id) : null;
       return {
         ...camera,
         total: peopleDaily[0]?.total ?? 0,
         vehicles: peopleDaily[0]?.vehicles ?? 0,
-        state: live?.state ?? null,
+        // Vừa chạy lại: kết quả cũ còn là "paused" thì coi là đang nối.
+        state: rtsp && paused ? "paused" : live && (live.state === "paused" ? "connecting" : live.state),
         error: live?.error ? sourceError(live.error) : null,
         count: camera.detect && live?.state === "running" ? live.count : null,
       };

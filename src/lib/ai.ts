@@ -96,12 +96,12 @@ export async function aiUploadModel(file: Blob, filename: string, task: ModelTas
   return call<{ id: string }>("/models/upload", { method: "POST", body: form }, 300_000);
 }
 
-export type AiSource = { id: string; url: string; username: string; password: string; fps: number; liveFps: number; detect: boolean };
-// at: giây Unix, image: JPEG base64. Dịch vụ AI cũ không gửi kind, direction, side.
-export type AiSighting = { at: number; image: string; seq?: number; kind?: string; direction?: string | null; side?: string | null };
+export type AiSource = { id: string; url: string; username: string; password: string; fps: number; liveFps: number; detect: boolean; paused: boolean };
+// at: giây Unix, image: JPEG base64, box: [x, y, rộng, cao] theo tỉ lệ ảnh. Dịch vụ AI cũ không gửi kind, direction, side, box.
+export type AiSighting = { at: number; image: string; seq?: number; kind?: string; direction?: string | null; side?: string | null; box?: number[] };
 // run, people: bộ đếm của AI và tổng lượt của nó, để xác nhận (ack) phần đã lưu; newPeople là phần chưa xác nhận.
 // vehicles, newVehicles: tương tự cho lượt ô tô, xe buýt, xe tải (xe máy, xe đạp nằm trong people) (dịch vụ AI cũ không gửi).
-export type AiSourceStatus = { id: string; state: "connecting" | "running" | "error"; error: string | null; count: number; newPeople: number; sightings?: AiSighting[]; run?: string; people?: number; newVehicles?: number; vehicles?: number };
+export type AiSourceStatus = { id: string; state: "connecting" | "running" | "error" | "paused"; error: string | null; count: number; newPeople: number; sightings?: AiSighting[]; run?: string; people?: number; newVehicles?: number; vehicles?: number };
 export type AiAck = { run: string; people: number; sighting: number; vehicles: number };
 
 /** Trạng thái mong muốn của mọi nguồn RTSP (nguồn thiếu thì AI dừng). */
